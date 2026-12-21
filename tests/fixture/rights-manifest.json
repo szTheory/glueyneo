@@ -286,17 +286,17 @@
       },
       {
         "path": "include/glueyneo/glueyneo.h",
-        "sha256": "d1c483c1bfa9c0f7b3d093a30037e32c5ce09d38188f260cb7a3278b87cbf8a6",
-        "bytes": 26393,
-        "source_revision": "6d9bc6ab1c90ebdb240adfc07c941a24598f96c0",
+        "sha256": "e8d765f34adf238493ce5e695f043310058bfbdb4d5e0940a3e91db128b72e2a",
+        "bytes": 26946,
+        "source_revision": "2c7af3e205cc188b5c27f8accb738e74b450064b",
         "license": "MIT",
         "role": "Public save API declarations and ABI record identities."
       },
       {
         "path": "src/instance.c",
-        "sha256": "e0cd19ce613bf744227bf9f7652015a664243a98a28751312fbbae196f1e8302",
-        "bytes": 319078,
-        "source_revision": "6d9bc6ab1c90ebdb240adfc07c941a24598f96c0",
+        "sha256": "85db8a61a6ba0bd6f3ac6d97679af62d3a7ca0ddbde38c8de4a05cc192af8ce8",
+        "bytes": 320516,
+        "source_revision": "2c7af3e205cc188b5c27f8accb738e74b450064b",
         "license": "MIT",
         "role": "Owned save implementation and lifecycle semantics."
       },
@@ -304,9 +304,9 @@
         "license": "MIT",
         "role": "Private owner and save state type definitions consumed by the native save implementation and tests.",
         "path": "src/sdk_private.h",
-        "sha256": "ea40baffda985d7d9a3d6156c637914a349439cba36bacda5d9d457bfc159c12",
-        "bytes": 27930,
-        "source_revision": "0c6473aecff198b17fc46d30d755a5c9884587f6"
+        "sha256": "1fd7d9f4c4f0f6d4e6633a26b00ecfb2e3361a536c9c695d0000a04605029700",
+        "bytes": 28149,
+        "source_revision": "2c7af3e205cc188b5c27f8accb738e74b450064b"
       },
       {
         "path": "tests/fixture/ORACLE.md",
@@ -725,12 +725,12 @@
       },
       {
         "path": "src/host/mvs_archive.c",
-        "bytes": 88692,
-        "sha256": "1217fbdc677bb417a4997f9cfcbca7a0f63854b5bfcb526da091c54db417025c",
+        "bytes": 89070,
+        "sha256": "a083fd7902d168145fb721f7b56864ed1775dab7a2b333b7e2637a87851d1f4d",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "1b78339165adcadf5e714e39421a4b6edefcabbd"
+        "source_revision": "f4ba1e52e0178f52dce2efc2ccb70619caf8b75d"
       },
       {
         "path": "src/host/mvs_archive.h",
@@ -743,12 +743,12 @@
       },
       {
         "path": "src/instance.c",
-        "bytes": 319078,
-        "sha256": "e0cd19ce613bf744227bf9f7652015a664243a98a28751312fbbae196f1e8302",
+        "bytes": 320516,
+        "sha256": "85db8a61a6ba0bd6f3ac6d97679af62d3a7ca0ddbde38c8de4a05cc192af8ce8",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; semantically equivalent fixed-width status masks preserve the current contract while removing strict MSVC narrowing warnings.",
-        "source_revision": "6d9bc6ab1c90ebdb240adfc07c941a24598f96c0"
+        "source_revision": "2c7af3e205cc188b5c27f8accb738e74b450064b"
       },
       {
         "path": "src/libretro/glueyneo_libretro.info",
@@ -770,12 +770,12 @@
       },
       {
         "path": "src/sdk_private.h",
-        "bytes": 27930,
-        "sha256": "ea40baffda985d7d9a3d6156c637914a349439cba36bacda5d9d457bfc159c12",
+        "bytes": 28149,
+        "sha256": "1fd7d9f4c4f0f6d4e6633a26b00ecfb2e3361a536c9c695d0000a04605029700",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "0c6473aecff198b17fc46d30d755a5c9884587f6"
+        "source_revision": "2c7af3e205cc188b5c27f8accb738e74b450064b"
       },
       {
         "path": "tests/consumers/check_package.py",
@@ -923,12 +923,12 @@
       },
       {
         "path": "tests/mvs/test_mvs.c",
-        "bytes": 399437,
-        "sha256": "7c28efc63b98f3002a3aad9a106c657e8adf17bc7a7b36914e69ab7e842f1bdb",
+        "bytes": 402654,
+        "sha256": "b681b514e1fcc10c97c9d3fcf32906e50d0b56e0e4f106cdfee34d406ab59311",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "a899acf368294b9fafdff5e2a2ae761f80c378dc"
+        "source_revision": "2c7af3e205cc188b5c27f8accb738e74b450064b"
       },
       {
         "path": "tests/mvs/test_mvs_qualification.py",

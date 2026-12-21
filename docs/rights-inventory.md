@@ -455,12 +455,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/fixture/rights-manifest.json",
-      "sha256": "c3adb9f6c8d624e651963cdb8f1ffad7ee892f6c9cacce4459829c024c0c416a",
+      "sha256": "8b398bf23d828cd49de07b0ddb958b9c03d2f64eb9f307cdc8c295f172c4e0f7",
       "bytes": 62770,
       "kind": "fixture-rights-manifest",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "670c555e494ed83c5f94b53682c8cac7261b965c",
+      "source_revision": "f4ba1e52e0178f52dce2efc2ccb70619caf8b75d",
       "provenance": "Original Glueyneo public fixture source, assertion, generated artifact identity, and affirmative rights record, with current save, Phase 08 ZIP adapter/loading-matrix, Phase 09 LB2 validator/docs, Phase 10 README, docs/first-play, docs/releasing, docs/testing and public-content rows, CI, source-documentation fingerprints, the Phase 17 provider load-route source rows, the Phase 18 provider play-path and rebound identity rows, the Phase 19 provider snapshot, save-topology, checked-lifecycle and stock-media source rows, the Phase 21 installed delivery, integration guide and claims-matrix rows, the Phase 21 sanitizer-control and provider-link rows, the additive libfuturo ABI transcription provenance section, and the Phase 22 frontend fuzz-lane and 14-case inventory rows, and the Phase 22 corpus-ownership and PR-only exclusion rows, and the Phase 22 release-concurrency, cancellation, and synthetic-lane contract rows, and the Phase 22 measured-throughput documentation row, and the Phase 22 review-repair source rows, and the Phase 22 pin-only post-squash history-allowlist tolerance, and the Phase 22 outer-rights checked-head fallback, and the Phase 23 corpus inventory, aggregate, baseline and 44-name lane rows",
       "notice": "LICENSE"
     },
@@ -679,11 +679,11 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/mvs/test_mvs.c",
-      "sha256": "7c28efc63b98f3002a3aad9a106c657e8adf17bc7a7b36914e69ab7e842f1bdb",
+      "sha256": "b681b514e1fcc10c97c9d3fcf32906e50d0b56e0e4f106cdfee34d406ab59311",
       "kind": "test-source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "a899acf368294b9fafdff5e2a2ae761f80c378dc",
+      "source_revision": "2c7af3e205cc188b5c27f8accb738e74b450064b",
       "provenance": "Original Glueyneo MVS contract and synthetic guest tests; adds the legacy GNMV fullpath callback route. Existing unmapped audio-write fixtures derive from pinned public map/default-handler sources. Width-specific input-mask constants and portable test parsers keep cross-compiler-only test changes semantic-equivalent; no commercial game or BIOS bytes or private capture ancestry.",
       "notice": "LICENSE"
     },
@@ -950,12 +950,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/sdk/test_mvs_bundle.c",
-      "sha256": "795e0dac6c9822a57bdfb650ae03af52ee197d333f5680082efac762439bd034",
-      "bytes": 22001,
+      "sha256": "0b6accc5dc52678e31abdc6665edd1e211e32e56d1edf60df6c6a1c910f52221",
+      "bytes": 24395,
       "kind": "test-source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "a04957e1e2051800831643973d77058a279985dd",
+      "source_revision": "f4ba1e52e0178f52dce2efc2ccb70619caf8b75d",
       "provenance": "Original Glueyneo zero-copy GNMV parser contract test; no game, production BIOS, or private capture bytes.",
       "notice": "LICENSE"
     },
