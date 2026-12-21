@@ -635,12 +635,12 @@
       },
       {
         "path": "docs/evidence-schema.md",
-        "bytes": 24011,
-        "sha256": "22e32cc6a2b281db120cb28eec3446b7d4f97c241e75b6ce14b2c761a0767ec6",
+        "bytes": 25610,
+        "sha256": "82ed791e303eaee43ea942f0a210d4c65dce6dfa987372a5b787fb65d1422f21",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo public SDK evidence schema with separate owner-only LB2 receipt boundaries; no private identities or local results.",
-        "source_revision": "854fd397a1b51a2b643d2e5bc26be82357ca2df0"
+        "source_revision": "6a519abd2d0206ca69ab45d6916902e4a6a82d54"
       },
       {
         "path": "docs/first-play.md",
@@ -716,12 +716,12 @@
       },
       {
         "path": "docs/testing.md",
-        "bytes": 112558,
-        "sha256": "a6249341e56629f4396421452e6d7ae4f8b7c0154a4b9ef876adf6eb29300ecb",
+        "bytes": 114006,
+        "sha256": "7f8211a08e345cc61108541efc05dcf31685a1decd76979005b307985cc113ac",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "bc061fd1253fd77cedf31b888955dcef149e2e64"
+        "source_revision": "6a519abd2d0206ca69ab45d6916902e4a6a82d54"
       },
       {
         "path": "src/host/mvs_archive.c",
