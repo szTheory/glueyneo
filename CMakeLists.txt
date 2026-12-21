@@ -1188,7 +1188,7 @@ if(GLUEYNEO_BUILD_TESTS)
     src/host/mvs_archive.c src/host/mvs_set_catalog.c
     src/host/mvs_set_catalog_file.c)
   target_include_directories(mvs_catalog_contract_test PRIVATE
-    src src/host include third_party/zlib)
+    src src/host include third_party/zlib corpus/generated)
   target_compile_features(mvs_catalog_contract_test PRIVATE c_std_17)
   target_compile_definitions(mvs_catalog_contract_test PRIVATE
     GLUEYNEO_SDK_TEST_HOOKS MVS_IMPORT_TEST_IDENTITIES)

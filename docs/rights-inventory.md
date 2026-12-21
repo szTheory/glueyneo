@@ -455,7 +455,7 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/fixture/rights-manifest.json",
-      "sha256": "730f150c5ad734cd665d6534f96730458872a9d4dd405a3095e25174f7490d83",
+      "sha256": "f4e4ab37e359d1d86172f2efff27e78d8427d1c1829a2462de1d2578256bf0f4",
       "bytes": 62770,
       "kind": "fixture-rights-manifest",
       "license": "MIT",
@@ -689,8 +689,8 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/mvs/test_mvs_catalog.c",
-      "sha256": "87c846f452e5d9a810da7a6e8c82dcdc8c61e47c63a303ef0f38966e462f2369",
-      "bytes": 29388,
+      "sha256": "7c4e4e427ef8e3ead7d63303b239ddc76aab52d22814ac0688829e9a90388908",
+      "bytes": 47981,
       "kind": "test-source",
       "license": "MIT",
       "rights": "affirmative",

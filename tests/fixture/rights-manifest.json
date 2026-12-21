@@ -262,8 +262,8 @@
     "assertion_sources": [
       {
         "path": "CMakeLists.txt",
-        "sha256": "1a4a71351b891b99a044b28bd7d93b70c784eaaebccf20ba091ff91dfce1357f",
-        "bytes": 135697,
+        "sha256": "1d88366e1402118c01aa156dd65259b48f5e899a8f8488ade1e5332bcabe1390",
+        "bytes": 135784,
         "source_revision": "ce0a6e95e2caf27d3d91aecf430aab38670de413",
         "license": "MIT",
         "role": "CMake target and platform registration for the focused save witness."
@@ -590,8 +590,8 @@
       },
       {
         "path": "CMakeLists.txt",
-        "bytes": 135697,
-        "sha256": "1a4a71351b891b99a044b28bd7d93b70c784eaaebccf20ba091ff91dfce1357f",
+        "bytes": 135784,
+        "sha256": "1d88366e1402118c01aa156dd65259b48f5e899a8f8488ade1e5332bcabe1390",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
@@ -671,8 +671,8 @@
       },
       {
         "path": "docs/mvs-media.md",
-        "bytes": 271680,
-        "sha256": "98ca1affe228ea85b2be752a522f8237845816d2fc5bee0f4097bea93c49a8e0",
+        "bytes": 276448,
+        "sha256": "a0fba568a3597ed309602f888020da3d984fd668c18d34a6be27a8b619071bdf",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo MVS media contract covering the selected profile identities, bounded archive rules, and separate current-source acceptance status; no commercial media, BIOS payloads, or private captures.",
@@ -681,7 +681,7 @@
       {
         "path": "docs/native-save.md",
         "bytes": 29089,
-        "sha256": "f47497c5d8f771f2a0b6a9a9fc76c22b2bcec0b31172047af061a537fb6bb434",
+        "sha256": "2c317f3e7bb663119095c539b80faf784e720d8a46f88ae02bb3aef64decf21d",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
@@ -725,8 +725,8 @@
       },
       {
         "path": "src/host/mvs_archive.c",
-        "bytes": 79214,
-        "sha256": "4dfa01e4a3640c0f4b1bbd7cdb47d94675679d114e10e117f296c8f164e0e4d8",
+        "bytes": 88692,
+        "sha256": "1217fbdc677bb417a4997f9cfcbca7a0f63854b5bfcb526da091c54db417025c",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
@@ -1157,8 +1157,8 @@
       },
       {
         "path": "tools/sdk_evidence.py",
-        "bytes": 70244,
-        "sha256": "832c9e9eeb4f0158157d2e7d7a9d3dd67cab45246c181cb152ef99bbe246a80d",
+        "bytes": 70291,
+        "sha256": "4f45d36e530ff44d913cbfc5901f72b98eed58731587b6ea9ccd9697c49527cb",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
