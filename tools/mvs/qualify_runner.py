@@ -62,6 +62,7 @@ IMPORT_ERROR_CLASSES = {
     8: "missing_input", 9: "unsupported_set", 10: "bios_missing",
     11: "bios_incompatible", 12: "output_failed",
     13: "zoom_incompatible", 14: "probe_budget",
+    15: "transform_unsupported",
 }
 IMPORT_FALLBACK_STATUS = "import_failed"
 
@@ -92,7 +93,7 @@ KNOWN_IMPORT_STATUSES = frozenset(IMPORT_ERROR_CLASSES.values())
 CLASSES = frozenset({
     "pass", "media_set_mismatch", "load_rejected", "unsupported_cpu_encoding",
     "board_fault", "bios_mismatch", "video_gap", "audio_gap", "host_fault",
-    "budget_exhausted", "unknown",
+    "budget_exhausted", "transform_unsupported", "unknown",
 })
 
 # Host-side failures are failures of the tool/process, not a classified media
@@ -120,6 +121,7 @@ IMPORT_CLASS_TABLE = {
     "missing_input": "media_set_mismatch",
     "unsupported_set": "media_set_mismatch",
     "probe_budget": "media_set_mismatch",
+    "transform_unsupported": "transform_unsupported",
 }
 
 LOAD_CLASS_TABLE = {

@@ -368,6 +368,7 @@ IMPORT_ERROR_CLASSES = {
     8: "missing_input", 9: "unsupported_set", 10: "bios_missing",
     11: "bios_incompatible", 12: "output_failed",
     13: "zoom_incompatible", 14: "probe_budget",
+    15: "transform_unsupported",
 }
 
 

@@ -128,7 +128,8 @@ The load token set is `normalized_bundle_unavailable`,
 `native_sound_observation_unavailable`,
 `native_audio_capture_inconsistent`, `guest_instruction_budget_exhausted` and
 `mvs_bus_access_fault`. The import token set is `ok` plus the documented
-`mvs_importer --selected` classes, including `probe_budget`; an exit code
+`mvs_importer --selected` classes, including `probe_budget` and
+`transform_unsupported`; an exit code
 outside that contract is the named `import_failed` fallback.
 
 ### Total classification
@@ -143,6 +144,7 @@ never a silent default.
 |-----------|-------|
 | import `bios_missing`, `bios_incompatible`, `zoom_incompatible` | `bios_mismatch` |
 | import `malformed`, `unsupported_feature`, `limit_exceeded`, `decompress_failed`, `ambiguous`, `missing_input`, `unsupported_set`, `probe_budget` | `media_set_mismatch` |
+| import `transform_unsupported` (a recognized load-time transform the importer does not implement) | `transform_unsupported` |
 | import `memory`, `output_failed`, `import_failed` | `host_fault` |
 | load `native_instance_unavailable` | `host_fault` |
 | any other non-`ok` load, including `missing_audio_region` | `load_rejected` |

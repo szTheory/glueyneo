@@ -30,6 +30,7 @@
 #define IMPORT_OUTPUT GN_MVS_ARCHIVE_OUTPUT
 #define IMPORT_ZOOM_INCOMPATIBLE GN_MVS_ARCHIVE_ZOOM_INCOMPATIBLE
 #define IMPORT_PROBE_BUDGET GN_MVS_ARCHIVE_PROBE_BUDGET
+#define IMPORT_TRANSFORM_UNSUPPORTED GN_MVS_ARCHIVE_TRANSFORM_UNSUPPORTED
 
 /* Stable process exit codes: `--selected` returns the status value itself, so
  * the numeric values are an interface (docs/ownership-and-errors.md "MVS import
@@ -998,21 +999,22 @@ static int source_geometry_equal(const gn_mvs_catalog_member *left,
            left->size == right->size && left->transform == right->transform;
 }
 
-/* Only the four legacy transforms are implemented in this plan. The named
- * table reserves ids 4..9 for plan 06; applying one here fails closed. */
-static int transform_implemented(uint32_t transform) {
-    return transform == TRANSFORM_COPY || transform == TRANSFORM_WORD_SWAP ||
-           transform == TRANSFORM_EVEN || transform == TRANSFORM_ODD;
+/* Classify one transform id before any byte is written. A named id that the
+ * table does not implement is a distinct media outcome, never a fallback. */
+static int transform_status(uint32_t transform) {
+    if (gn_mvs_transform_implemented(transform)) return IMPORT_OK;
+    return gn_mvs_transform_span(transform) == 0u ? IMPORT_MALFORMED
+                                                  : IMPORT_TRANSFORM_UNSUPPORTED;
 }
 
-static uint32_t transform_span_bytes(uint32_t transform) {
-    if (transform == TRANSFORM_EVEN || transform == TRANSFORM_ODD) return 2u;
-    return 1u;
-}
-
-static void transform_write(uint8_t *region, uint32_t destination,
-                            uint32_t transform, const uint8_t *source,
-                            uint32_t size) {
+/* The named transform table is the single source of implemented ids. A
+ * recognized-but-unimplemented id fails closed with its own status; an id
+ * outside the table is malformed. Neither path copies bytes. */
+static int transform_write(uint8_t *region, uint32_t destination,
+                           uint32_t transform, const uint8_t *source,
+                           uint32_t size) {
+    const int state = transform_status(transform);
+    if (state != IMPORT_OK) return state;
     uint8_t *target = region + destination;
     if (transform == TRANSFORM_COPY) {
         memcpy(target, source, size);
@@ -1026,6 +1028,7 @@ static void transform_write(uint8_t *region, uint32_t destination,
         for (size_t index = 0u; index < size; ++index)
             target[index * 2u + lane] = source[index];
     }
+    return IMPORT_OK;
 }
 
 static int transform_matches(const uint8_t *region, uint32_t destination,
@@ -1054,12 +1057,12 @@ static int placement_apply(const gn_mvs_catalog_placement *placement,
                            const uint8_t *source, size_t source_size,
                            uint32_t role,
                            gn_mvs_archive_role *failure_role) {
-    if (!transform_implemented(placement->transform) ||
-        placement->size == 0u ||
+    const int transform_state = transform_status(placement->transform);
+    if (transform_state != IMPORT_OK || placement->size == 0u ||
         (placement->transform == TRANSFORM_WORD_SWAP &&
          (placement->size & 1u) != 0u)) {
         if (failure_role != NULL) *failure_role = (gn_mvs_archive_role)role;
-        return IMPORT_MALFORMED;
+        return transform_state != IMPORT_OK ? transform_state : IMPORT_MALFORMED;
     }
     if ((size_t)placement->source_offset > source_size ||
         (size_t)placement->size >
@@ -1068,15 +1071,14 @@ static int placement_apply(const gn_mvs_catalog_placement *placement,
         return IMPORT_MALFORMED;
     }
     const size_t span =
-        (size_t)placement->size * transform_span_bytes(placement->transform);
+        (size_t)placement->size * gn_mvs_transform_span(placement->transform);
     if (placement->destination > region_size ||
         span > (size_t)region_size - placement->destination) {
         if (failure_role != NULL) *failure_role = (gn_mvs_archive_role)role;
         return IMPORT_LIMIT;
     }
-    transform_write(region, placement->destination, placement->transform,
-                    source + placement->source_offset, placement->size);
-    return IMPORT_OK;
+    return transform_write(region, placement->destination, placement->transform,
+                           source + placement->source_offset, placement->size);
 }
 
 /* Apply every placement record for `member_index` in its owning set. A member
@@ -1140,7 +1142,7 @@ static int source_image_matches(const gn_mvs_catalog_set *set,
             const gn_mvs_catalog_placement *placement = &set->placements[index];
             if (placement->member_index != member_index) continue;
             ++applied;
-            if (!transform_implemented(placement->transform) ||
+            if (!gn_mvs_transform_implemented(placement->transform) ||
                 (size_t)placement->source_offset > source_size ||
                 (size_t)placement->size >
                     source_size - (size_t)placement->source_offset)
@@ -1939,6 +1941,8 @@ const char *gn_mvs_archive_error_message(gn_mvs_archive_status status,
         case GN_MVS_ARCHIVE_OUTPUT: return "normalized media could not be published atomically";
         case GN_MVS_ARCHIVE_ZOOM_INCOMPATIBLE: return "board zoom lookup does not match the required MVS data";
         case GN_MVS_ARCHIVE_PROBE_BUDGET: return "media set catalog probe budget exceeded";
+        case GN_MVS_ARCHIVE_TRANSFORM_UNSUPPORTED:
+            return "media requires an unimplemented load-time transform";
         case GN_MVS_ARCHIVE_OK: return "";
         default: return "MVS media import failed";
     }

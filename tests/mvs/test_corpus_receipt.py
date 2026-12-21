@@ -247,6 +247,22 @@ class ClassifierTests(unittest.TestCase):
         run["run"]["status"] = "guest_instruction_budget_exhausted"
         self.assertEqual(runner.classify(run, plan), "budget_exhausted")
 
+    def test_unimplemented_transform_is_its_own_class(self) -> None:
+        plan = _plan()
+        receipt = _receipt(plan, import_status="transform_unsupported",
+                           exit_code=15, load_status=None, run_status=None,
+                           frames_completed=None, guest_executed=None,
+                           start_observed=None, video_frames=0,
+                           video_nonzero=None)
+        receipt["classification"] = runner.classify(receipt, plan)
+        runner.validate_receipt(receipt, plan)
+        self.assertEqual(receipt["classification"], "transform_unsupported")
+        # A stored class that disagrees with the recomputation is rejected.
+        tampered = json.loads(json.dumps(receipt))
+        tampered["classification"] = "media_set_mismatch"
+        with self.assertRaises(runner.ReceiptError):
+            runner.validate_receipt(tampered, plan)
+
     def test_mutating_one_fault_field_changes_the_class(self) -> None:
         plan = _plan()
         receipt = _receipt(plan, run_status="unsupported_guest_event",

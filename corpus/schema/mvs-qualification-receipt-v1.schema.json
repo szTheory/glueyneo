@@ -70,7 +70,7 @@
             "decompress_failed", "memory", "ambiguous", "missing_input",
             "unsupported_set", "bios_missing", "bios_incompatible",
             "output_failed", "zoom_incompatible", "probe_budget",
-            "import_failed"
+            "transform_unsupported", "import_failed"
           ]
         },
         "exit_code": {"type": "integer", "minimum": -255, "maximum": 255}
@@ -173,7 +173,8 @@
       "enum": [
         "pass", "media_set_mismatch", "load_rejected",
         "unsupported_cpu_encoding", "board_fault", "bios_mismatch",
-        "video_gap", "audio_gap", "host_fault", "budget_exhausted", "unknown"
+        "video_gap", "audio_gap", "host_fault", "budget_exhausted",
+        "transform_unsupported", "unknown"
       ]
     }
   }
