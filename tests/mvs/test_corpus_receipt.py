@@ -445,6 +445,15 @@ class HardeningTests(unittest.TestCase):
         with self.assertRaises(runner.ReceiptError):
             runner.validate_receipt(tampered, self.plan)
 
+    def test_audio_delivery_cannot_exceed_generation(self) -> None:
+        audio_plan = _plan(video_required=False, capture_frames=None,
+                           audio_required=True, sound_windows="music:0-1")
+        receipt = _receipt(audio_plan, video_frames=0, video_nonzero=None,
+                           audio_generated=0, audio_delivered=5)
+        receipt["classification"] = runner.classify(receipt, audio_plan)
+        with self.assertRaises(runner.ReceiptError):
+            runner.validate_receipt(receipt, audio_plan)
+
     def test_unknown_set_kind_is_rejected(self) -> None:
         tampered = json.loads(json.dumps(self.receipt))
         tampered["set_ref"] = {"kind": "private", "id": "mslugx"}
@@ -778,6 +787,63 @@ class BoundedChildOutcomeTests(unittest.TestCase):
         self.assertEqual(receipt["observations"]["video_frames"], 1)
         self.assertIs(receipt["observations"]["video_nonzero"], True)
         self.assertEqual(receipt["classification"], "budget_exhausted")
+
+    def _audio_plan(self) -> dict[str, object]:
+        return _plan(video_required=False, capture_frames=None,
+                     audio_required=True, sound_windows="music:0-1")
+
+    def _audio_report(self, **overrides: object) -> dict[str, object]:
+        window: dict[str, object] = {
+            "name": "music", "first_frame": 0, "last_frame": 1,
+            "completed_frames": 2, "audio_frames_generated": 10,
+            "audio_frames_delivered": 10,
+        }
+        window.update(overrides)
+        return {"status": "active_frames_completed", "guest_executed": True,
+                "start_observed": True, "active_frames_requested": 2,
+                "active_frames_completed": 2, "sound_windows": [window]}
+
+    def test_bound_audio_window_records_the_delivery(self) -> None:
+        receipt = self._run(self._audio_plan(), self._audio_report(), 0)
+        self.assertEqual(receipt["observations"]["audio_frames_generated"], 10)
+        self.assertEqual(receipt["observations"]["audio_frames_delivered"], 10)
+        self.assertEqual(receipt["classification"], "pass")
+
+    def test_delivery_above_generation_is_rejected(self) -> None:
+        with self.assertRaises(runner.RunnerError):
+            self._run(self._audio_plan(),
+                      self._audio_report(audio_frames_generated=0,
+                                         audio_frames_delivered=5), 0)
+
+    def test_misattributed_or_truncated_windows_are_rejected(self) -> None:
+        cases = (
+            self._audio_report(name="effects"),
+            self._audio_report(first_frame=1),
+            self._audio_report(completed_frames=1),
+            {"status": "active_frames_completed", "guest_executed": True,
+             "start_observed": True, "active_frames_requested": 2,
+             "active_frames_completed": 2, "sound_windows": []},
+            {"status": "active_frames_completed", "guest_executed": True,
+             "start_observed": True, "active_frames_requested": 2,
+             "active_frames_completed": 2},
+        )
+        for report in cases:
+            with self.subTest(report=report):
+                with self.assertRaises(runner.RunnerError):
+                    self._run(self._audio_plan(), report, 0)
+
+    def test_unrequested_sound_windows_are_rejected(self) -> None:
+        plan = _plan(video_required=False, capture_frames=None,
+                     audio_required=False, sound_windows=None)
+        report = {"status": "active_frames_completed", "guest_executed": True,
+                  "start_observed": True, "active_frames_requested": 2,
+                  "active_frames_completed": 2,
+                  "sound_windows": [{"name": "music", "first_frame": 0,
+                                     "last_frame": 1, "completed_frames": 2,
+                                     "audio_frames_generated": 10,
+                                     "audio_frames_delivered": 10}]}
+        with self.assertRaises(runner.RunnerError):
+            self._run(plan, report, 0)
 
 
 def main() -> int:

@@ -45,6 +45,10 @@ MAX_VIDEO_ADVANCE_FRAMES = 600
 MAX_PLAN_STRING_BYTES = 4096
 MAX_SCRIPT_START_FRAME = 600
 MIN_SCRIPT_START_FRAME = 2
+MAX_SOUND_WINDOWS = 4
+MAX_SOUND_WINDOW_FRAMES = 120
+AUDIO_CAPACITY_FRAMES = 812
+MAX_SOUND_WINDOW_AUDIO_FRAMES = MAX_SOUND_WINDOW_FRAMES * AUDIO_CAPACITY_FRAMES
 IMPORT_TIMEOUT_SECONDS = 120
 QUALIFIER_TIMEOUT_SECONDS = 300
 QUALIFIER_REPORT_MAX_BYTES = 8 * 1024 * 1024
@@ -288,6 +292,19 @@ def validate_plan(plan: dict[str, Any]) -> None:
     _assert_path_free(plan, "plan")
 
 
+def _plan_sound_windows(plan: dict[str, Any]) -> list[tuple[str, int, int]]:
+    """Return the plan's (name, first_frame, last_frame) window list."""
+    text = plan["sound_windows"]
+    if text is None:
+        return []
+    windows: list[tuple[str, int, int]] = []
+    for item in text.split(","):
+        name, _, span = item.partition(":")
+        first, _, last = span.partition("-")
+        windows.append((name, int(first), int(last)))
+    return windows
+
+
 def _assert_path_free(value: Any, location: str) -> None:
     """Reject path-like strings and bare media hashes outside digest fields."""
     if isinstance(value, str):
@@ -442,6 +459,10 @@ def _validate_observations(observations: Any, run: dict[str, Any],
         _require(_is_int(generated) and generated >= 0 and
                  _is_int(delivered) and delivered >= 0,
                  "audio counters are out of bounds")
+        _require(delivered <= generated,
+                 "audio_frames_delivered exceeds audio_frames_generated")
+        _require(generated <= MAX_ACTIVE_FRAMES * AUDIO_CAPACITY_FRAMES,
+                 "audio counters exceed the bounded run capacity")
     _require(observations["start_observed"] is None or
              _is_bool(observations["start_observed"]),
              "observations.start_observed must be boolean or null")
@@ -769,21 +790,47 @@ def run_qualification(plan: dict[str, Any], *, plan_digest: str,
         observations["video_nonzero"] = nonzero if witnessed else None
 
         windows = report.get("sound_windows")
-        if isinstance(windows, list):
+        requested_windows = _plan_sound_windows(plan)
+        if requested_windows:
+            if not isinstance(windows, list):
+                raise RunnerError(
+                    "qualifier did not report the requested sound windows")
+            if len(windows) != len(requested_windows):
+                raise RunnerError(
+                    "qualifier sound window count disagrees with the plan")
             generated = 0
             delivered = 0
-            for window in windows:
+            for (name, first, last), window in zip(requested_windows, windows):
                 if not isinstance(window, dict):
                     raise RunnerError("qualifier sound window is malformed")
+                if (window.get("name"), window.get("first_frame"),
+                        window.get("last_frame")) != (name, first, last):
+                    raise RunnerError(
+                        "qualifier sound window disagrees with the plan")
+                completed = window.get("completed_frames")
+                span = last - first + 1
+                if (not _is_int(completed) or completed < 0 or
+                        completed > span):
+                    raise RunnerError(
+                        "qualifier sound window coverage is malformed")
+                if success_status and completed != span:
+                    raise RunnerError(
+                        "qualifier did not cover the requested sound window")
                 window_generated = window.get("audio_frames_generated")
                 window_delivered = window.get("audio_frames_delivered")
-                if (not _is_int(window_generated) or window_generated < 0 or
-                        not _is_int(window_delivered) or window_delivered < 0):
+                if (not _is_int(window_generated) or
+                        not _is_int(window_delivered) or
+                        window_generated < 0 or window_delivered < 0 or
+                        window_delivered > window_generated or
+                        window_generated > MAX_SOUND_WINDOW_AUDIO_FRAMES):
                     raise RunnerError("qualifier audio counters are malformed")
                 generated += window_generated
                 delivered += window_delivered
             observations["audio_frames_generated"] = generated
             observations["audio_frames_delivered"] = delivered
+        elif windows:
+            raise RunnerError(
+                "qualifier reported sound windows the plan did not request")
 
         receipt["classification"] = classify(receipt, plan)
         validate_receipt(receipt, plan)
