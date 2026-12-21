@@ -1220,7 +1220,8 @@ if(GLUEYNEO_BUILD_TESTS)
   add_test(NAME mvs_catalog_contract COMMAND mvs_catalog_contract_test --contract)
   add_test(NAME mvs_catalog_loader
     COMMAND mvs_catalog_loader_test --loader
-            ${CMAKE_CURRENT_SOURCE_DIR}/corpus/generated/gnset-v1.bin)
+            ${CMAKE_CURRENT_SOURCE_DIR}/corpus/generated/gnset-v1.bin
+            ${CMAKE_CURRENT_SOURCE_DIR}/corpus/generated/gnset-v2.bin)
   set_tests_properties(mvs_catalog_contract mvs_catalog_loader PROPERTIES
     LABELS "mvs;corpus" TIMEOUT 180)
 

@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 #include "mvs_set_catalog.h"
 
+#include <string.h>
+
 /* The generated include is the single source of truth for the five
  * compatibility tables and the three shared rows. It is compiled here rather
  * than in the normalizer so the engine consumes a catalog view. */
@@ -10,32 +12,83 @@ enum { TRANSFORM_COPY, TRANSFORM_WORD_SWAP, TRANSFORM_EVEN, TRANSFORM_ODD };
 
 #define CATALOG_COUNT(table) (sizeof(table) / sizeof((table)[0]))
 
+/* The single named transform table. Ids are append-only and match the
+ * manifest `transform` names; plan 06 flips the unimplemented word32/byte32
+ * entries on without changing their ids or spans. */
+typedef struct {
+    const char *name;
+    uint32_t id;
+    uint32_t span;
+    int implemented;
+} named_transform;
+
+static const named_transform named_transforms[] = {
+    {"copy", GN_MVS_TRANSFORM_COPY, 1u, 1},
+    {"word_swap", GN_MVS_TRANSFORM_WORD_SWAP, 1u, 1},
+    {"even", GN_MVS_TRANSFORM_EVEN, 2u, 1},
+    {"odd", GN_MVS_TRANSFORM_ODD, 2u, 1},
+    {"word32_swap", GN_MVS_TRANSFORM_WORD32_SWAP, 2u, 0},
+    {"word32", GN_MVS_TRANSFORM_WORD32, 2u, 0},
+    {"byte32_lane0", GN_MVS_TRANSFORM_BYTE32_LANE0, 4u, 0},
+    {"byte32_lane1", GN_MVS_TRANSFORM_BYTE32_LANE1, 4u, 0},
+    {"byte32_lane2", GN_MVS_TRANSFORM_BYTE32_LANE2, 4u, 0},
+    {"byte32_lane3", GN_MVS_TRANSFORM_BYTE32_LANE3, 4u, 0},
+};
+
+static const named_transform *named_transform_lookup(uint32_t id) {
+    for (size_t index = 0u;
+         index < CATALOG_COUNT(named_transforms); ++index) {
+        if (named_transforms[index].id == id) return &named_transforms[index];
+    }
+    return NULL;
+}
+
+uint32_t gn_mvs_transform_id(const char *name) {
+    if (name == NULL) return GN_MVS_TRANSFORM_UNKNOWN;
+    for (size_t index = 0u;
+         index < CATALOG_COUNT(named_transforms); ++index) {
+        if (strcmp(named_transforms[index].name, name) == 0)
+            return named_transforms[index].id;
+    }
+    return GN_MVS_TRANSFORM_UNKNOWN;
+}
+
+int gn_mvs_transform_implemented(uint32_t id) {
+    const named_transform *transform = named_transform_lookup(id);
+    return transform != NULL && transform->implemented;
+}
+
+uint32_t gn_mvs_transform_span(uint32_t id) {
+    const named_transform *transform = named_transform_lookup(id);
+    return transform == NULL ? 0u : transform->span;
+}
+
 static const gn_mvs_catalog_set builtin_sets[] = {
     {"mslugx", GN_MVS_CATALOG_PROFILE_MSX,
      (uint16_t)CATALOG_COUNT(gn_generated_selected_sources), 0u,
      gn_generated_selected_sources,
      {0x80000u, 0x500000u, 0x20000u, 0x20000u, 0xa00000u, 0x3000000u,
-      0x20000u, 0x20000u}},
+      0x20000u, 0x20000u}, NULL, 0u, NULL, 0u},
     {"lastbld2", GN_MVS_CATALOG_PROFILE_LB2,
      (uint16_t)CATALOG_COUNT(gn_generated_selected_lb2_sources), 13u,
      gn_generated_selected_lb2_sources,
      {0x80000u, 0x500000u, 0x20000u, 0x20000u, 0x1000000u, 0x3000000u,
-      0x20000u, 0x20000u}},
+      0x20000u, 0x20000u}, NULL, 0u, NULL, 0u},
     {"lresort", GN_MVS_CATALOG_PROFILE_GENERIC,
      (uint16_t)CATALOG_COUNT(gn_generated_selected_lresort_sources), 27u,
      gn_generated_selected_lresort_sources,
      {0x80000u, 0x80000u, 0x20000u, 0x20000u, 0x200000u, 0x300000u,
-      0x20000u, 0x20000u}},
+      0x20000u, 0x20000u}, NULL, 0u, NULL, 0u},
     {"neobombe", GN_MVS_CATALOG_PROFILE_GENERIC,
      (uint16_t)CATALOG_COUNT(gn_generated_selected_neobombe_sources), 36u,
      gn_generated_selected_neobombe_sources,
      {0x80000u, 0x100000u, 0x20000u, 0x20000u, 0x600000u, 0x900000u,
-      0x20000u, 0x20000u}},
+      0x20000u, 0x20000u}, NULL, 0u, NULL, 0u},
     {"lastblad", GN_MVS_CATALOG_PROFILE_GENERIC,
      (uint16_t)CATALOG_COUNT(gn_generated_selected_lastblad_sources), 45u,
      gn_generated_selected_lastblad_sources,
      {0x80000u, 0x500000u, 0x20000u, 0x20000u, 0x1000000u, 0x2800000u,
-      0x20000u, 0x20000u}},
+      0x20000u, 0x20000u}, NULL, 0u, NULL, 0u},
 };
 
 static const gn_mvs_catalog_member *const builtin_bios_members[] = {

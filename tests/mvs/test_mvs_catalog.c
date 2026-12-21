@@ -162,6 +162,14 @@ static void refresh_body_digest(uint8_t *data, size_t size) {
 }
 #endif
 
+static uint32_t crc_of(const uint8_t *data, size_t size) {
+    return (uint32_t)crc32(0L, data, (uInt)size);
+}
+
+static void sha1_of(const uint8_t *data, size_t size, char output[41]) {
+    gn_mvs_catalog_test_sha1_hex(data, size, output);
+}
+
 #if defined(MVS_IMPORT_TEST_IDENTITIES)
 static void check_builtin_catalog(void) {
     const gn_mvs_set_catalog *catalog = gn_mvs_set_catalog_builtin();
@@ -335,6 +343,228 @@ static void check_contract(void) {
     for (size_t index = 0u; index < 9u; ++index) free(game_payloads[index]);
     for (size_t index = 0u; index < 3u; ++index) free(bios_payloads[index]);
 }
+
+static uint32_t get32be(const uint8_t *p) {
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
+           ((uint32_t)p[2] << 8) | (uint32_t)p[3];
+}
+
+static uint64_t get64be(const uint8_t *p) {
+    return ((uint64_t)get32be(p) << 32) | get32be(p + 4u);
+}
+
+/* The normalized GNMV bundle stores a big-endian role table. */
+static const uint8_t *bundle_region(const uint8_t *bundle, size_t size,
+                                    uint32_t role, size_t *out_size) {
+    if (bundle == NULL || size < 16u || memcmp(bundle, "GNMV", 4u) != 0)
+        return NULL;
+    const uint32_t count = get32be(bundle + 12u);
+    size_t cursor = 16u;
+    for (uint32_t index = 0u; index < count; ++index) {
+        if (cursor > size || size - cursor < 12u) return NULL;
+        const uint32_t entry_role = get32be(bundle + cursor);
+        const uint64_t entry_size = get64be(bundle + cursor + 4u);
+        cursor += 12u;
+        if (entry_size > size - cursor) return NULL;
+        if (entry_role == role) {
+            *out_size = (size_t)entry_size;
+            return bundle + cursor;
+        }
+        cursor += (size_t)entry_size;
+    }
+    return NULL;
+}
+
+static void sort_index_rows(gn_mvs_catalog_index *rows, size_t count) {
+    for (size_t left = 0u; left < count; ++left) {
+        for (size_t right = left + 1u; right < count; ++right) {
+            gn_mvs_catalog_index *a = &rows[left];
+            gn_mvs_catalog_index *b = &rows[right];
+            const int ordered =
+                a->size < b->size ||
+                (a->size == b->size &&
+                 (a->crc32 < b->crc32 ||
+                  (a->crc32 == b->crc32 &&
+                   a->member_index < b->member_index)));
+            if (!ordered) {
+                const gn_mvs_catalog_index saved = *a;
+                *a = *b;
+                *b = saved;
+            }
+        }
+    }
+}
+
+static void make_placement_catalog(
+    gn_mvs_catalog_member *game_member,
+    const gn_mvs_catalog_placement *placements, size_t placement_count,
+    gn_mvs_catalog_member *bios_members,
+    const gn_mvs_catalog_member *const *bios_ptrs,
+    gn_mvs_catalog_set sets[2], gn_mvs_catalog_index index[4],
+    gn_mvs_set_catalog *catalog) {
+    sets[0] = (gn_mvs_catalog_set){
+        .set_id = "split",
+        .profile = GN_MVS_CATALOG_PROFILE_GENERIC,
+        .member_count = 1u,
+        .first_member = 0u,
+        .members = game_member,
+        .region_size = {0x20000u, game_member->size, 0u, 0u, 0u, 0u,
+                        0x20000u, 0x20000u},
+        .placements = placements,
+        .placement_count = placement_count,
+        .fills = NULL,
+        .fill_count = 0u};
+    sets[1] = (gn_mvs_catalog_set){
+        .set_id = "shared",
+        .profile = GN_MVS_CATALOG_PROFILE_SHARED,
+        .member_count = 3u,
+        .first_member = 1u,
+        .members = bios_members,
+        .region_size = {0x20000u, 0u, 0u, 0u, 0u, 0u, 0x20000u, 0x20000u},
+        .placements = NULL,
+        .placement_count = 0u,
+        .fills = NULL,
+        .fill_count = 0u};
+    index[0] = (gn_mvs_catalog_index){
+        game_member->size, game_member->crc, 0u, 0u};
+    for (size_t member = 0u; member < 3u; ++member)
+        index[1u + member] = (gn_mvs_catalog_index){
+            bios_members[member].size, bios_members[member].crc,
+            (uint16_t)(1u + member), 0u};
+    sort_index_rows(index, 4u);
+    *catalog = (gn_mvs_set_catalog){
+        sets, 2u, bios_ptrs, 3u, 1u, index, 4u, 256u};
+}
+
+static gn_mvs_archive_result normalize_one(
+    const gn_mvs_set_catalog *catalog, const zip_member *game_entry,
+    const zip_member *bios_entries) {
+    size_t game_size = 0u, bios_size = 0u;
+    uint8_t *game = build_zip(game_entry, 1u, &game_size);
+    uint8_t *bios = build_zip(bios_entries, 3u, &bios_size);
+    gn_mvs_archive_result result = {
+        NULL, 0u, GN_MVS_ARCHIVE_MALFORMED, GN_MVS_ARCHIVE_ROLE_NONE};
+    if (game != NULL && bios != NULL) {
+        const gn_mvs_archive_input input = {
+            GN_MVS_ARCHIVE_SELECTED, game, game_size, bios, bios_size};
+        result = gn_mvs_archive_normalize_with_catalog(&input, catalog);
+    }
+    free(game);
+    free(bios);
+    return result;
+}
+
+static void check_placements(void) {
+    enum { PROGRAM = 0x200000u, HALF = 0x100000u, BIOS_SIZE = 0x20000u };
+    static uint8_t program[PROGRAM];
+    static uint8_t bios_payloads[3][BIOS_SIZE];
+    fill_payload(program, PROGRAM, 0x31u);
+    for (size_t index = 0u; index < 3u; ++index)
+        fill_payload(bios_payloads[index], BIOS_SIZE,
+                     0x41u + (uint32_t)index);
+    char program_sha1[41];
+    sha1_of(program, PROGRAM, program_sha1);
+    char bios_sha1[3][41];
+    for (size_t index = 0u; index < 3u; ++index)
+        sha1_of(bios_payloads[index], BIOS_SIZE, bios_sha1[index]);
+    gn_mvs_catalog_member bios_members[3] = {
+        {"sp-s2.sp1", BIOS_SIZE, 1u, 0u, 1u,
+         crc_of(bios_payloads[0], BIOS_SIZE), bios_sha1[0]},
+        {"sm1.sm1", BIOS_SIZE, 7u, 0u, 0u,
+         crc_of(bios_payloads[1], BIOS_SIZE), bios_sha1[1]},
+        {"000-lo.lo", BIOS_SIZE, 8u, 0u, 0u,
+         crc_of(bios_payloads[2], BIOS_SIZE), bios_sha1[2]},
+    };
+    const gn_mvs_catalog_member *bios_ptrs[3] = {
+        &bios_members[0], &bios_members[1], &bios_members[2]};
+    zip_member bios_entries[3] = {
+        {"sp-s2.sp1", bios_payloads[0], BIOS_SIZE},
+        {"sm1.sm1", bios_payloads[1], BIOS_SIZE},
+        {"000-lo.lo", bios_payloads[2], BIOS_SIZE}};
+
+    /* Case 1: chunk A moves to destination X, chunk B moves to destination 0. */
+    gn_mvs_catalog_member game_member = {
+        "program.bin", PROGRAM, 2u, HALF, 1u,
+        crc_of(program, PROGRAM), program_sha1};
+    gn_mvs_catalog_placement placements[2] = {
+        {0u, 0u, HALF, HALF, 1u},
+        {0u, HALF, HALF, 0u, 1u},
+    };
+    gn_mvs_catalog_set sets[2];
+    gn_mvs_catalog_index index[4];
+    gn_mvs_set_catalog catalog;
+    make_placement_catalog(&game_member, placements, 2u, bios_members,
+                           bios_ptrs, sets, index, &catalog);
+    zip_member game_entry = {"program.bin", program, PROGRAM};
+    gn_mvs_archive_result split = normalize_one(&catalog, &game_entry,
+                                                bios_entries);
+    CHECK(split.status == GN_MVS_ARCHIVE_OK);
+    if (split.status == GN_MVS_ARCHIVE_OK) {
+        size_t region_size = 0u;
+        const uint8_t *region = bundle_region(split.bytes, split.size, 2u,
+                                              &region_size);
+        CHECK(region != NULL);
+        if (region != NULL) {
+            CHECK(region_size == PROGRAM);
+            int chunk_a_ok = 1, chunk_b_ok = 1;
+            for (size_t byte = 0u; byte < HALF; byte += 2u) {
+                if (region[HALF + byte] != program[byte + 1u] ||
+                    region[HALF + byte + 1u] != program[byte])
+                    chunk_a_ok = 0;
+                if (region[byte] != program[HALF + byte + 1u] ||
+                    region[byte + 1u] != program[HALF + byte])
+                    chunk_b_ok = 0;
+            }
+            CHECK(chunk_a_ok);
+            CHECK(chunk_b_ok);
+            /* The split must not reproduce chunk A at both destinations. */
+            CHECK(memcmp(region, program, HALF) != 0);
+        }
+    }
+    gn_mvs_archive_result_dispose(&split);
+
+    /* Case 2: a member with no placement record uses its implicit placement. */
+    gn_mvs_catalog_member implicit_member = {
+        "program.bin", BIOS_SIZE, 2u, 0u, 0u,
+        crc_of(program, BIOS_SIZE), program_sha1};
+    make_placement_catalog(&implicit_member, NULL, 0u, bios_members,
+                           bios_ptrs, sets, index, &catalog);
+    zip_member implicit_entry = {"program.bin", program, BIOS_SIZE};
+    gn_mvs_archive_result implicit = normalize_one(&catalog, &implicit_entry,
+                                                   bios_entries);
+    CHECK(implicit.status == GN_MVS_ARCHIVE_OK);
+    if (implicit.status == GN_MVS_ARCHIVE_OK) {
+        size_t region_size = 0u;
+        const uint8_t *region = bundle_region(implicit.bytes, implicit.size,
+                                              2u, &region_size);
+        CHECK(region != NULL);
+        if (region != NULL) {
+            CHECK(region_size == BIOS_SIZE);
+            CHECK(memcmp(region, program, BIOS_SIZE) == 0);
+        }
+    }
+    gn_mvs_archive_result_dispose(&implicit);
+
+    /* Case 3a: source_offset + size exceeds the member size. */
+    placements[0] = (gn_mvs_catalog_placement){0u, 0x180000u, HALF, 0u, 1u};
+    make_placement_catalog(&game_member, placements, 1u, bios_members,
+                           bios_ptrs, sets, index, &catalog);
+    gn_mvs_archive_result source_oob = normalize_one(&catalog, &game_entry,
+                                                     bios_entries);
+    CHECK(source_oob.status == GN_MVS_ARCHIVE_MALFORMED ||
+          source_oob.status == GN_MVS_ARCHIVE_LIMIT);
+    gn_mvs_archive_result_dispose(&source_oob);
+
+    /* Case 3b: the written span exceeds the region. */
+    placements[0] = (gn_mvs_catalog_placement){0u, 0u, PROGRAM, 0x10000u, 0u};
+    make_placement_catalog(&game_member, placements, 1u, bios_members,
+                           bios_ptrs, sets, index, &catalog);
+    gn_mvs_archive_result span_oob = normalize_one(&catalog, &game_entry,
+                                                   bios_entries);
+    CHECK(span_oob.status == GN_MVS_ARCHIVE_MALFORMED ||
+          span_oob.status == GN_MVS_ARCHIVE_LIMIT);
+    gn_mvs_archive_result_dispose(&span_oob);
+}
 #endif
 
 #if !defined(MVS_IMPORT_TEST_IDENTITIES)
@@ -356,101 +586,109 @@ static void check_loader(const char *path) {
     uint8_t *bytes = read_file(path, &size);
     CHECK(bytes != NULL);
     if (bytes == NULL) return;
+    const uint16_t version = get16le(bytes + 6u);
     gn_mvs_catalog_file *file = NULL;
     CHECK(gn_mvs_set_catalog_file_load(bytes, size, &file) == GN_MVS_ARCHIVE_OK);
     const gn_mvs_set_catalog *catalog = gn_mvs_set_catalog_file_view(file);
     CHECK(catalog != NULL);
     if (catalog != NULL) {
-        CHECK(catalog->set_count == 6u);
         CHECK(catalog->bios_count == 3u);
-        CHECK(catalog->bios_first_member == 59u);
-        CHECK(catalog->index_count == 62u);
         CHECK(catalog->probe_budget == 256u);
-        CHECK(strcmp(catalog->sets[2].set_id, "lresort") == 0);
-        CHECK(strcmp(catalog->sets[0].set_id, "mslugx") == 0);
-        CHECK(catalog->sets[2].member_count == 9u);
+        if (version == 1u) {
+            CHECK(catalog->set_count == 6u);
+            CHECK(catalog->bios_first_member == 59u);
+            CHECK(catalog->index_count == 62u);
+            CHECK(strcmp(catalog->sets[2].set_id, "lresort") == 0);
+            CHECK(strcmp(catalog->sets[0].set_id, "mslugx") == 0);
+            CHECK(catalog->sets[2].member_count == 9u);
+        } else {
+            CHECK(version == 2u);
+            CHECK(catalog->set_count == 21u);
+            CHECK(catalog->bios_first_member == 241u);
+            CHECK(catalog->index_count == 244u);
+            CHECK(catalog->sets[20].profile == GN_MVS_CATALOG_PROFILE_SHARED);
+            CHECK(catalog->sets[5].placement_count == 190u);
+            CHECK(catalog->sets[5].placements != NULL);
+            CHECK(catalog->sets[5].fill_count == 4u);
+            CHECK(catalog->sets[5].fills != NULL);
+        }
     }
     gn_mvs_set_catalog_file_dispose(file);
 
-    const size_t set_records = 64u;
-    const size_t member_records = set_records + 6u * 44u;
-    const size_t index_records = member_records + 62u * 44u;
+    if (version == 1u) {
+        const size_t set_records = 64u;
+        const size_t member_records = set_records + 6u * 44u;
+        const size_t index_records = member_records + 62u * 44u;
 
-    uint8_t *copy = (uint8_t *)malloc(size);
-    CHECK(copy != NULL);
-    if (copy == NULL) { free(bytes); return; }
+        uint8_t *copy = (uint8_t *)malloc(size);
+        CHECK(copy != NULL);
+        if (copy == NULL) { free(bytes); return; }
 
 #define MUTATE(label, statement, refresh)                                      \
-    do {                                                                       \
-        memcpy(copy, bytes, size);                                             \
-        statement;                                                             \
-        if (refresh) refresh_body_digest(copy, size);                          \
-        expect_loader_rejection(copy, size, label);                            \
-    } while (0)
+        do {                                                                   \
+            memcpy(copy, bytes, size);                                         \
+            statement;                                                         \
+            if (refresh) refresh_body_digest(copy, size);                      \
+            expect_loader_rejection(copy, size, label);                        \
+        } while (0)
 
-    MUTATE("magic", copy[0] ^= 0x01u, 0);
-    MUTATE("version", put16le(copy + 6u, 2u), 0);
-    MUTATE("flags", put16le(copy + 8u, 1u), 0);
-    MUTATE("header", put32le(copy + 10u, 63u), 0);
-    MUTATE("set-count-zero", put32le(copy + 14u, 0u), 0);
-    MUTATE("set-count-over", put32le(copy + 14u, 513u), 0);
-    MUTATE("member-count-zero", put32le(copy + 18u, 0u), 0);
-    MUTATE("member-count-over", put32le(copy + 18u, 8193u), 0);
-    MUTATE("index-count", put32le(copy + 22u, 61u), 0);
-    MUTATE("string-zero", put32le(copy + 26u, 0u), 0);
-    MUTATE("string-over", put32le(copy + 26u, 262145u), 0);
-    MUTATE("probe-zero", put16le(copy + 30u, 0u), 0);
-    MUTATE("body-digest", copy[64] ^= 0x01u, 0);
-    MUTATE("set-id-overflow", put16le(copy + set_records, 0xffffu), 1);
-    MUTATE("member-name-overflow",
-           put16le(copy + member_records, 0xffffu), 1);
-    MUTATE("member-destination",
-           put32le(copy + member_records + 36u, 0xffffffffu), 1);
-    MUTATE("member-role", copy[member_records + 32u] = 0u, 1);
-    MUTATE("member-transform", copy[member_records + 33u] = 4u, 1);
-    MUTATE("member-set-index",
-           put16le(copy + member_records + 34u, 1u), 1);
-    MUTATE("index-flags", put16le(copy + index_records + 10u, 1u), 1);
-    MUTATE("index-duplicate",
-           put16le(copy + index_records + 12u + 8u,
-                   get16le(copy + index_records + 8u)), 1);
-    MUTATE("index-unsorted", {
-        uint8_t saved[12];
-        memcpy(saved, copy + index_records, sizeof(saved));
-        memcpy(copy + index_records, copy + index_records + 12u, sizeof(saved));
-        memcpy(copy + index_records + 12u, saved, sizeof(saved));
-    }, 1);
-    /* The last row carries the largest size, so a size or CRC change keeps
-     * the sorted order and is rejected only by the member cross-check. */
-    MUTATE("index-size-mismatch",
-           put32le(copy + index_records + 61u * 12u,
-                   get32le(copy + index_records + 61u * 12u) + 1u), 1);
-    MUTATE("index-crc-mismatch",
-           put32le(copy + index_records + 61u * 12u + 4u,
-                   get32le(copy + index_records + 61u * 12u + 4u) ^ 1u), 1);
-    MUTATE("set-id-duplicate",
-           memcpy(copy + set_records + 2u * 44u,
-                  copy + set_records + 1u * 44u, 4u), 1);
-    MUTATE("shared-not-last", {
-        uint8_t saved[44];
-        memcpy(saved, copy + set_records + 4u * 44u, sizeof(saved));
-        memcpy(copy + set_records + 4u * 44u,
-               copy + set_records + 5u * 44u, sizeof(saved));
-        memcpy(copy + set_records + 5u * 44u, saved, sizeof(saved));
-    }, 1);
+        MUTATE("magic", copy[0] ^= 0x01u, 0);
+        MUTATE("version", put16le(copy + 6u, 3u), 0);
+        MUTATE("flags", put16le(copy + 8u, 1u), 0);
+        MUTATE("header", put32le(copy + 10u, 63u), 0);
+        MUTATE("set-count-zero", put32le(copy + 14u, 0u), 0);
+        MUTATE("set-count-over", put32le(copy + 14u, 513u), 0);
+        MUTATE("member-count-zero", put32le(copy + 18u, 0u), 0);
+        MUTATE("member-count-over", put32le(copy + 18u, 8193u), 0);
+        MUTATE("index-count", put32le(copy + 22u, 61u), 0);
+        MUTATE("string-zero", put32le(copy + 26u, 0u), 0);
+        MUTATE("string-over", put32le(copy + 26u, 262145u), 0);
+        MUTATE("probe-zero", put16le(copy + 30u, 0u), 0);
+        MUTATE("body-digest", copy[64] ^= 0x01u, 0);
+        MUTATE("set-id-overflow", put16le(copy + set_records, 0xffffu), 1);
+        MUTATE("member-name-overflow",
+               put16le(copy + member_records, 0xffffu), 1);
+        MUTATE("member-destination",
+               put32le(copy + member_records + 36u, 0xffffffffu), 1);
+        MUTATE("member-role", copy[member_records + 32u] = 0u, 1);
+        MUTATE("member-transform", copy[member_records + 33u] = 4u, 1);
+        MUTATE("member-set-index",
+               put16le(copy + member_records + 34u, 1u), 1);
+        MUTATE("index-flags", put16le(copy + index_records + 10u, 1u), 1);
+        MUTATE("index-duplicate",
+               put16le(copy + index_records + 12u + 8u,
+                       get16le(copy + index_records + 8u)), 1);
+        MUTATE("index-unsorted", {
+            uint8_t saved[12];
+            memcpy(saved, copy + index_records, sizeof(saved));
+            memcpy(copy + index_records, copy + index_records + 12u,
+                   sizeof(saved));
+            memcpy(copy + index_records + 12u, saved, sizeof(saved));
+        }, 1);
+        /* The last row carries the largest size, so a size or CRC change keeps
+         * the sorted order and is rejected only by the member cross-check. */
+        MUTATE("index-size-mismatch",
+               put32le(copy + index_records + 61u * 12u,
+                       get32le(copy + index_records + 61u * 12u) + 1u), 1);
+        MUTATE("index-crc-mismatch",
+               put32le(copy + index_records + 61u * 12u + 4u,
+                       get32le(copy + index_records + 61u * 12u + 4u) ^ 1u), 1);
+        MUTATE("set-id-duplicate",
+               memcpy(copy + set_records + 2u * 44u,
+                      copy + set_records + 1u * 44u, 4u), 1);
+        MUTATE("shared-not-last", {
+            uint8_t saved[44];
+            memcpy(saved, copy + set_records + 4u * 44u, sizeof(saved));
+            memcpy(copy + set_records + 4u * 44u,
+                   copy + set_records + 5u * 44u, sizeof(saved));
+            memcpy(copy + set_records + 5u * 44u, saved, sizeof(saved));
+        }, 1);
 #undef MUTATE
 
-    expect_loader_rejection(bytes, size - 1u, "truncated");
-    free(copy);
+        expect_loader_rejection(bytes, size - 1u, "truncated");
+        free(copy);
+    }
     free(bytes);
-}
-
-static uint32_t crc_of(const uint8_t *data, size_t size) {
-    return (uint32_t)crc32(0L, data, (uInt)size);
-}
-
-static void sha1_of(const uint8_t *data, size_t size, char output[41]) {
-    gn_mvs_catalog_test_sha1_hex(data, size, output);
 }
 
 static void check_index_and_probe(void) {
@@ -491,7 +729,8 @@ static void check_index_and_probe(void) {
         sets[index_value] = (gn_mvs_catalog_set){
             game_set_ids[index_value], GN_MVS_CATALOG_PROFILE_GENERIC, 1u,
             (uint16_t)index_value, &game_members[index_value],
-            {0x20000u, PAYLOAD, 0u, 0u, 0u, 0u, 0x20000u, 0x20000u}};
+            {0x20000u, PAYLOAD, 0u, 0u, 0u, 0u, 0x20000u, 0x20000u},
+            NULL, 0u, NULL, 0u};
         index[index_value] = (gn_mvs_catalog_index){
             PAYLOAD, game_members[index_value].crc,
             (uint16_t)index_value, 0u};
@@ -513,7 +752,8 @@ static void check_index_and_probe(void) {
     }
     sets[GAME_COUNT] = (gn_mvs_catalog_set){
         "shared", GN_MVS_CATALOG_PROFILE_SHARED, 3u, (uint16_t)GAME_COUNT,
-        bios_members, {0x20000u, 0u, 0u, 0u, 0u, 0u, 0x20000u, 0x20000u}};
+        bios_members, {0x20000u, 0u, 0u, 0u, 0u, 0u, 0x20000u, 0x20000u},
+        NULL, 0u, NULL, 0u};
     for (size_t left = 0u; left < GAME_COUNT + 3u; ++left) {
         for (size_t right = left + 1u; right < GAME_COUNT + 3u; ++right) {
             gn_mvs_catalog_index *a = &index[left];
@@ -583,11 +823,13 @@ static void check_index_and_probe(void) {
         probe_sets[0] = (gn_mvs_catalog_set){
             "probe", GN_MVS_CATALOG_PROFILE_GENERIC, (uint16_t)alias_count,
             0u, aliases,
-            {0x20000u, PAYLOAD, 0u, 0u, 0u, 0u, 0x20000u, 0x20000u}};
+            {0x20000u, PAYLOAD, 0u, 0u, 0u, 0u, 0x20000u, 0x20000u},
+            NULL, 0u, NULL, 0u};
         probe_sets[1] = (gn_mvs_catalog_set){
             "shared", GN_MVS_CATALOG_PROFILE_SHARED, 3u, (uint16_t)alias_count,
             bios_members,
-            {0x20000u, 0u, 0u, 0u, 0u, 0u, 0x20000u, 0x20000u}};
+            {0x20000u, 0u, 0u, 0u, 0u, 0u, 0x20000u, 0x20000u},
+            NULL, 0u, NULL, 0u};
         for (size_t left = 0u; left < alias_count + 3u; ++left) {
             for (size_t right = left + 1u; right < alias_count + 3u; ++right) {
                 gn_mvs_catalog_index *a = &alias_index[left];
@@ -642,6 +884,7 @@ int main(int argc, char **argv) {
 #if defined(MVS_IMPORT_TEST_IDENTITIES)
         check_builtin_catalog();
         check_contract();
+        check_placements();
 #else
         (void)fprintf(stderr, "contract mode requires the identity seam\n");
         return 2;
@@ -651,7 +894,7 @@ int main(int argc, char **argv) {
         (void)fprintf(stderr, "loader mode requires the production resolver\n");
         return 2;
 #else
-        check_loader(argv[2]);
+        for (int index = 2; index < argc; ++index) check_loader(argv[index]);
         check_index_and_probe();
 #endif
     } else {
