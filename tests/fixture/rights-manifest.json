@@ -1036,7 +1036,7 @@
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
         "sha256": "33eba03111e04f9d9214e3207c8b48331aa4bb0939e34b0374001bcebfbe5b74",
-        "source_revision": "4413ccc8afd4"
+        "source_revision": "4413ccc87696828209f311a3462fa334bd18a279"
       },
       {
         "path": "tests/workflow/test_ci_policy.py",
