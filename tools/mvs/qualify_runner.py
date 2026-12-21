@@ -753,9 +753,20 @@ def run_qualification(plan: dict[str, Any], *, plan_digest: str,
         if plan["active_frames"] is not None:
             requested = report.get("active_frames_requested")
             completed = report.get("active_frames_completed")
-            if requested != plan["active_frames"] or not _is_int(completed):
+            # The plan owns the request. A bounded early stop may omit the
+            # counters (guest_instruction_budget_exhausted does); that is zero
+            # completed frames, not a runner contract failure. A reported
+            # request that disagrees, or a missing counter on a success
+            # status, is still a contract failure.
+            if requested is not None and requested != plan["active_frames"]:
                 raise RunnerError("qualifier frame counters disagree with the plan")
-            run["frames_requested"] = requested
+            if completed is None:
+                completed = (None if status in {"attract_start",
+                                                "active_frames_completed"}
+                             else 0)
+            if not _is_int(completed):
+                raise RunnerError("qualifier frame counters disagree with the plan")
+            run["frames_requested"] = plan["active_frames"]
             run["frames_completed"] = completed
         if isinstance(report.get("native_failure"), dict):
             receipt["fault"] = report["native_failure"]

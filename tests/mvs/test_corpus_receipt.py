@@ -947,6 +947,19 @@ class BoundedChildOutcomeTests(unittest.TestCase):
         self.assertIsNone(receipt["observations"]["video_nonzero"])
         self.assertEqual(receipt["classification"], "budget_exhausted")
 
+    def test_active_budget_exhaustion_records_zero_completed_frames(self) -> None:
+        plan = _plan()
+        receipt = self._run(
+            plan, {"status": "guest_instruction_budget_exhausted",
+                   "guest_executed": True}, 0)
+        self.assertEqual(receipt["run"]["status"],
+                         "guest_instruction_budget_exhausted")
+        self.assertEqual(receipt["run"]["frames_requested"],
+                         plan["active_frames"])
+        self.assertEqual(receipt["run"]["frames_completed"], 0)
+        self.assertEqual(receipt["observations"]["frames_completed"], 0)
+        self.assertEqual(receipt["classification"], "budget_exhausted")
+
     def test_attract_success_still_requires_the_frame_witness(self) -> None:
         plan = _plan(active_frames=None, frame_inputs=None, capture_frames=None,
                      sound_windows=None, video_advance_frames=30,
