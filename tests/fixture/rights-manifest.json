@@ -127,9 +127,9 @@
       },
       {
         "path": "src/mvs/mvs_bus.c",
-        "sha256": "ee056febdd85c1f2b058f0b5a09b55de4cf9d03f254f8d68f05d8f9d3c9e7934",
-        "bytes": 48138,
-        "source_revision": "1765926d8270a12d711413086f240c22c571e1bc",
+        "sha256": "41c2b68ffb8143661e76d0abd6a2675c7915686c08e01f43fef44b43e214f2c5",
+        "bytes": 48139,
+        "source_revision": "730907a0353c54bc50475c6d0d1f5f725afe8dbc",
         "license": "MIT",
         "role": "Glueyneo runtime mixer, fixed-point coefficient table, and streaming converter."
       },
