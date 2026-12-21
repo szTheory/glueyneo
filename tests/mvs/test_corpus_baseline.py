@@ -729,7 +729,8 @@ class DocsTests(unittest.TestCase):
     def test_testing_doc_documents_the_frozen_workflow(self) -> None:
         text = (ROOT / "docs/testing.md").read_text(encoding="utf-8")
         for name in ("corpus_baseline", "44-case", "--allow-partial",
-                     "inventory_id"):
+                     "inventory_id", "--baseline-v2", "--delta-before",
+                     "mvs-corpus-delta/v1", "stays frozen"):
             with self.subTest(name=name):
                 self.assertIn(name, text)
 

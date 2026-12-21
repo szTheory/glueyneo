@@ -172,6 +172,70 @@ class EndToEndCorpusTests(unittest.TestCase):
         self.assertEqual(corpus.canonical_json_bytes(first_result.aggregate),
                          corpus.canonical_json_bytes(second_result.aggregate))
 
+    def test_cli_writes_a_v2_baseline_and_delta_from_one_run(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="corpus-v2-") as temp:
+            directory = Path(temp)
+            inventory, overlay = self._workspace(directory)
+            (directory / "inventory.json").write_bytes(
+                runner.canonical_json_bytes(inventory))
+            (directory / "overlay.json").write_bytes(
+                runner.canonical_json_bytes(overlay))
+            scratch = directory / "scratch"
+            scratch.mkdir()
+            code = corpus.main([
+                "--inventory", str(directory / "inventory.json"),
+                "--overlay", str(directory / "overlay.json"),
+                "--importer", str(self.importer),
+                "--qualifier", str(self.qualifier),
+                "--core", str(self.core),
+                "--matrix-dir", str(directory / "matrix"),
+                "--aggregate", str(directory / "aggregate.json"),
+                "--baseline", str(directory / "baseline-v1.json"),
+                "--baseline-v2", str(directory / "baseline-v2.json"),
+                "--delta", str(directory / "delta.json"),
+                "--delta-before", str(directory / "baseline-v1.json"),
+                "--scratch-parent", str(scratch),
+                "--workers", "1",
+            ])
+            self.assertEqual(code, 0)
+            self.assertEqual(list(scratch.iterdir()), [])
+
+            v1 = json.loads(
+                (directory / "baseline-v1.json").read_text(encoding="utf-8"))
+            v2 = json.loads(
+                (directory / "baseline-v2.json").read_text(encoding="utf-8"))
+            delta = json.loads(
+                (directory / "delta.json").read_text(encoding="utf-8"))
+            corpus.validate_baseline(v1)
+            corpus.validate_baseline_v2(v2)
+            corpus.validate_delta(delta)
+            self.assertEqual(v1["schema"], corpus.BASELINE_SCHEMA)
+            self.assertEqual(v2["schema"], corpus.BASELINE_V2_SCHEMA)
+            self.assertEqual(v2["media_caps"], corpus.current_media_caps())
+            self.assertEqual(v2["generic_media_caps"],
+                             corpus.current_generic_media_caps())
+            self.assertEqual(delta["before"],
+                             {key: v1[key]
+                              for key in corpus.DELTA_IDENTITY_KEYS})
+            self.assertEqual(delta["after"],
+                             {key: v2[key]
+                              for key in corpus.DELTA_IDENTITY_KEYS})
+            self.assertEqual(
+                delta["counts"]["run_outcome"],
+                {"before": v1["counts"]["run_outcome"],
+                 "after": v2["counts"]["run_outcome"]})
+            for path in (directory / "baseline-v1.json",
+                         directory / "baseline-v2.json",
+                         directory / "delta.json"):
+                data = path.read_bytes()
+                self.assertEqual(public_content.scan_bytes(
+                    data, f"corpus/coverage/{path.name}")["findings"], [])
+                private_paths.scan_public_value(
+                    json.loads(data.decode("utf-8")))
+            corpus.validate_baseline(json.loads(
+                (ROOT / "corpus/baseline/corpus-v1.json").read_text(
+                    encoding="utf-8")))
+
 
 class BindingTests(unittest.TestCase):
     """The overlay must bind exactly to the frozen index."""

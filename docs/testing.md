@@ -1752,6 +1752,30 @@ baseline then records `missing.count`, `missing.reason` and `partial: true` and
 is never presented as the full baseline. `media_rejected` is a media-capacity
 or identity result, not an emulation failure, and is never counted as one.
 
+After admission, write the after-measurement as a new v2 baseline and compute
+the before/after delta from the same measured aggregate:
+
+```sh
+python3 tools/mvs/corpus_run.py --inventory corpus/inventory/corpus-v1.json \
+  --overlay local/corpus/index.json --catalog corpus/generated/gnset-v1.bin \
+  --importer build/owned-debug-isolated/mvs_importer \
+  --qualifier build/owned-debug-isolated/mvs_qualify \
+  --core build/owned-debug-isolated/libglueyneo.a \
+  --matrix-dir local/qualification/corpus/<run-id> \
+  --aggregate corpus/coverage/corpus-v2-aggregate.json \
+  --baseline-v2 corpus/baseline/corpus-v2.json \
+  --delta corpus/coverage/corpus-delta-v1-v2.json \
+  --delta-before corpus/baseline/corpus-v1.json --workers 2
+```
+
+`--baseline` still writes the v1-shaped record for compatibility; the v2 path
+is additive. `corpus/baseline/corpus-v1.json` stays frozen and is never
+rewritten. The v2 baseline keeps the 12 legacy `media_caps` fields and adds the
+six `generic_media_caps`; `mvs-corpus-delta/v1` binds both records' five
+identities and reconciles its count and classification differences. Both
+records are path-free and scanner-clean under `private_paths.scan_public_value`
+and the public-content scanner.
+
 The sanitizer lanes select an explicit `sdk_*` regex and do not collect any
 corpus case, so `SANITIZER_EXPECTED_TESTS` stays at its current 13/3. The generator
 itself (`python3 tools/mvs/make_corpus.py verify`) is offline and reads only the
