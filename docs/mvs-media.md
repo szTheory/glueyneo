@@ -2361,6 +2361,65 @@ The generated include and the `GNSET` v2 file are both digest-pinned and
 drift-tested; the frozen v1 include and `gnset-v1.bin` remain the compatibility
 oracle.
 
+### Named load-time transforms
+
+One named table in `src/host/mvs_set_catalog.c` is the single authority for a
+manifest transform name, its catalog id, its written-span factor and whether the
+importer implements the id. Ids are append-only: a new transform takes the next
+id and an existing id never changes.
+
+| Id | Name | Span | State |
+| ---: | --- | ---: | --- |
+| 0 | `copy` | 1 | implemented |
+| 1 | `word_swap` | 1 | implemented |
+| 2 | `even` | 2 | implemented |
+| 3 | `odd` | 2 | implemented |
+| 4 | `word32_swap` | 2 | implemented |
+| 5 | `word32` | 2 | recognized, unimplemented |
+| 6 | `byte32_lane0` | 4 | recognized, unimplemented |
+| 7 | `byte32_lane1` | 4 | recognized, unimplemented |
+| 8 | `byte32_lane2` | 4 | recognized, unimplemented |
+| 9 | `byte32_lane3` | 4 | recognized, unimplemented |
+
+Ids 10 and above are reserved for named protected-board transforms (Phase 27).
+Until a board transform is named in the table, an id outside the table is an
+unknown id, not a recognized-unimplemented one.
+
+The generator maps every pinned MAME loadflag to one table name in
+`LOADFLAG_TABLE`: `load16_word` to `copy`, `load16_word_swap` to `word_swap`,
+`load16_byte` to `even` or `odd` by offset, `load32_byte` to
+`byte32_lane{offset % 4}`, `load32_word` to `word32` and `load32_word_swap` to
+`word32_swap`. An unmapped flag, a structural flag used as a member transform or
+a configured `ignore` fails generation; there is no copy fallback.
+
+`word32_swap` reverses each source 2-byte group and writes it at a 4-byte
+stride: for source group `i`, destination bytes `destination + 4i` and
+`destination + 4i + 1` receive source bytes `2i + 1` and `2i`. The placement
+destination (0 or 2) selects the 16-bit half of the 32-bit word, so the writer
+adds no second lane offset. The written span is `2 x size`; the loader and the
+importer therefore require an even size and an even destination that satisfy
+`2 x size <= region - destination`. This transform is additive, forward-looking
+coverage for titles such as `kof2003`, `svc` and `mslug5`; none of the admitted
+corpus titles uses `load32_word_swap`. `tests/mvs/test_mvs_catalog.c` proves it
+with an independently authored four-byte vector at both destination halves, a
+copy-placement mutation control, and the span, odd-size and odd-destination
+rejections.
+
+An unrecognized or unimplemented transform fails closed at three distinct sites;
+it never falls back to copying bytes:
+
+1. **Generation.** An unmapped manifest loadflag or transform name raises
+   `CorpusError` and produces no artifact.
+2. **Catalog load.** A transform id outside the named table makes the descriptor
+   malformed, so `gn_mvs_set_catalog_file_load()` rejects it.
+3. **Import.** A recognized-but-unimplemented id (5-9) loads, but the importer
+   returns exit 15 with class `transform_unsupported`, writes no output bundle
+   and prints one fixed input-free message.
+
+The generation-time loadflag coverage test lives in
+`tests/mvs/test_corpus_manifest.py`; the loader and import controls live in
+`tests/mvs/test_mvs_catalog.c` and `tests/mvs/test_mvs_qualification.py`.
+
 ### Generic qualification runner
 
 `tools/mvs/qualify_runner.py` is the one headless runner for a title. It reads

@@ -147,7 +147,10 @@ leaves a partial `output.gnmv` or a sibling temporary, and a previously
 published valid bundle is untouched. The optional
 `--catalog <path> --set <id>` flags before the three paths select a bounded
 `GNSET` v1 descriptor and one named set; the no-flag form uses the compiled-in
-generated catalog and still applies the exactly-one-complete-set rule. The
+generated catalog and still applies the exactly-one-complete-set rule. An
+unknown transform id makes the descriptor malformed; a recognized-but-
+unimplemented transform id loads and then fails import with its own exit 15
+class, never a silent copy. The
 messages never contain a path, member name, size or digest from the input. The
 local wrapper `tools/mvs/qualify_local_boot.py` records the class token below
 (never stderr) as `import_error_class`. The canonical six-role mode keeps its
@@ -162,12 +165,13 @@ original exit codes 1 to 7 (`IMPORT_PROFILE` = 4 is returned only there).
 | 6 | `memory` | Bounded allocation for the import failed | Free memory and retry |
 | 7 | `ambiguous` | Duplicate raw member name, more than one valid end record, conflicting role bytes or more than one complete verified set image in one archive | Remove the conflicting or competing image; ZIP order never selects a winner |
 | 8 | `missing_input` | A game or BIOS path does not exist or cannot be read | Check both paths |
-| 9 | `unsupported_set` | Game archive has a member that is not in a supported set, a wrong size or identity, or the set is incomplete. Glueyneo loads the verified Metal Slug X (`mslugx`), The Last Blade 2 (`lastbld2`), Last Resort (`lresort`), Neo Bomberman (`neobombe`) and The Last Blade (`lastblad`) manifests | Supply one of the verified complete game archives |
+| 9 | `unsupported_set` | Game archive has a member that is not in the compiled-in generated catalog (20 configured sets plus the shared BIOS record), a wrong size or identity, or the set is incomplete. The five original public sets (`mslugx`, `lastbld2`, `lresort`, `neobombe`, `lastblad`) remain the byte-identity compatibility oracle | Supply an archive that matches the generated catalog |
 | 10 | `bios_missing` | BIOS archive has no `sp-s2.sp1` member | Supply the Europe MVS v2 BIOS archive |
 | 11 | `bios_incompatible` | The selected main BIOS or optional audio BIOS member has the wrong size, CRC or SHA-1 | Supply bytes matching the pinned public source metadata |
 | 12 | `output_failed` | The normalized bundle could not be published atomically | Check the output directory is writable |
 | 13 | `zoom_incompatible` | Optional `000-lo.lo` board zoom data has the wrong size, CRC or SHA-1 | Supply bytes matching the pinned public source metadata |
 | 14 | `probe_budget` | The set catalog's explicit SHA-1 probe budget was exceeded while resolving candidates | Supply an archive that matches the catalog; the budget is not configurable per import |
+| 15 | `transform_unsupported` | The selected catalog names a load-time transform the importer recognizes but does not implement (ids 5-9 until implemented) | Use a catalog whose transform is implemented; no bytes are written and no fallback copy occurs |
 
 Matching is by content and identity, never by file name alone. ZIP structure is
 fully checked before game-set membership: the importer validates all central
@@ -180,8 +184,9 @@ causes, the first failing check reports; fix it and run again. Exit 2 from the
 command line with the wrong number of arguments is a usage error printed as
 `usage: ...`, not an import class.
 
-Selected mode recognizes only the pinned Metal Slug X, later-revision Last Blade
-2, Last Resort, Neo Bomberman and The Last Blade member identities. Renamed,
+Selected mode resolves against the compiled-in generated catalog, or against a
+supplied bounded `GNSET` descriptor; the five original public sets remain the
+byte-identity compatibility oracle. Renamed,
 reordered or DEFLATE-packaged aliases still need the complete pinned content
 identity and byte-equal normalized role data. If more than one complete profile
 is present, the importer returns `ambiguous` independently of member order and
