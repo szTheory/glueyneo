@@ -248,17 +248,44 @@ only the board-capacity role sizes:
 | Role | Generic size rule |
 |---|---|
 | BIOS | exact `0x80000` |
-| Program | `1..0x500000`, even |
-| Fixed | exact `0x20000` |
-| Audio program | exact `0x20000` |
+| Program | `1..0x900000`, even |
+| Fixed | `0x10000..0x80000` in `0x10000` steps |
+| Audio program | `0x20000..0x80000` |
 | Samples | `1..0x1000000` |
-| Sprites | `1..0x3000000` |
+| Sprites | `1..0x4000000` |
 | Audio BIOS | exact `0x20000` |
 | Y-zoom lookup | exact `0x20000` |
 
-Every generic region is bounded by the widened per-region `64 MiB` and
-aggregate `96 MiB` generic media limits. A candidate that exceeds a capacity is
-rejected with `GN_STATUS_INVALID_MEDIA` before it replaces the current image.
+Every generic region is bounded by the widened per-region `0x4000000` (64 MiB)
+and aggregate `0x6000000` (96 MiB) generic media limits. A candidate that
+exceeds a capacity is rejected with `GN_STATUS_INVALID_MEDIA` before it replaces
+the current image.
+
+A media-admitted generic set whose fixed region is larger than `0x20000` loads,
+but the current renderer's fixed-layer path requires the exact 128 KiB size.
+Both native render entry points (`gn_private_mvs_render_frame` and
+`gn_mvs_advance_frame_v1`) report `GN_STATUS_UNSUPPORTED_PROFILE`, and the
+qualifier publishes the distinct `native_video_unsupported` run token, which the
+classifier records as `video_gap`. It is a profile limitation, never a host
+fault; every other render failure keeps `native_video_unavailable` and
+`host_fault`.
+
+The compact M1 program is banked with MAME's `NEO_BIOS_AUDIO_*` shape. MAME's
+loader expands the source by reloading it at `0x10000` before bank selection, so
+the compact consumer masks the expanded bank index with
+`(size - 0x10000 - 1) & 0x3ffff` for 256 KiB and 512 KiB programs; the 128 KiB
+program keeps the original `(size - 1) & 0x3ffff` mask.
+
+| M1 program size | Bank mask |
+|---|---:|
+| `0x20000` (128 KiB) | `0x1ffff` |
+| `0x40000` (256 KiB) | `0x2ffff` |
+| `0x80000` (512 KiB) | `0x2ffff` |
+
+The mask rule is reference-emulator differential evidence from the pinned MAME
+revision ([`NEO_BIOS_AUDIO_128K`/`256K`/`512K` declarations](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp)),
+not measured hardware behavior. `mvs_board_sound` sweeps every representative
+bank value through the guest reply latch for each admitted size.
 
 The host importer resolves the generated catalog's 18 admitted generic set
 manifests (plus the MSX and LB2 identities) from the same pinned MAME revision.
@@ -333,7 +360,7 @@ archives together:
 | Expanded bytes across both archives | 134 MiB |
 | Candidate probes per import | catalog `probe_budget` (256 for the generated catalog) |
 | Reusable member expansion scratch | 8 MiB |
-| Complete normalized GNMV output | MSX 64 MiB + 112 bytes; LB2 70 MiB + 112 bytes; generic 96 MiB + 112 bytes |
+| Complete normalized GNMV output | MSX 64 MiB + 16 + `SELECTED_ROLE_MAX * 12`; LB2 70 MiB + 16 + `SELECTED_ROLE_MAX * 12`; generic 96 MiB + 16 + `SELECTED_ROLE_MAX * 12` (`112` framing bytes with `SELECTED_ROLE_MAX = 8`) |
 
 The output ceiling is the profile maximum: MSX 64 MiB, LB2 70 MiB, and generic
 96 MiB of role-region data plus a 16-byte bundle header and eight 12-byte role

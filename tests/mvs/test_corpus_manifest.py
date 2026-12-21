@@ -68,6 +68,25 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _c_integer(path: Path, name: str) -> int:
+    """Read one constant `#define` as a product of integer literals."""
+    text = path.read_text(encoding="utf-8")
+    match = re.search(rf"^#define\s+{re.escape(name)}\s+(.+)$", text, re.MULTILINE)
+    if match is None:
+        raise AssertionError(f"C define {name} not found in {path.name}")
+    expression = match.group(1).replace("(size_t)", "").strip()
+    if expression.startswith("(") and expression.endswith(")"):
+        expression = expression[1:-1].strip()
+    if re.fullmatch(
+            r"(?:0x[0-9a-fA-F]+|\d+)u?(?:\s*\*\s*(?:0x[0-9a-fA-F]+|\d+)u?)*",
+            expression) is None:
+        raise AssertionError(f"C define {name} is not a constant product: {expression!r}")
+    value = 1
+    for literal in re.findall(r"0x[0-9a-fA-F]+|\d+", expression):
+        value *= int(literal, 0)
+    return value
+
+
 def _markdown_rows(text: str, header_parts: tuple[str, ...]) -> list[list[str]]:
     lines = text.splitlines()
     for index, line in enumerate(lines):
@@ -496,6 +515,8 @@ class CorpusManifestTests(unittest.TestCase):
         self._check_lb2_docs(text)
         self._check_generic_docs(text)
         self._check_generic_size_rules(text)
+        self._check_importer_resource_limit(text)
+        self._check_m1_bank_mask(text)
 
     def test_fixed_region_is_the_loaded_size(self) -> None:
         for set_id in ORACLE_SETS:
@@ -642,11 +663,75 @@ class CorpusManifestTests(unittest.TestCase):
     def _check_generic_size_rules(self, text: str) -> None:
         rows = _markdown_rows(text, ("Role", "Generic size rule"))
         rules = {row[0].lower(): row[1] for row in rows}
-        self.assertIn("0x20000", rules["fixed"])
-        self.assertIn("0x20000", rules["audio program"])
-        self.assertIn("0x20000", rules["audio bios"])
-        self.assertIn("0x20000", rules["y-zoom lookup"])
-        self.assertIn("0x80000", rules["bios"])
+        header = ROOT / "include/glueyneo/glueyneo.h"
+        program = _c_integer(header, "GN_MVS_GENERIC_PROGRAM_BYTES")
+        fixed = _c_integer(header, "GN_MVS_GENERIC_FIXED_BYTES")
+        audio_program = _c_integer(header, "GN_MVS_GENERIC_AUDIO_PROGRAM_BYTES")
+        samples = _c_integer(header, "GN_MVS_LB2_SAMPLES_BYTES")
+        sprites = _c_integer(header, "GN_MVS_GENERIC_SPRITES_BYTES")
+        bios = _c_integer(header, "GN_MVS_BIOS_BYTES")
+        audio_bios = _c_integer(header, "GN_MVS_AUDIO_BIOS_BYTES")
+        y_zoom = _c_integer(header, "GN_MVS_Y_ZOOM_BYTES")
+
+        def bounds(cell: str) -> tuple[int, int]:
+            match = re.search(r"`([^`]+?)\.\.([^`]+?)`", cell)
+            if match is None:
+                raise AssertionError(f"expected a numeric range in {cell!r}")
+            return int(match.group(1), 0), int(match.group(2), 0)
+
+        self.assertEqual(bounds(rules["program"]), (1, program))
+        self.assertIn("even", rules["program"])
+        fixed_bounds = bounds(rules["fixed"])
+        self.assertEqual(fixed_bounds, (0x10000, fixed))
+        self.assertIn("`0x10000` steps", rules["fixed"])
+        self.assertEqual(bounds(rules["audio program"]), (0x20000, audio_program))
+        self.assertEqual(bounds(rules["samples"]), (1, samples))
+        self.assertEqual(bounds(rules["sprites"]), (1, sprites))
+        self.assertEqual(int(re.search(r"0x[0-9a-fA-F]+", rules["bios"]).group(0), 16),
+                         bios)
+        self.assertEqual(
+            int(re.search(r"0x[0-9a-fA-F]+", rules["audio bios"]).group(0), 16),
+            audio_bios)
+        self.assertEqual(
+            int(re.search(r"0x[0-9a-fA-F]+", rules["y-zoom lookup"]).group(0), 16),
+            y_zoom)
+        # The audio-program floor is the sound-bus program minimum in code.
+        bus = (ROOT / "src/mvs/mvs_bus.c").read_text(encoding="utf-8")
+        floor = re.search(r"program_size < 0x([0-9a-fA-F]+)u", bus)
+        self.assertIsNotNone(floor)
+        self.assertEqual(int(floor.group(1), 16),
+                         bounds(rules["audio program"])[0])
+
+    def _check_importer_resource_limit(self, text: str) -> None:
+        rows = _markdown_rows(text, ("Resource", "Limit"))
+        row = next((item for item in rows
+                    if item[0].lower().startswith(
+                        "complete normalized gnmv output")), None)
+        self.assertIsNotNone(row)
+        cell = row[1]
+        selected_role_max = _c_integer(ROOT / "src/host/mvs_archive.c",
+                                       "SELECTED_ROLE_MAX")
+        self.assertEqual(selected_role_max, 8)
+        framing = 16 + selected_role_max * 12
+        self.assertIn("96 MiB", cell)
+        self.assertIn("`SELECTED_ROLE_MAX * 12`", cell)
+        self.assertIn(f"`{framing}` framing bytes", cell)
+        generic_max = _c_integer(ROOT / "include/glueyneo/glueyneo.h",
+                                 "GN_MVS_GENERIC_MAX_MEDIA_BYTES")
+        self.assertEqual(generic_max // (1024 * 1024), 96)
+
+    def _check_m1_bank_mask(self, text: str) -> None:
+        rows = _markdown_rows(text, ("M1 program size", "Bank mask"))
+        documented: dict[int, int] = {}
+        for row in rows:
+            size = int(re.search(r"0x[0-9a-fA-F]+", row[0]).group(0), 16)
+            mask = int(re.search(r"0x[0-9a-fA-F]+", row[1]).group(0), 16)
+            documented[size] = mask
+        self.assertEqual(set(documented), {0x20000, 0x40000, 0x80000})
+        for size, mask in documented.items():
+            formula = ((size - 1) if size <= 0x20000
+                       else (size - 0x10000 - 1)) & 0x3FFFF
+            self.assertEqual(mask, formula, hex(size))
 
 
 if __name__ == "__main__":
