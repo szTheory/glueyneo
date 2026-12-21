@@ -2138,9 +2138,17 @@ def rights_revision_errors(source_root: Path, repository: Path, head: str, *,
             blob = _git_bytes(repository, ["cat-file", "blob", f"{revision}:{path}"])
             if blob is None or hashlib.sha256(blob).hexdigest() != item.get("sha256"):
                 errors.append(f"{label} does not hold the recorded SHA-256")
-        elif relation == "absent" and allowlist.covers("rights", path, revision, _canonical_digest(item)):
-            unverifiable_label = (f"{label} is unverifiable-history "
-                                  "(allowlisted pre-ship row, first-playable-game branch)")
+        elif relation == "absent":
+            allowlisted = allowlist.covers("rights", path, revision, _canonical_digest(item))
+            listed = ("rights", path, revision) in allowlist.rows
+            if listed and not allowlisted:
+                errors.append(f"{label} is listed but its pin does not match the current inventory item")
+                continue
+            unverifiable_label = (
+                f"{label} is unverifiable-history "
+                + ("(allowlisted pre-ship row, first-playable-game branch)"
+                   if allowlisted else
+                   "(history-absent after a squash merge; checked-head bytes are verified)"))
             content = _head_blob(repository, head, path)
             held = hashlib.sha256(content).hexdigest() if content is not None else None
             expected_size = item.get("bytes")
@@ -2154,8 +2162,10 @@ def rights_revision_errors(source_root: Path, repository: Path, head: str, *,
             elif size_recorded and len(content) != expected_size:
                 errors.append(f"{unverifiable_label} and the file at the checked head does not hold the recorded byte count")
             else:
+                basis = (PRE_SHIP_ROW if allowlisted else
+                         "the cited commit is history-absent after a squash merge and the checked-head bytes match")
                 _note_once(unverifiable, f"rights {path} source_revision {revision[:12]} is unverifiable-history; "
-                                         f"{PRE_SHIP_ROW}; digest at the checked head matches")
+                                         f"{basis}; digest at the checked head matches")
         elif _git_exit(repository, ["rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}"]) != 0:
             errors.append(f"{label} does not resolve")
         else:

@@ -10,8 +10,8 @@
     {
       "key": "tests/consumers/test_check_package.py",
       "kind": "rights",
-      "pin": "f9c5f2792f7332821d932e92875d5662d089362913cabe76e44bc3e953d375f6",
-      "revision": "93268eb56dea3bf7c0622672eae93e2dac89d98a"
+      "pin": "50e192922a27a9d99dc594516f7e96d0af8a556357459029139f9476023fbd6c",
+      "revision": "8e6a818702c71070cf5b225757d39aa516d3fbd5"
     },
     {
       "key": "tests/consumers/test_delivery_contract.py",
@@ -34,8 +34,8 @@
     {
       "key": "tests/fixture/rights-manifest.json",
       "kind": "rights",
-      "pin": "1ae995cd1907fb4dcfb09ad1c59528a01af4f6b1195efc22d3cf004107c94793",
-      "revision": "92799916e5d701d362783ca61da76fbaecb66317"
+      "pin": "ed8bc53c5b6c4963177e18e66627f6ff045ff2a40b0103887b9e9aeeeaa47d8a",
+      "revision": "76c73db1bd842f928eb087122007d5df4e5affe9"
     },
     {
       "key": "tests/fixture/synthetic_zip.c",
