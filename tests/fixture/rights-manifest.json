@@ -1031,12 +1031,12 @@
       },
       {
         "path": "tests/workflow/test_build_identity.py",
-        "bytes": 23680,
+        "bytes": 23721,
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "sha256": "4224df939bce687d89b57c30f0f9d8afb1454e6bbaf1dd0c1d397baa3dbc82e6",
-        "source_revision": "5c1604f9aad6490b7f8ced68733fd1262db14413"
+        "sha256": "33eba03111e04f9d9214e3207c8b48331aa4bb0939e34b0374001bcebfbe5b74",
+        "source_revision": "4413ccc8"
       },
       {
         "path": "tests/workflow/test_ci_policy.py",
