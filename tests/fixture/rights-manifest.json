@@ -671,8 +671,8 @@
       },
       {
         "path": "docs/mvs-media.md",
-        "bytes": 276448,
-        "sha256": "a0fba568a3597ed309602f888020da3d984fd668c18d34a6be27a8b619071bdf",
+        "bytes": 277352,
+        "sha256": "63326d32a02e329fe2a929178d7841d6d52b168a45341cf8a193d31509d056bb",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo MVS media contract covering the selected profile identities, bounded archive rules, and separate current-source acceptance status; no commercial media, BIOS payloads, or private captures.",
@@ -716,8 +716,8 @@
       },
       {
         "path": "docs/testing.md",
-        "bytes": 111995,
-        "sha256": "29843eb5e0b9fc225761bc4fea084c5fc83f81f972022b4b48949ceb68630c68",
+        "bytes": 112558,
+        "sha256": "a6249341e56629f4396421452e6d7ae4f8b7c0154a4b9ef876adf6eb29300ecb",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",

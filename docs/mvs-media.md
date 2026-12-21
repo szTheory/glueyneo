@@ -127,7 +127,7 @@ mvs_importer --selected --catalog corpus/generated/gnset-v1.bin --set lresort ga
 ```
 
 The no-flag form uses the compiled-in generated catalog and keeps the
-exactly-one-complete-set rule. `--catalog` loads a bounded `GNSET` v1
+exactly-one-complete-set rule. `--catalog` loads a bounded `GNSET` v1 or v2
 descriptor and `--set` restricts resolution to one named set; an unknown set
 returns exit 9, a malformed descriptor exits 1, an unreadable descriptor exits
 8, and an over-budget catalog exits 14.
@@ -138,7 +138,7 @@ the cause and the user action in
 the Libretro adapter's load and rejection log lines are documented there too.
 
 The selected mode accepts the pinned `mslugx` game archive, the selected
-later-revision `lastbld2` archive, or one of the three verified generic sets
+later-revision `lastbld2` archive, or one of the admitted generic sets
 described below, plus a separate BIOS archive. It resolves each game only
 against its finite source identity table and emits the corresponding MSX, LB2
 or generic GNMV v3 profile. Europe MVS BIOS, `sm1.sm1` audio BIOS, and
@@ -256,17 +256,20 @@ only the board-capacity role sizes:
 | Audio BIOS | exact `0x20000` |
 | Y-zoom lookup | exact `0x20000` |
 
-Every region is still bounded by the existing per-region `48 MiB` and
-total-media `64 MiB` limits. A candidate that exceeds a capacity is rejected
-with `GN_STATUS_INVALID_MEDIA` before it replaces the current image.
+Every generic region is bounded by the widened per-region `64 MiB` and
+aggregate `96 MiB` generic media limits. A candidate that exceeds a capacity is
+rejected with `GN_STATUS_INVALID_MEDIA` before it replaces the current image.
 
-The host importer currently resolves three additional verified set manifests
-from the same pinned MAME revision. This is not a general name classifier:
-selection still requires the exact member size, CRC-32 and SHA-1, and the
-generated identity tables are compiled from
-`corpus/generated/mvs_set_tables_v1.inc` into the host catalog
-(`src/host/mvs_set_catalog.c`). The normalizer itself takes a
-`const gn_mvs_set_catalog *` and never consults a per-set array directly.
+The host importer resolves the generated catalog's 18 admitted generic set
+manifests (plus the MSX and LB2 identities) from the same pinned MAME revision.
+This is not a general name classifier: selection still requires the exact member
+size, CRC-32 and SHA-1, and the generated identity tables are compiled from
+`corpus/generated/mvs_set_catalog_v2.inc` (which pulls the frozen v1 table
+include exactly once) into the host catalog (`src/host/mvs_set_catalog.c`). The
+normalizer itself takes a `const gn_mvs_set_catalog *` and never consults a
+per-set array directly.
+
+Representative admitted generic sets:
 
 | Set | Program | Samples | Sprites | Normalized v3 bytes |
 |---|---:|---:|---:|---:|
@@ -283,33 +286,39 @@ generated identity tables are compiled from
 | Sprites | `024-c1.c1` through `024-c4.c4`, even/odd pairs at `0`, `0x200000` | `093-c1.c1` through `093-c4.c4`, even/odd pairs at `0`, `0x800000` | `234-c1.c1` through `234-c6.c6`, even/odd pairs at `0`, `0x1000000`, `0x2000000` |
 | BIOS / audio BIOS / Y-zoom | shared `sp-s2.sp1`, `sm1.sm1`, `000-lo.lo` roles | shared | shared |
 
-The importer tries the verified manifests in the stable order MSX, LB2,
-Last Resort, Neo Bomberman, The Last Blade. After one manifest matches, any
-later complete manifest in the same archive makes the result `ambiguous`
-regardless of ZIP entry order. These maps are differential source metadata and
-do not claim boot, gameplay or physical-hardware compatibility.
+The importer tries the generated catalog's sets in the stable generated order:
+MSX, LB2, then the 18 generic sets. After one manifest matches, any later
+complete manifest in the same archive makes the result `ambiguous` regardless
+of ZIP entry order. These maps are differential source metadata and do not
+claim boot, gameplay or physical-hardware compatibility.
 
 ## Generated set catalog and `GNSET` loader
 
 The set identities are generated once from the pinned MAME metadata into
-`corpus/generated/mvs_set_tables_v1.inc` and `corpus/generated/gnset-v1.bin`.
-The compiled-in catalog is built from the generated include, so the five legacy
-tables and the three shared rows remain the compatibility oracle; the
-`corpus_tables` and `corpus_manifest` tests prove the bytes and pin the
-descriptor digest. The host normalizer consumes a `const gn_mvs_set_catalog *`
-through `gn_mvs_archive_normalize_with_catalog()` and the built-in catalog
-through `gn_mvs_archive_normalize()`.
+`corpus/generated/mvs_set_catalog_v2.inc` and `corpus/generated/gnset-v2.bin`;
+the frozen `corpus/generated/mvs_set_tables_v1.inc` and
+`corpus/generated/gnset-v1.bin` remain the five-set compatibility oracle. The
+compiled-in catalog is the generated v2 aggregate, so the five frozen tables and
+the three shared rows remain the compatibility oracle while the 18 admitted
+generic sets compile from the same generated data. The `corpus_tables` and
+`corpus_manifest` tests prove the frozen bytes and pin both descriptor digests.
+The host normalizer consumes a `const gn_mvs_set_catalog *` through
+`gn_mvs_archive_normalize_with_catalog()` and the built-in catalog through
+`gn_mvs_archive_normalize()`.
 
 `GNSET` v1 is a fixed-width little-endian descriptor: a 64-byte header
 (magic, version 1, zero flags, header size, set/member/index/string counts, a
 probe budget and a body SHA-256), 44-byte set and member records, 12-byte
-sorted index records and a deduplicated string blob. The host-only loader in
-`src/host/mvs_set_catalog_file.c` validates the magic, version, flags, header
-size, every count bound, every record offset and string span, every member
-destination against its region, the index order and coverage, and the body
-SHA-256 before exposing a catalog. A malformed descriptor is rejected without
-reading past the supplied buffer. The native core and the libretro adapter do
-not link the loader or any JSON parser.
+sorted index records and a deduplicated string blob. `GNSET` v2 keeps those
+records and adds a 72-byte header plus placement and fill sections, documented
+in [the v2 layout](#gnset-v2-layout-and-generated-catalog) below. The host-only
+loader in `src/host/mvs_set_catalog_file.c` validates the magic, version, flags,
+header size, every count bound, every record offset and string span, every
+member destination against its region, every placement source/span/role bound,
+every fill role and size, the index order and coverage, and the body SHA-256
+before exposing a catalog. A malformed descriptor is rejected without reading
+past the supplied buffer. The native core and the libretro adapter do not link
+the loader or any JSON parser.
 
 
 The selected ZIP importer applies these inclusive limits to both source
@@ -324,18 +333,17 @@ archives together:
 | Expanded bytes across both archives | 134 MiB |
 | Candidate probes per import | catalog `probe_budget` (256 for the generated catalog) |
 | Reusable member expansion scratch | 8 MiB |
-| Complete normalized GNMV output | MSX 64 MiB + 112 bytes; LB2 70 MiB + 112 bytes; generic 64 MiB + 112 bytes |
+| Complete normalized GNMV output | MSX 64 MiB + 112 bytes; LB2 70 MiB + 112 bytes; generic 96 MiB + 112 bytes |
 
-The output ceiling is the profile maximum of 70 MiB of LB2 role-region data
-plus a 16-byte bundle header and eight 12-byte role descriptors; the MSX and
-generic profiles remain capped at 64 MiB, and the three current generic sets
-normalize to 6.5, 17 and 62 MiB of role data. Only the five verified identity
-tables participate in resolution: MSX, LB2, Last Resort, Neo Bomberman and
-The Last Blade. Changed names, order or compression do not select a profile.
-Full pinned identity is checked before normalized aliases are collapsed, and an
-archive containing more than one complete verified image returns the stable
-`ambiguous` status regardless of entry order. Safe unrelated members remain
-extras.
+The output ceiling is the profile maximum: MSX 64 MiB, LB2 70 MiB, and generic
+96 MiB of role-region data plus a 16-byte bundle header and eight 12-byte role
+descriptors. The generic profile is bounded by the widened 96 MiB aggregate and
+64 MiB per-region generic media contract. The 20 admitted set identities
+participate in resolution: MSX, LB2 and the 18 generated generic sets. Changed
+names, order or compression do not select a profile. Full pinned identity is
+checked before normalized aliases are collapsed, and an archive containing more
+than one complete verified image returns the stable `ambiguous` status
+regardless of entry order. Safe unrelated members remain extras.
 
 The resolver checks raw archive, combined raw input, entry-count and expanded
 limits before allocating output or scratch. Each member and safe extra is
@@ -1950,8 +1958,8 @@ Each selected invocation has a 180-second build timeout, 30-second freshness
 dry-run timeout, 30-second importer timeout, and 120-second native-qualifier
 timeout. Input limits remain 96 MiB per source ZIP, 128 MiB combined ZIP bytes,
 64 entries per archive, 8 MiB per entry, 134 MiB combined expanded source data,
-and profile output ceilings of 64 MiB + 112 bytes (MSX) or 70 MiB + 112 bytes
-(LB2) for the normalized bundle. The guest runner stops within
+and profile output ceilings of 64 MiB + 112 bytes (MSX), 70 MiB + 112 bytes
+(LB2) or 96 MiB + 112 bytes (generic) for the normalized bundle. The guest runner stops within
 at most 256 chunks of 1,000,000 emulated cycles each; the optional scripted input schedule is limited
 to frame 1200 of 202,752 cycles each after attract/start, holding each button
 state until the next scheduled event. The wrapper accepts at
@@ -2231,11 +2239,14 @@ flag fails generation with `CorpusError`, and there is no `copy` fallback.
 Structural flags are modeled as descriptors, not members:
 
 - `fills` — a role region written with a constant value (default 0) and no
-  member, e.g. the `fixed` layer of `kof2002`, `garou` and `mslug3`.
+  member, e.g. the `fixed` layer of `kof2002`, `garou` and `mslug3`. A fill-only
+  role is a complete set; the importer emits the zero-filled region of the
+  declared size. A nonzero fill value is rejected until implemented.
 - `optional_members` — a manifest-only role that never enters the catalog, e.g.
-  the ADPCM-B `019-v21.v21` row of `lbowling` (`role: adpcmb`).
-- `board_roles` — a no-load board annotation, e.g. `lbowling`'s undumped
-  `mcu` area (`role: mcu`, `size`, `load: false`).
+  the ADPCM-B `019-v21.v21` row of `lbowling` (`role: adpcmb`). An optional role
+  does not make a set incomplete.
+- `board_roles` — a no-load board annotation that likewise stays manifest-only,
+  e.g. `lbowling`'s undumped `mcu` area (`role: mcu`, `size`, `load: false`).
 - `annotations` — a set-level note; `kof2002` records
   `{"audio_protection": "k2k2-deferred"}` for its encrypted audio area.
 - `system_bios` — the shared BIOS manifest carries `{id, display_name, index}`
@@ -2274,9 +2285,9 @@ redefine the compatibility oracle.
 
 ### Five-table oracle
 
-The compatibility oracle is the five `source_member` arrays in
-`src/host/mvs_archive.c`, captured verbatim in
-`tests/mvs/golden_set_tables_v1.h`. `tests/mvs/test_corpus_tables.c` compiles
+The compatibility oracle is the five `source_member` arrays compiled from
+`corpus/generated/mvs_set_tables_v1.inc` into `src/host/mvs_set_catalog.c`,
+captured verbatim in `tests/mvs/golden_set_tables_v1.h`. `tests/mvs/test_corpus_tables.c` compiles
 the golden capture and the generated include and compares every field of every
 row for MSX, LB2, Last Resort, Neo Bomberman, The Last Blade and the three
 shared BIOS/audio-BIOS/Y-zoom rows. It also pins the legacy candidate numbering:

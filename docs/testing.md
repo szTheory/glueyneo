@@ -1660,21 +1660,29 @@ Phase 23 adds the corpus CTests to the `mvs` lane. The data cases are labelled
   shared BIOS rows and pins the legacy candidate numbering.
 - `corpus_manifest` runs `tests/mvs/test_corpus_manifest.py`, which validates
   every manifest against the versioned schema, checks canonical bytes and
-  byte-identical regeneration, runs the compiled table test, pins the `GNSET`
-  digest and header, cross-checks the public docs tables, enforces
+  byte-identical regeneration, runs the compiled table test, pins both `GNSET`
+  digests and headers, cross-checks the public docs tables, enforces
   `fixed = 0x20000`, and rejects path-like manifest content.
 - `mvs_catalog_contract` compiles `tests/mvs/test_mvs_catalog.c` with the
-  synthetic identity seam. It pins the built-in catalog's candidate numbering
-  and sorted index, then normalizes one public lresort fixture through
-  `gn_mvs_archive_normalize()`, `gn_mvs_archive_normalize_with_catalog()` and
-  the `--set`-equivalent filtered entry point and requires identical bytes.
+  synthetic identity seam. It derives the built-in catalog's set/member/index
+  counts and region sizes from the generated v2 include, pins the five oracle
+  candidate bases and sorted index, exercises the named transform table, then
+  normalizes one public lresort fixture through `gn_mvs_archive_normalize()`,
+  `gn_mvs_archive_normalize_with_catalog()` and the `--set`-equivalent filtered
+  entry point and requires identical bytes. Synthetic catalogs prove a
+  two-placement continue split (chunk A to destination X, chunk B to 0), the
+  implicit single-placement fallback and out-of-bounds source/span rejection
+  through `gn_mvs_archive_normalize_with_catalog()`.
 - `mvs_catalog_loader` compiles the same test with the production resolver. It
-  loads the tracked `corpus/generated/gnset-v1.bin`, rejects wrong magic,
-  version, flags, header size, each count bound, string and record overflows,
-  truncated bodies, body-digest mismatches, unsorted/duplicate index rows and
-  invalid member geometry, resolves a 307-set synthetic catalog through the
-  sorted index, and proves the probe budget boundary and the distinct
-  `probe_budget` (exit 14) rejection.
+  loads both tracked `corpus/generated/gnset-v1.bin` and
+  `corpus/generated/gnset-v2.bin`, rejects wrong magic, version, flags, header
+  size, each count bound, string and record overflows, truncated bodies,
+  body-digest mismatches, unsorted/duplicate index rows, invalid member
+  geometry, and the v2 placement/fill controls (unknown member, out-of-range
+  source, destination or size, unknown transform, unknown fill role, nonzero
+  fill value), resolves a 307-set synthetic catalog through the sorted index,
+  and proves the probe budget boundary and the distinct `probe_budget`
+  (exit 14) rejection.
 
 `corpus_receipt` (label `mvs;corpus`, 300-second bound) runs
 `tests/mvs/test_corpus_receipt.py`. The test compiles the existing synthetic
