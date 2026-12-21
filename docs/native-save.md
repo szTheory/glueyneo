@@ -312,7 +312,7 @@ for the original guest and its emulator-only assertion ancestry.
 | `child_timeout_bound_seconds` | bound | 15 |
 | `child_output_bound_bytes` | bound | 1,048,576 |
 | `tested_host_identity` | measured | macOS 26.6.2 / Darwin 25.6.0 / APFS |
-| `save_source_identity_sha256` | measured | `d8b16287e9c78686ed4e6f987084902d33ea7f97e1209168075a09d25a31a2fe` |
+| `save_source_identity_sha256` | measured | `a10a514d9f8b88fe3ecb78ce9f2a9e7abc01a6b755a820ed3f4571490f207198` |
 | `guest_fixture_source_sha256` | measured | `a5e9845d412d912dd1cc43a662ac77f0754d920562526599f42abdb3d7a45689` |
 | `build_identity` | measured | AppleClang 21.0.0.21000101; Debug; SDK sanitizer NONE |
 | `supported_sync_operations` | measured | F_FULLFSYNC, checked file close, atomic rename, directory fsync, and directory close |
