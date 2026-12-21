@@ -1,0 +1,49 @@
+{
+  "schema": "mvs-corpus-sets/v1",
+  "bios": {
+    "set_id": "europe-mvs-v2",
+    "display_name": "Europe MVS (Ver. 2)"
+  },
+  "sets": [
+    {
+      "set_id": "mslugx",
+      "software": "mslugx",
+      "display_name": "Metal Slug X",
+      "profile": "msx",
+      "declaration": "mslugx",
+      "c_table": "selected_sources"
+    },
+    {
+      "set_id": "lastbld2",
+      "software": "lastbld2",
+      "display_name": "The Last Blade 2",
+      "profile": "lb2",
+      "declaration": "lastbld2",
+      "c_table": "selected_lb2_sources"
+    },
+    {
+      "set_id": "lresort",
+      "software": "lresort",
+      "display_name": "Last Resort",
+      "profile": "generic",
+      "declaration": "lresort",
+      "c_table": "selected_lresort_sources"
+    },
+    {
+      "set_id": "neobombe",
+      "software": "neobombe",
+      "display_name": "Neo Bomberman",
+      "profile": "generic",
+      "declaration": "neobombe",
+      "c_table": "selected_neobombe_sources"
+    },
+    {
+      "set_id": "lastblad",
+      "software": "lastblad",
+      "display_name": "The Last Blade",
+      "profile": "generic",
+      "declaration": "lastblad",
+      "c_table": "selected_lastblad_sources"
+    }
+  ]
+}

@@ -44,7 +44,8 @@ class BuildIdentityFixture:
         # Copy working source bytes, including an uncommitted repair, without
         # copying repository history, private media, or another build tree.
         for name in ("src", "include", "cmake", "third_party", "docs",
-                     "experiments/owned_cpu", "tools/diagnostic", "tests/sdk"):
+                     "corpus/generated", "experiments/owned_cpu",
+                     "tools/diagnostic", "tests/sdk"):
             shutil.copytree(ROOT / name, self.source / name,
                             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         for name in ("CMakeLists.txt", ".release-please-manifest.json", "LICENSE"):

@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mvs-corpus-aggregate-v1.schema.json",
+  "title": "MVS corpus aggregate v1",
+  "description": "Path-free tracked corpus aggregate: counts, decode cells, buckets, public set ids only, and the exact source, catalog, plan and inventory identities. Every object level is an explicit allow-list.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "inventory_id", "source_revision", "catalog_sha256",
+    "plan_sha256", "run_id", "denominator", "covered", "missing", "counts",
+    "by_classification", "decode_cells", "public_titles", "anonymous_count"
+  ],
+  "properties": {
+    "schema": {"const": "mvs-corpus-aggregate/v1"},
+    "inventory_id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "source_revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "catalog_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "plan_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 of the canonical sorted per-title plan digest list."
+    },
+    "run_id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "denominator": {"type": "integer", "minimum": 1, "maximum": 100000},
+    "covered": {"type": "integer", "minimum": 0, "maximum": 100000},
+    "missing": {"type": "integer", "minimum": 0, "maximum": 100000},
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["load_rejected", "media_rejected", "run_outcome"],
+      "properties": {
+        "load_rejected": {"type": "integer", "minimum": 0},
+        "media_rejected": {"type": "integer", "minimum": 0},
+        "run_outcome": {"type": "integer", "minimum": 0}
+      }
+    },
+    "by_classification": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "pass", "media_set_mismatch", "load_rejected",
+          "unsupported_cpu_encoding", "board_fault", "bios_mismatch",
+          "video_gap", "audio_gap", "host_fault", "budget_exhausted", "unknown"
+        ]
+      },
+      "additionalProperties": {"type": "integer", "minimum": 1}
+    },
+    "decode_cells": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/decode_cell"}
+    },
+    "public_titles": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/public_title"}
+    },
+    "anonymous_count": {"type": "integer", "minimum": 0}
+  },
+  "$defs": {
+    "decode_cell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "classification", "component", "stage", "reason", "site",
+        "device_cause", "underlying_status", "operation", "width", "cell",
+        "ea_class", "family", "count", "public_set_ids", "anonymous_count"
+      ],
+      "properties": {
+        "classification": {
+          "enum": [
+            "pass", "media_set_mismatch", "load_rejected",
+            "unsupported_cpu_encoding", "board_fault", "bios_mismatch",
+            "video_gap", "audio_gap", "host_fault", "budget_exhausted", "unknown"
+          ]
+        },
+        "component": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
+        "stage": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
+        "reason": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
+        "site": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
+        "device_cause": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
+        "underlying_status": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
+        "operation": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
+        "width": {"type": "integer", "minimum": 0, "maximum": 2},
+        "cell": {"type": "string", "pattern": "^[0-9]{1,2}:[0-9]:[0-9]$"},
+        "ea_class": {"type": "integer", "minimum": 0, "maximum": 7},
+        "family": {"const": "unknown"},
+        "count": {"type": "integer", "minimum": 1},
+        "public_set_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": ["lastblad", "lastbld2", "lresort", "mslugx", "neobombe"]
+          }
+        },
+        "anonymous_count": {"type": "integer", "minimum": 0}
+      }
+    },
+    "public_title": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["set_id", "classification", "frames_completed"],
+      "properties": {
+        "set_id": {
+          "enum": ["lastblad", "lastbld2", "lresort", "mslugx", "neobombe"]
+        },
+        "classification": {
+          "enum": [
+            "pass", "media_set_mismatch", "load_rejected",
+            "unsupported_cpu_encoding", "board_fault", "bios_mismatch",
+            "video_gap", "audio_gap", "host_fault", "budget_exhausted", "unknown"
+          ]
+        },
+        "frames_completed": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 3600
+        }
+      }
+    }
+  }
+}

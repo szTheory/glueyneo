@@ -123,7 +123,14 @@ adds a selected-source mode:
 
 ```text
 mvs_importer --selected game.zip bios.zip output.gnmv
+mvs_importer --selected --catalog corpus/generated/gnset-v1.bin --set lresort game.zip bios.zip output.gnmv
 ```
+
+The no-flag form uses the compiled-in generated catalog and keeps the
+exactly-one-complete-set rule. `--catalog` loads a bounded `GNSET` v1
+descriptor and `--set` restricts resolution to one named set; an unknown set
+returns exit 9, a malformed descriptor exits 1, an unreadable descriptor exits
+8, and an over-budget catalog exits 14.
 
 Every rejection returns a distinct exit code and generic message, listed with
 the cause and the user action in
@@ -184,7 +191,8 @@ plus 112 bytes of GNMV framing. [Pinned MAME ROM definition](https://github.com/
 
 Names are diagnostic aids only. The importer verifies each member's pinned
 size, CRC-32 and SHA-1 before applying these loads; the complete source identity
-table remains in `src/host/mvs_archive.c`.
+table is generated into `corpus/generated/mvs_set_tables_v1.inc` and compiled
+into the host catalog in `src/host/mvs_set_catalog.c`.
 
 The selected source identities are:
 
@@ -255,7 +263,10 @@ with `GN_STATUS_INVALID_MEDIA` before it replaces the current image.
 The host importer currently resolves three additional verified set manifests
 from the same pinned MAME revision. This is not a general name classifier:
 selection still requires the exact member size, CRC-32 and SHA-1, and the
-finite tables live in `src/host/mvs_archive.c`.
+generated identity tables are compiled from
+`corpus/generated/mvs_set_tables_v1.inc` into the host catalog
+(`src/host/mvs_set_catalog.c`). The normalizer itself takes a
+`const gn_mvs_set_catalog *` and never consults a per-set array directly.
 
 | Set | Program | Samples | Sprites | Normalized v3 bytes |
 |---|---:|---:|---:|---:|
@@ -278,7 +289,28 @@ later complete manifest in the same archive makes the result `ambiguous`
 regardless of ZIP entry order. These maps are differential source metadata and
 do not claim boot, gameplay or physical-hardware compatibility.
 
-## Selected importer resource budget and parser isolation
+## Generated set catalog and `GNSET` loader
+
+The set identities are generated once from the pinned MAME metadata into
+`corpus/generated/mvs_set_tables_v1.inc` and `corpus/generated/gnset-v1.bin`.
+The compiled-in catalog is built from the generated include, so the five legacy
+tables and the three shared rows remain the compatibility oracle; the
+`corpus_tables` and `corpus_manifest` tests prove the bytes and pin the
+descriptor digest. The host normalizer consumes a `const gn_mvs_set_catalog *`
+through `gn_mvs_archive_normalize_with_catalog()` and the built-in catalog
+through `gn_mvs_archive_normalize()`.
+
+`GNSET` v1 is a fixed-width little-endian descriptor: a 64-byte header
+(magic, version 1, zero flags, header size, set/member/index/string counts, a
+probe budget and a body SHA-256), 44-byte set and member records, 12-byte
+sorted index records and a deduplicated string blob. The host-only loader in
+`src/host/mvs_set_catalog_file.c` validates the magic, version, flags, header
+size, every count bound, every record offset and string span, every member
+destination against its region, the index order and coverage, and the body
+SHA-256 before exposing a catalog. A malformed descriptor is rejected without
+reading past the supplied buffer. The native core and the libretro adapter do
+not link the loader or any JSON parser.
+
 
 The selected ZIP importer applies these inclusive limits to both source
 archives together:
@@ -290,7 +322,7 @@ archives together:
 | Central-directory entries per archive | 64 |
 | Expanded bytes in one entry | 8 MiB |
 | Expanded bytes across both archives | 134 MiB |
-| Candidate comparisons per import | 3,968 |
+| Candidate probes per import | catalog `probe_budget` (256 for the generated catalog) |
 | Reusable member expansion scratch | 8 MiB |
 | Complete normalized GNMV output | MSX 64 MiB + 112 bytes; LB2 70 MiB + 112 bytes; generic 64 MiB + 112 bytes |
 
@@ -308,13 +340,16 @@ extras.
 The resolver checks raw archive, combined raw input, entry-count and expanded
 limits before allocating output or scratch. Each member and safe extra is
 expanded into the same scratch buffer and CRC-checked before processing the
-next member. The shared BIOS candidates are compared once; the bounded game
-passes consider at most 13 MSX, 14 LB2, 9 Last Resort, 9 Neo Bomberman and 14
-The Last Blade identities per archive entry. The 3,968-comparison ceiling is 64
-entries times those 59 game identities plus 64 entries times three shared
-BIOS/board identities. There is no combinatorial search over role assignments.
-Each aggregate decompression, CRC or SHA-1 pass processes no more than 134 MiB
-of expanded input.
+next member. The shared BIOS candidates are compared once. Resolution uses the
+generated sorted `(size, CRC-32, member_index)` index, so each archive entry
+probes only index rows with an equal size and CRC-32 before the SHA-1 final
+check. The catalog declares an explicit probe budget (256 in the generated
+descriptor); exceeding it returns the distinct `probe_budget` class (exit 14)
+instead of conflating it with ambiguity or a resource limit. The former
+3,968-comparison ceiling described the linear scan and is superseded by the
+index. There is no combinatorial search over role assignments. Each aggregate
+decompression, CRC or SHA-1 pass processes no more than 134 MiB of expanded
+input.
 
 During normalization, the caller still owns the bounded input buffers while the
 parser owns one profile output bundle, its one 8 MiB scratch area, and transient
@@ -2140,3 +2175,186 @@ exact access details. Successful selected continuation, audible output and
 Phase05 acceptance remain unqualified. The former observation-permission
 protocol is retired; current development follows
 [DEVELOPMENT.md](../.planning/milestones/ws-first-playable-game-2026-10-24/DEVELOPMENT.md).
+
+## Corpus data contract: manifests, generated tables and `GNSET` v1
+
+The five public set tables above are generated from pinned public MAME
+metadata. The hand-authored mapping is `corpus/sets.json`; every manifest, the
+C table include and the `GNSET` descriptor are derived from it and from
+`corpus/source/mame-31e52312/`. No artifact is hand-edited, and no network
+access is required at test time.
+
+### Source pin and licenses
+
+- `corpus/source/mame-31e52312/hash/neogeo.xml` — verbatim CC0-1.0 MAME hash
+  file at `31e52312c59e4d60d70235118bcbccd220f5232e` (861,653 bytes, SHA-256
+  `7a5336c9d4f337f2cc41a1171ac2a5fa9464662e59b2c1d1133bdbc27fe42402`).
+- `corpus/source/mame-31e52312/neogeo-shared-rows.txt` — verbatim BSD-3-Clause
+  extraction of `NEOGEO_BIOS`, `NEO_BIOS_AUDIO_128K` and `ROM_Y_ZOOM` from the
+  same pin's `src/mame/snk/neogeo.cpp`.
+- `corpus/source/PROVENANCE.md` records both digests, the extraction commands
+  and the no-redistribution statement. These are metadata licenses, not a grant
+  for game or BIOS media.
+
+### Manifest schema
+
+One canonical, path-free JSON manifest per set plus one shared BIOS manifest
+(`corpus/manifests/bios-europe-mvs-v2.json`) validate against
+`corpus/schema/mvs-set-manifest-v1.schema.json`. Fields are `schema`,
+`schema_version`, `kind`, `set_id`, `display_name`, `profile`, `provenance`,
+`bios_ref` (sets only), `regions` and `members`. Members carry `name`, `size`,
+`crc32`, `sha1`, `role`, `destination` and `transform`. Role and transform
+strings are pinned enums mapped to the host numeric values.
+
+`regions` is explicit and comes from the loaded members, not the XML
+`dataarea` size: `fixed`, `audio_program`, `audio_bios` and `y_zoom` are
+`0x20000`, the BIOS region is `0x80000`, and program/samples/sprites are the
+member sums. In particular `fixed` is `0x20000`, never the XML dataarea
+`0x40000`.
+
+### Generator commands
+
+```sh
+python3 tools/mvs/make_corpus.py generate
+python3 tools/mvs/make_corpus.py verify
+```
+
+`generate` writes the manifests, `corpus/generated/mvs_set_tables_v1.inc` and
+`corpus/generated/gnset-v1.bin`. `verify` regenerates every artifact into a
+temporary directory and compares bytes; it exits non-zero on any drift. The
+development-only `extract-source --from-upstream <mame-root>` re-derives the
+snapshot and asserts both full-file digests; CI never fetches.
+
+### Five-table oracle
+
+The compatibility oracle is the five `source_member` arrays in
+`src/host/mvs_archive.c`, captured verbatim in
+`tests/mvs/golden_set_tables_v1.h`. `tests/mvs/test_corpus_tables.c` compiles
+the golden capture and the generated include and compares every field of every
+row for MSX, LB2, Last Resort, Neo Bomberman, The Last Blade and the three
+shared BIOS/audio-BIOS/Y-zoom rows. It also pins the legacy candidate numbering:
+MSX 0, LB2 13, Last Resort 27, Neo Bomberman 36, The Last Blade 45, and BIOS
+0/1/2. `tests/mvs/test_corpus_manifest.py` additionally cross-checks the public
+role-size and member tables above against the manifests.
+
+### `GNSET` v1 layout
+
+`corpus/generated/gnset-v1.bin` is little-endian with fixed-width fields and no
+struct serialization. The 64-byte header carries magic `GNSET\0`, version `1`,
+zero flags, header size `64`, set/member/index/string counts, a probe budget of
+256 and a SHA-256 of the body. The body is the set records (44 bytes each), the
+member records (44 bytes each), a sorted `(size, CRC-32, member_index)` index
+(12 bytes each) and a deduplicated NUL-terminated string blob. The drift test
+pins the file digest and verifies the header bounds and body digest. The loader
+added by plan 23-02 rejects any magic, version, size, offset or digest mismatch.
+
+### Generic qualification runner
+
+`tools/mvs/qualify_runner.py` is the one headless runner for a title. It reads
+a path-free `mvs-qualification-plan/v1` plan (`active_frames`, `frame_inputs`,
+`capture_frames`, `sound_windows`, `video_advance_frames`, `video_required`,
+`audio_required`), invokes the existing `mvs_importer --selected` process
+(adding `--catalog`/`--set` only when supplied), then invokes `mvs_qualify`
+with the plan's flags and parses the single JSON object on stdout. The
+importer and qualifier remain separate processes with every existing flag;
+the runner does not reimplement import, loading or execution.
+
+The runner publishes one canonical, path-free `mvs-qualification-receipt/v1`
+record under the per-task temporary directory. The receipt carries the raw
+import/load/run statuses, the bounded frame counters, the first-fault tuple,
+the video/audio observation counters and one total classification; it carries
+no path, timestamp, private set name or private media hash. `set_ref` is a
+public set id or a non-hash opaque local id. The classification is recomputed
+from the raw tuple by the one table-driven function in the runner during
+validation, and a mismatch is rejected. See `docs/evidence-schema.md` "MVS
+qualification receipt" for the field and taxonomy tables.
+
+A bounded run requests the documented coin-then-start schedule inside the plan
+horizon; a video predicate requires a captured frame witness, and an audio
+predicate requires declared sound windows. The plan and receipt schemas live
+in `corpus/schema/`. `corpus_receipt` is the lane case; plan 23-04 consumes
+the receipt for the private matrix and the path-free aggregate.
+
+### Corpus inventory, private overlay and path-free aggregate
+
+The private corpus has two documents and two sinks:
+
+- `corpus/inventory/<inventory-id>.json` is the tracked, path-free
+  `mvs-corpus-inventory/v1` index. Each title is a stable opaque label
+  (`t-NNNN`, never a media hash) plus `public_set_id`, which is non-null only
+  for the five already-public sets (`mslugx`, `lastbld2`, `lresort`,
+  `neobombe`, `lastblad`). `inventory_id` is the SHA-256 of the canonical
+  `titles` array, including its trailing newline; `denominator` must equal the
+  title count. Any membership change creates a new id and invalidates
+  comparisons.
+- `local/corpus/index.json` is the ignored `mvs-corpus-overlay/v1` mapping from
+  every opaque id to its local `game`, `bios` and optional `plan`. The schema
+  is tracked; the content is private and is never scanned by CI. The
+  orchestrator rejects a missing, extra, duplicate or unknown entry and an
+  overlay whose `inventory_id` does not match the frozen index.
+
+`tools/mvs/corpus_run.py` runs every indexed title through
+`tools/mvs/qualify_runner.py` in a bounded
+`tempfile.TemporaryDirectory(prefix="glueyneo-corpus-")`. It keeps only the
+validated receipt in the private matrix (`local/qualification/corpus/<run>/matrix.json`,
+which may carry exact PCs and opcodes) and removes the normalized bundle and
+any captures when the per-task directory exits, on success and on failure. The
+worker pool defaults to two and accepts a bounded `--workers`; concurrency is
+never inferred from the host CPU count. On any worker failure the remaining
+work is cancelled and the failed entry is kept in the matrix.
+
+Faults are deduplicated by the full key `(component, stage, reason, site,
+device_cause, underlying_status, operation, width, decode cell, family)`, with
+the first occurrence, a count, the public set ids and the anonymous title
+count. The **decode cell** is one pure function of the exact opcode:
+`(opcode >> 12, (opcode >> 6) & 3, (opcode >> 3) & 7)`, written
+`top_nibble:size_bits:ea_mode`. Phase 23 reserves `family = "unknown"`; Phase
+25 maps cells to the authoritative instruction-family registry without changing
+the aggregate schema.
+
+The tracked aggregate (`corpus/coverage/<run-id>.json`) is the explicit
+`mvs-corpus-aggregate/v1` allow-list: counts by baseline class and total
+classification, decode cells, public set ids, the anonymous count, and the
+exact source, catalog, plan and inventory identities. It contains no local
+path, archive name or bytes, per-title result, private set name, opaque id or
+private media hash. Every value passes
+`tools/private_paths.py:scan_public_value` before the file is written, and
+`public_titles` rows are permitted only for the five public set ids. The
+`corpus_run` test proves the boundary with negative controls for a local path,
+a private set name, an archive SHA-256 and a per-title row for an anonymous
+title.
+
+### Tracked 3-way baseline
+
+`corpus/baseline/<inventory-id>.json` is the tracked
+`mvs-corpus-baseline/v1` measurement. It binds the exact `inventory_id`,
+`source_revision`, `catalog_sha256`, `plan_sha256`, the sorted per-title plan
+multiset, the frozen denominator and the current media caps, and it records
+every corpus title in exactly one class:
+
+| Class | Condition | Emulation failure? |
+|-------|-----------|--------------------|
+| `media_rejected` | import status is not `ok` | No — a media-capacity or identity result |
+| `load_rejected` | import `ok`, load is not `ok` | Yes — the loader rejected a structurally valid bundle |
+| `run_outcome` | import and load `ok` | Sub-classified by the one total classifier |
+
+**`media_rejected` is a media-capacity or identity result, not an emulation failure.**
+A title rejected before the CPU executes is reported separately and
+is never added to an emulation-failure count. The baseline document states this
+in its `media_rejection_semantics` field.
+
+The counts satisfy `sum(counts) == covered` and
+`covered + missing.count == denominator`. A full run has `missing.count == 0`,
+`partial == false` and `covered == denominator`. A partial run has a nonzero
+`missing.count`, a path-free `missing.reason` and `partial == true`; it is
+never presented as the full baseline. The `media_caps` object is derived from
+`include/glueyneo/glueyneo.h` at projection time, so there is no second
+hand-written cap table to drift.
+
+The baseline is point-in-time evidence, like every other receipt: a change to
+the runner, the catalog, the frozen inventory or a bound source requires
+regeneration or an explicit supersession. The private per-title matrix, exact
+PCs/opcodes and private archive identities stay under ignored `local/`; the
+tracked baseline contains counts, public set ids and digests of public
+identities only, and passes `tools/public_content.py` and
+`tools/private_paths.py:scan_public_value`.

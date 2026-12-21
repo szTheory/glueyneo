@@ -191,7 +191,7 @@ as a separate instrumented execution; that run is not a second normal payment.
 Pull-request matrix `mvs` lanes (`linux-clang`, `linux-gcc`) exclude the corpus
 through the PR-only `GLUEYNEO_CI_EXCLUDE_CORPUS` flag, which `suite_matrix` reads
 only for the `mvs` lane. Release and platform-regression never set that flag, so
-they keep the complete 37-case `mvs` inventory, and the verifier still requires
+they keep the complete 44-case `mvs` inventory, and the verifier still requires
 exact set equality against that inventory when the flag is absent.
 
 ## Provider handoff for libfuturo
@@ -1648,3 +1648,110 @@ These checks touch no selected workload. Independent re-review cleared the
 compiler-runtime linkage and nested-allocation findings. Committed rights,
 history/content/security and owning-G3 evidence is recorded by the debug
 closeout separately; the earlier executed plan receipts remain immutable.
+
+## Corpus data lane
+
+Phase 23 adds the corpus CTests to the `mvs` lane. The data cases are labelled
+`mvs;corpus` with a 180-second bound:
+
+- `corpus_tables` compiles `tests/mvs/test_corpus_tables.c` against the verbatim
+  golden capture and the generated `corpus/generated/mvs_set_tables_v1.inc`,
+  then compares every field of all five compatibility tables plus the three
+  shared BIOS rows and pins the legacy candidate numbering.
+- `corpus_manifest` runs `tests/mvs/test_corpus_manifest.py`, which validates
+  every manifest against the versioned schema, checks canonical bytes and
+  byte-identical regeneration, runs the compiled table test, pins the `GNSET`
+  digest and header, cross-checks the public docs tables, enforces
+  `fixed = 0x20000`, and rejects path-like manifest content.
+- `mvs_catalog_contract` compiles `tests/mvs/test_mvs_catalog.c` with the
+  synthetic identity seam. It pins the built-in catalog's candidate numbering
+  and sorted index, then normalizes one public lresort fixture through
+  `gn_mvs_archive_normalize()`, `gn_mvs_archive_normalize_with_catalog()` and
+  the `--set`-equivalent filtered entry point and requires identical bytes.
+- `mvs_catalog_loader` compiles the same test with the production resolver. It
+  loads the tracked `corpus/generated/gnset-v1.bin`, rejects wrong magic,
+  version, flags, header size, each count bound, string and record overflows,
+  truncated bodies, body-digest mismatches, unsorted/duplicate index rows and
+  invalid member geometry, resolves a 307-set synthetic catalog through the
+  sorted index, and proves the probe budget boundary and the distinct
+  `probe_budget` (exit 14) rejection.
+
+`corpus_receipt` (label `mvs;corpus`, 300-second bound) runs
+`tests/mvs/test_corpus_receipt.py`. The test compiles the existing synthetic
+identity importer, drives the built `mvs_qualify` over public synthetic MSX
+archives through `tools/mvs/qualify_runner.py`, and asserts one valid canonical
+receipt with `import`, `load`, `run`, `observations` and a recomputed
+classification. It also proves byte-identical receipts across two runs, rejects
+unknown fields, paths, timestamps, private hashes, tampered classifications and
+malformed plans, and exercises the one total classifier over every known import,
+load and run token with mutation controls. No private media, capture bytes or
+rich qualifier report enters the receipt.
+
+`corpus_run` (label `mvs;corpus`, 300-second bound) runs
+`tests/mvs/test_corpus_run.py`. The test validates the tracked
+`mvs-corpus-inventory/v1` fixture and the private `mvs-corpus-overlay/v1`
+fixture, then drives the built `mvs_qualify` and the synthetic identity
+importer through `tools/mvs/corpus_run.py`. It asserts one path-free aggregate,
+a private matrix receipt for every indexed title, and that every per-task
+temporary directory is removed. It also proves that a missing, extra, duplicate
+or unknown overlay entry and a changed denominator are rejected, that workers
+default to two and never read the host CPU count, that faults collapse by the
+full decode-cell key with counts and deterministic ordering, and that a
+simulated child failure cancels the remaining work and leaves no scratch
+behind.
+
+The aggregate allow-list is proven by negative controls. A valid synthetic
+aggregate passes both `tools/public_content.py` and
+`tools/private_paths.py:scan_public_value`; a local path, a private set name, an
+archive SHA-256 and a per-title row for an anonymous title are each rejected,
+as are the named private fields at the top level and inside a decode cell. A
+tracked index containing a path-like opaque id, a private hash or a `local_path`
+field is rejected. `public_titles` accepts rows only for the five public set
+ids, and every fault row carries only tokens, the decode cell and counts.
+
+`corpus_baseline` (label `mvs;corpus`, 300-second bound) runs
+`tests/mvs/test_corpus_baseline.py`. It drives one synthetic frozen title end
+to end, projects the 3-way baseline and asserts the denominator invariants, the
+exact caps read from `include/glueyneo/glueyneo.h`, the media/load/run class
+mapping, the partial-run contract and the identity binding. It also validates
+the tracked `corpus/inventory/corpus-v1.json`, `corpus/coverage/corpus-v1-aggregate.json`
+and `corpus/baseline/corpus-v1.json` against both privacy scanners.
+
+### Frozen index and baseline workflow
+
+The tracked index is frozen by `inventory_id`; a membership change creates a
+new `corpus-v2` index and invalidates comparisons with v1. To refresh the
+baseline, count the private game archives first: the denominator is the
+measured count, and a count that differs from the frozen index stops the run
+rather than silently changing the denominator. Time one title before the full
+run, then run the orchestrator with two workers:
+
+```sh
+python3 tools/mvs/corpus_run.py --inventory corpus/inventory/corpus-v1.json \
+  --overlay local/corpus/index.json --catalog corpus/generated/gnset-v1.bin \
+  --importer build/owned-debug-isolated/mvs_importer \
+  --qualifier build/owned-debug-isolated/mvs_qualify \
+  --core build/owned-debug-isolated/libglueyneo.a \
+  --matrix-dir local/qualification/corpus/<run-id> \
+  --aggregate corpus/coverage/corpus-v1-aggregate.json \
+  --baseline corpus/baseline/corpus-v1.json --workers 2
+```
+
+The baseline is point-in-time evidence: regenerate it when the runner, the
+catalog or a bound source changes, or record an explicit supersession. If a
+title cannot be covered, pass `--allow-partial --missing-reason <text>`; the
+baseline then records `missing.count`, `missing.reason` and `partial: true` and
+is never presented as the full baseline. `media_rejected` is a media-capacity
+or identity result, not an emulation failure, and is never counted as one.
+
+The sanitizer lanes select an explicit `sdk_*` regex and do not collect any
+corpus case, so `SANITIZER_EXPECTED_TESTS` stays at its current 13/3. The generator
+itself (`python3 tools/mvs/make_corpus.py verify`) is offline and reads only the
+tracked pinned snapshot. `corpus/source` is scanned for publication but is
+excluded from the release source archive; the generated outputs are shipped.
+
+The corpus-ownership `mvs` inventory is the final 44 names: the 37 names before
+Phase 23 plus the seven corpus and catalog cases registered by plans 23-01
+through 23-05. Both exact-inventory consumers (`tests/sdk/test_matrix_evidence.py`
+and `tests/workflow/test_ci_policy.py`) assert 44, and the PR-only exclusion
+derives its 43 from the filtered set rather than a stale literal.

@@ -91,6 +91,108 @@ ctest --preset sdk-debug -R '^libfuturo_harness_receipt$' --output-on-failure
 `libfuturo_harness_receipt` is in the always-on `libfuturo` lane and never needs
 a private checkout or build artifact.
 
+## MVS qualification receipt
+
+`mvs-qualification-receipt/v1` is the generic headless runner's evidence for
+one title. `tools/mvs/qualify_runner.py` drives the existing `mvs_importer`
+and `mvs_qualify` processes (import -> load -> bounded run) and publishes one
+canonical UTF-8 JSON receipt: sorted keys, compact separators, no duplicate
+keys, one final newline. The receipt is path-free, timestamp-free and
+point-in-time; a later source change requires regeneration or an explicit
+supersession. The rich private qualifier report and any capture bytes remain a
+debugging surface and never enter the receipt.
+
+The receipt binds `plan_sha256` (the SHA-256 of the canonical plan bytes),
+`set_ref` (`public` with a public set id, or `local` with a non-hash opaque
+id), and `identities` (`source_revision` 40 lowercase hex plus the
+`core_sha256`, `catalog_sha256`, `importer_sha256` and `qualifier_sha256`
+digests). Its records are:
+
+| Record | Fields |
+|--------|--------|
+| `import` | `status` (a fixed importer class token), `exit_code` |
+| `load` | `status` (`ok`, a load token, or `null` when import failed) |
+| `run` | `status` (a run token or `null`), `frames_requested`, `frames_completed`, `guest_executed`, `start_observed` |
+| `fault` | the raw first-fault tuple or `null`; only valid on a run failure |
+| `observations` | `frames_completed`, `video_frames`, `video_nonzero`, `audio_frames_generated`, `audio_frames_delivered`, `start_observed` |
+| `classification` | one total class |
+
+The load token set is `normalized_bundle_unavailable`,
+`normalized_bundle_out_of_bounds`, `normalized_bundle_read_failed`,
+`normalized_bundle_malformed`, `native_instance_unavailable`,
+`normalized_profile_rejected` and `missing_audio_region`. The run token set is
+`attract_start`, `guest_stopped`, `unsupported_guest_event`,
+`native_execution_error`, `active_frames_completed`,
+`start_input_not_observed`, `native_video_unavailable`,
+`native_audio_capture_unavailable`, `native_sound_observation_unavailable`,
+`native_audio_capture_inconsistent`, `guest_instruction_budget_exhausted` and
+`mvs_bus_access_fault`. The import token set is `ok` plus the documented
+`mvs_importer --selected` classes, including `probe_budget`; an exit code
+outside that contract is the named `import_failed` fallback.
+
+### Total classification
+
+One table-driven function in `qualify_runner.py` interprets the raw tuple.
+Validation recomputes the class and rejects a receipt whose stored
+`classification` disagrees; a second interpretation is not permitted.
+`unknown` is a named, counted outcome for an unhandled token or combination,
+never a silent default.
+
+| Condition | Class |
+|-----------|-------|
+| import `bios_missing`, `bios_incompatible`, `zoom_incompatible` | `bios_mismatch` |
+| import `malformed`, `unsupported_feature`, `limit_exceeded`, `decompress_failed`, `ambiguous`, `missing_input`, `unsupported_set`, `probe_budget` | `media_set_mismatch` |
+| import `memory`, `output_failed`, `import_failed` | `host_fault` |
+| load `native_instance_unavailable` | `host_fault` |
+| any other non-`ok` load, including `missing_audio_region` | `load_rejected` |
+| run `native_video_unavailable`, `native_audio_capture_unavailable`, `native_sound_observation_unavailable`, `native_audio_capture_inconsistent`, `native_execution_error` | `host_fault` |
+| run `mvs_bus_access_fault` | `board_fault` |
+| run `guest_instruction_budget_exhausted`, `start_input_not_observed`, `guest_stopped`, `attract_start` | `budget_exhausted` |
+| run `unsupported_guest_event` with `component=main_cpu`, `stage=execute`, `underlying_status=owned_cpu_unsupported_opcode` | `unsupported_cpu_encoding` |
+| run `unsupported_guest_event` with `component=board` or `reason=bus_failure` | `board_fault` |
+| run `unsupported_guest_event` with a host-fault underlying status | `host_fault` |
+| run `active_frames_completed` with a declared video predicate that fails | `video_gap` |
+| run `active_frames_completed` with a declared audio predicate that fails | `audio_gap` |
+| run `active_frames_completed` with the declared predicates passing | `pass` |
+| any unhandled token or combination | `unknown` |
+
+The plan schema `mvs-qualification-plan/v1` is a strict allow-list
+(`active_frames`, `frame_inputs`, `capture_frames`, `sound_windows`,
+`video_advance_frames`, `video_required`, `audio_required`). Unknown plan or
+receipt fields, path-like strings, timestamps, non-string statuses, private
+media hashes and a `local` set reference without an opaque id are rejected.
+A video predicate requires a captured frame witness; an audio predicate
+requires declared sound windows.
+
+## MVS corpus baseline
+
+`mvs-corpus-baseline/v1` is the tracked measurement over the frozen private
+corpus. `tools/mvs/corpus_run.py` projects it from the path-free aggregate and
+publishes one canonical, path-free, timestamp-free JSON record. It is
+point-in-time evidence, not a pass/fail gate.
+
+The baseline binds `inventory_id`, `source_revision`, `catalog_sha256`,
+`plan_sha256` (the sorted per-title plan multiset), `denominator` and the exact
+`media_caps` read from `include/glueyneo/glueyneo.h`. Its records are:
+
+| Record | Fields |
+|--------|--------|
+| `covered` | number of titles measured |
+| `missing` | `count` and a path-free `reason` (or `null` on a full run) |
+| `partial` | true exactly when `missing.count > 0` |
+| `counts` | `media_rejected`, `load_rejected`, `run_outcome` |
+| `by_classification` | the total-class histogram |
+| `public_titles` | rows only for the five already-public set ids |
+| `anonymous_count` | titles without a public set id |
+| `media_rejection_semantics` | the fixed statement that media rejection is not an emulation failure |
+| `measurement` | `run_id` and the documented `corpus_run.py --baseline` command |
+
+The invariants are `covered + missing.count == denominator` and
+`sum(counts) == covered`; a full run has `missing.count == 0`, `partial ==
+false` and `covered == denominator`, while a partial run carries a nonzero
+missing count and a reason. A membership change creates a new `inventory_id`
+and invalidates comparisons with the previous baseline.
+
 ## Identity and result records
 
 Schema version 1 uses canonical UTF-8 JSON: object keys sorted lexically,

@@ -144,11 +144,14 @@ the failure class itself as its process exit code, prints one fixed generic
 line on stderr, and leaves no output file: the normalized bundle is published
 by atomic rename only after the whole import succeeds, so a rejected run never
 leaves a partial `output.gnmv` or a sibling temporary, and a previously
-published valid bundle is untouched. The messages never contain a path, member
-name, size or digest from the input. The local wrapper
-`tools/mvs/qualify_local_boot.py` records the class token below (never stderr)
-as `import_error_class`. The canonical six-role mode keeps its original exit
-codes 1 to 7 (`IMPORT_PROFILE` = 4 is returned only there).
+published valid bundle is untouched. The optional
+`--catalog <path> --set <id>` flags before the three paths select a bounded
+`GNSET` v1 descriptor and one named set; the no-flag form uses the compiled-in
+generated catalog and still applies the exactly-one-complete-set rule. The
+messages never contain a path, member name, size or digest from the input. The
+local wrapper `tools/mvs/qualify_local_boot.py` records the class token below
+(never stderr) as `import_error_class`. The canonical six-role mode keeps its
+original exit codes 1 to 7 (`IMPORT_PROFILE` = 4 is returned only there).
 
 | Exit | Class token | Cause | Action |
 | ---: | --- | --- | --- |
@@ -164,6 +167,7 @@ codes 1 to 7 (`IMPORT_PROFILE` = 4 is returned only there).
 | 11 | `bios_incompatible` | The selected main BIOS or optional audio BIOS member has the wrong size, CRC or SHA-1 | Supply bytes matching the pinned public source metadata |
 | 12 | `output_failed` | The normalized bundle could not be published atomically | Check the output directory is writable |
 | 13 | `zoom_incompatible` | Optional `000-lo.lo` board zoom data has the wrong size, CRC or SHA-1 | Supply bytes matching the pinned public source metadata |
+| 14 | `probe_budget` | The set catalog's explicit SHA-1 probe budget was exceeded while resolving candidates | Supply an archive that matches the catalog; the budget is not configurable per import |
 
 Matching is by content and identity, never by file name alone. ZIP structure is
 fully checked before game-set membership: the importer validates all central

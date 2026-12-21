@@ -93,11 +93,74 @@ class PublicContentTests(unittest.TestCase):
         ):
             self.assertTrue(content.scan_bytes(crlf_license, location)["findings"])
 
+    def test_public_tooling_is_inside_the_scan_roots(self) -> None:
+        tracked = subprocess.run(
+            ["git", "ls-files", "-z", "--", "tools"], cwd=ROOT,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+        tool_paths = {raw.decode("utf-8") for raw in tracked.stdout.split(b"\0")
+                      if raw}
+        self.assertTrue(tool_paths)
+        scanned = set(content._git_source_paths(ROOT))
+        self.assertEqual(tool_paths - scanned, set())
+        for path in ("tools/mvs/make_corpus.py", "tools/mvs/qualify_runner.py",
+                     "tools/mvs/corpus_run.py", "tools/sdk_evidence.py",
+                     "tools/verify_sdk.py"):
+            with self.subTest(path=path):
+                self.assertTrue(any(path == root or path.startswith(root + "/")
+                                    for root in content.SOURCE_PATHS), path)
+                self.assertTrue(any(path == root or path.startswith(root + "/")
+                                    for root in release.SOURCE_PATHS), path)
+        self.assertEqual(tuple(content.SOURCE_PATHS), release.SOURCE_PATHS)
+        canary = b'{"note":"' + b"/Users/" + b'owner/game.zip"}'
+        self.assertTrue(content.scan_bytes(
+            canary, "tools/mvs/make_corpus.py")["findings"])
+        # The redaction detector's own generic-root table is a bound false
+        # positive at its exact current bytes only.
+        private_paths = (ROOT / "tools/private_paths.py").read_bytes()
+        result = content.scan_bytes(private_paths, "tools/private_paths.py")
+        self.assertEqual(result["findings"], [])
+        self.assertEqual(result["dispositions"][0]["rules"], ["personal-path"])
+        self.assertTrue(content.scan_bytes(
+            private_paths + b"\n", "tools/private_paths.py")["findings"])
+
     def test_source_scan_tracks_release_archive_policy(self) -> None:
         self.assertEqual(tuple(content.SOURCE_PATHS), release.SOURCE_PATHS)
         self.assertIn(".github/workflows", content.REPOSITORY_PATHS)
         self.assertIn("release-please-config.json", content.REPOSITORY_PATHS)
         self.assertNotIn(".github/workflows", content.SOURCE_PATHS)
+
+    def test_corpus_paths_are_public_and_release_registered(self) -> None:
+        public = (
+            "corpus/baseline", "corpus/coverage", "corpus/generated",
+            "corpus/inventory", "corpus/manifests", "corpus/schema",
+        )
+        for path in public:
+            with self.subTest(path=path):
+                self.assertIn(path, content.SOURCE_PATHS)
+                self.assertIn(path, release.SOURCE_PATHS)
+        # The pinned metadata is published and scanned, but never shipped in the
+        # release source archive; its generated outputs are tracked instead.
+        self.assertIn("corpus/source", content.REPOSITORY_PATHS)
+        self.assertNotIn("corpus/source", content.SOURCE_PATHS)
+        self.assertNotIn("corpus/source", release.SOURCE_PATHS)
+
+        # A synthetic corpus manifest that names a local path or a private
+        # identity is rejected by the same scanner that covers the tracked data.
+        # The canaries are assembled at runtime so this source file does not
+        # itself contain a literal the detector flags.
+        canaries = (
+            b'{"note":"' + b"/Users/" + b'private/game.zip"}',
+            b'{"note":"' + b"/home/" + b'private/game.zip"}',
+            b'{"note":"' + b"https://" + b"user:secret@" + b'private-host.invalid/game"}',
+            b'{"note":"' + b"owner@" + b'private-corp.net"}',
+        )
+        for canary in canaries:
+            with self.subTest(canary=canary[:24]):
+                self.assertTrue(content.scan_bytes(
+                    canary, "corpus/manifests/canary.json")["findings"])
+        clean = b'{"schema":"mvs-set-manifest/v1","set_id":"lresort"}'
+        self.assertEqual(content.scan_bytes(
+            clean, "corpus/manifests/canary.json")["findings"], [])
 
     def test_complete_current_inventory_matches_current_candidate_paths(self) -> None:
         paths = content._git_source_paths(ROOT)

@@ -1,0 +1,173 @@
+{
+  "bios_ref": "europe-mvs-v2",
+  "display_name": "Metal Slug X",
+  "kind": "set",
+  "members": [
+    {
+      "crc32": "81f1f60b",
+      "destination": 0,
+      "name": "250-p1.p1",
+      "role": "program",
+      "sha1": "4c19f2e9824e606178ac1c9d4b0516fbaa625035",
+      "size": 1048576,
+      "transform": "word_swap"
+    },
+    {
+      "crc32": "1fda2e12",
+      "destination": 1048576,
+      "name": "250-p2.ep1",
+      "role": "program",
+      "sha1": "18aaa7a3ba8da99f78c430e9be69ccde04bc04d9",
+      "size": 4194304,
+      "transform": "word_swap"
+    },
+    {
+      "crc32": "fb6f441d",
+      "destination": 0,
+      "name": "250-s1.s1",
+      "role": "fixed",
+      "sha1": "2cc392ecde5d5afb28ddbaa1030552b48571dcfb",
+      "size": 131072,
+      "transform": "copy"
+    },
+    {
+      "crc32": "fd42a842",
+      "destination": 0,
+      "name": "250-m1.m1",
+      "role": "audio_program",
+      "sha1": "55769bad4860f64ef53a333e0da9e073db483d6a",
+      "size": 131072,
+      "transform": "copy"
+    },
+    {
+      "crc32": "c79ede73",
+      "destination": 0,
+      "name": "250-v1.v1",
+      "role": "samples",
+      "sha1": "ebfcc67204ff9677cf7972fd5b6b7faabf07280c",
+      "size": 4194304,
+      "transform": "copy"
+    },
+    {
+      "crc32": "ea9aabe1",
+      "destination": 4194304,
+      "name": "250-v2.v2",
+      "role": "samples",
+      "sha1": "526c42ca9a388f7435569400e2f132e2724c71ff",
+      "size": 4194304,
+      "transform": "copy"
+    },
+    {
+      "crc32": "2ca65102",
+      "destination": 8388608,
+      "name": "250-v3.v3",
+      "role": "samples",
+      "sha1": "45979d1edb1fc774a415d9386f98d7cb252a2043",
+      "size": 2097152,
+      "transform": "copy"
+    },
+    {
+      "crc32": "09a52c6f",
+      "destination": 0,
+      "name": "250-c1.c1",
+      "role": "sprites",
+      "sha1": "c3e8a8ccdac0f8bddc4c3413277626532405fae2",
+      "size": 8388608,
+      "transform": "even"
+    },
+    {
+      "crc32": "31679821",
+      "destination": 0,
+      "name": "250-c2.c2",
+      "role": "sprites",
+      "sha1": "554f600a3aa09c16c13c625299b087a79d0d15c5",
+      "size": 8388608,
+      "transform": "odd"
+    },
+    {
+      "crc32": "fd602019",
+      "destination": 16777216,
+      "name": "250-c3.c3",
+      "role": "sprites",
+      "sha1": "c56646c62387bc1439d46610258c755beb8d7dd8",
+      "size": 8388608,
+      "transform": "even"
+    },
+    {
+      "crc32": "31354513",
+      "destination": 16777216,
+      "name": "250-c4.c4",
+      "role": "sprites",
+      "sha1": "31be8ea2498001f68ce4b06b8b90acbf2dcab6af",
+      "size": 8388608,
+      "transform": "odd"
+    },
+    {
+      "crc32": "a4b56124",
+      "destination": 33554432,
+      "name": "250-c5.c5",
+      "role": "sprites",
+      "sha1": "d41069856df990a1a99d39fb263c8303389d5475",
+      "size": 8388608,
+      "transform": "even"
+    },
+    {
+      "crc32": "83e3e69d",
+      "destination": 33554432,
+      "name": "250-c6.c6",
+      "role": "sprites",
+      "sha1": "39be66287696829d243fb71b3fb8b7dc2bc3298f",
+      "size": 8388608,
+      "transform": "odd"
+    }
+  ],
+  "profile": "msx",
+  "provenance": {
+    "declaration": "mslugx",
+    "declaration_file": "src/mame/snk/neogeo.cpp",
+    "declaration_file_bytes": 795545,
+    "declaration_file_sha256": "77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97",
+    "hash_file": "hash/neogeo.xml",
+    "hash_file_bytes": 861653,
+    "hash_file_sha256": "7a5336c9d4f337f2cc41a1171ac2a5fa9464662e59b2c1d1133bdbc27fe42402",
+    "licenses": [
+      "CC0-1.0 (hash/neogeo.xml)",
+      "BSD-3-Clause (src/mame/snk/neogeo.cpp)"
+    ],
+    "revision": "31e52312c59e4d60d70235118bcbccd220f5232e",
+    "source": "mame"
+  },
+  "regions": [
+    {
+      "role": "program",
+      "size": 5242880
+    },
+    {
+      "role": "fixed",
+      "size": 131072
+    },
+    {
+      "role": "audio_program",
+      "size": 131072
+    },
+    {
+      "role": "samples",
+      "size": 10485760
+    },
+    {
+      "role": "sprites",
+      "size": 50331648
+    },
+    {
+      "role": "audio_bios",
+      "size": 131072
+    },
+    {
+      "role": "y_zoom",
+      "size": 131072
+    }
+  ],
+  "schema": "mvs-set-manifest/v1",
+  "schema_version": 1,
+  "set_id": "mslugx"
+}

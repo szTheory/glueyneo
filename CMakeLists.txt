@@ -184,7 +184,10 @@ glueyneo_apply_sdk_sanitizer(glueyneo_mvs_zlib)
 
 # Buffer-only archive parsing and normalization stays on the host side. Native
 # runtime targets must not inherit ZIP, filesystem, or zlib dependencies.
-add_library(glueyneo_mvs_archive STATIC src/host/mvs_archive.c)
+add_library(glueyneo_mvs_archive STATIC
+  src/host/mvs_archive.c
+  src/host/mvs_set_catalog.c
+  src/host/mvs_set_catalog_file.c)
 target_compile_features(glueyneo_mvs_archive PRIVATE c_std_17)
 target_include_directories(glueyneo_mvs_archive PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/third_party/zlib
@@ -873,7 +876,10 @@ if(GLUEYNEO_BUILD_TESTS)
   # The ZIP adapter contract uses synthetic member identities compiled only
   # into this private test target. The installed core continues to link the
   # production archive library with immutable payload digests.
-  add_library(glueyneo_mvs_archive_test STATIC src/host/mvs_archive.c)
+  add_library(glueyneo_mvs_archive_test STATIC
+    src/host/mvs_archive.c
+    src/host/mvs_set_catalog.c
+    src/host/mvs_set_catalog_file.c)
   target_include_directories(glueyneo_mvs_archive_test PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/zlib
     ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -1079,7 +1085,8 @@ if(GLUEYNEO_BUILD_TESTS)
   # The parser lifecycle contracts need private allocation hooks and synthetic
   # identities. Compile a test-only copy into mvs_test; tools and installed
   # targets continue to link the production archive library above.
-  target_sources(mvs_test PRIVATE src/host/mvs_archive.c)
+  target_sources(mvs_test PRIVATE src/host/mvs_archive.c
+    src/host/mvs_set_catalog.c src/host/mvs_set_catalog_file.c)
   target_sources(mvs_test PRIVATE tests/fixture/public_guest.c)
   target_include_directories(mvs_test PRIVATE
     src third_party/libretro third_party/zlib third_party/chips)
@@ -1149,6 +1156,73 @@ if(GLUEYNEO_BUILD_TESTS)
   glueyneo_apply_sdk_sanitizer(mvs_bundle_test)
   add_test(NAME mvs_bundle COMMAND mvs_bundle_test)
   set_tests_properties(mvs_bundle PROPERTIES LABELS "mvs" TIMEOUT 60)
+
+  # Corpus data contract: the generated C tables must equal the golden legacy
+  # arrays field-for-field, and the manifests/GNSET must regenerate
+  # byte-identically. The compiled test is pure data comparison and is not part
+  # of the sanitizer label set.
+  add_executable(corpus_tables_test tests/mvs/test_corpus_tables.c)
+  target_include_directories(corpus_tables_test PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs
+    ${CMAKE_CURRENT_SOURCE_DIR}/corpus/generated)
+  target_compile_features(corpus_tables_test PRIVATE c_std_17)
+  set_target_properties(corpus_tables_test PROPERTIES
+    C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(MSVC)
+    target_compile_options(corpus_tables_test PRIVATE /W4 /WX /UNDEBUG)
+  else()
+    target_compile_options(corpus_tables_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+  endif()
+  add_test(NAME corpus_tables COMMAND corpus_tables_test)
+  add_test(NAME corpus_manifest
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_corpus_manifest.py)
+  set_tests_properties(corpus_tables corpus_manifest PROPERTIES
+    LABELS "mvs;corpus" TIMEOUT 180)
+
+  # Catalog contract and bounded GNSET loader. The contract target keeps the
+  # synthetic identity seam so it can normalize a public fixture through both
+  # entry points; the loader target compiles the production resolver path and
+  # proves the sorted index, probe budget and fail-closed parser.
+  add_executable(mvs_catalog_contract_test tests/mvs/test_mvs_catalog.c
+    src/host/mvs_archive.c src/host/mvs_set_catalog.c
+    src/host/mvs_set_catalog_file.c)
+  target_include_directories(mvs_catalog_contract_test PRIVATE
+    src src/host include third_party/zlib)
+  target_compile_features(mvs_catalog_contract_test PRIVATE c_std_17)
+  target_compile_definitions(mvs_catalog_contract_test PRIVATE
+    GLUEYNEO_SDK_TEST_HOOKS MVS_IMPORT_TEST_IDENTITIES)
+  target_link_libraries(mvs_catalog_contract_test PRIVATE glueyneo_mvs_zlib)
+  set_target_properties(mvs_catalog_contract_test PROPERTIES
+    C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  add_executable(mvs_catalog_loader_test tests/mvs/test_mvs_catalog.c
+    src/host/mvs_archive.c src/host/mvs_set_catalog.c
+    src/host/mvs_set_catalog_file.c)
+  target_include_directories(mvs_catalog_loader_test PRIVATE
+    src src/host include third_party/zlib)
+  target_compile_features(mvs_catalog_loader_test PRIVATE c_std_17)
+  target_compile_definitions(mvs_catalog_loader_test PRIVATE
+    GLUEYNEO_SDK_TEST_HOOKS)
+  target_link_libraries(mvs_catalog_loader_test PRIVATE glueyneo_mvs_zlib)
+  set_target_properties(mvs_catalog_loader_test PROPERTIES
+    C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(MSVC)
+    target_compile_options(mvs_catalog_contract_test PRIVATE
+      /W4 /WX /UNDEBUG /experimental:c11atomics)
+    target_compile_options(mvs_catalog_loader_test PRIVATE
+      /W4 /WX /UNDEBUG /experimental:c11atomics)
+  else()
+    target_compile_options(mvs_catalog_contract_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+    target_compile_options(mvs_catalog_loader_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+  endif()
+  add_test(NAME mvs_catalog_contract COMMAND mvs_catalog_contract_test --contract)
+  add_test(NAME mvs_catalog_loader
+    COMMAND mvs_catalog_loader_test --loader
+            ${CMAKE_CURRENT_SOURCE_DIR}/corpus/generated/gnset-v1.bin)
+  set_tests_properties(mvs_catalog_contract mvs_catalog_loader PROPERTIES
+    LABELS "mvs;corpus" TIMEOUT 180)
 
   add_test(NAME mvs_synthetic_trace COMMAND mvs_test)
   set_tests_properties(mvs_synthetic_trace PROPERTIES
@@ -1230,7 +1304,8 @@ if(GLUEYNEO_BUILD_TESTS)
     PROPERTIES LABELS "mvs" TIMEOUT 180)
 
   add_executable(mvs_import_fuzz tests/mvs/fuzz_import.c tools/mvs/mvs_import.c
-    src/host/mvs_archive.c)
+    src/host/mvs_archive.c src/host/mvs_set_catalog.c
+    src/host/mvs_set_catalog_file.c)
   target_compile_features(mvs_import_fuzz PRIVATE c_std_17)
   target_compile_definitions(mvs_import_fuzz PRIVATE MVS_IMPORT_NO_MAIN
     MVS_IMPORT_TEST_IDENTITIES GLUEYNEO_SDK_TEST_HOOKS)
@@ -1249,16 +1324,18 @@ if(GLUEYNEO_BUILD_TESTS)
             --importer $<TARGET_FILE:mvs_importer> --fuzzer $<TARGET_FILE:mvs_import_fuzz>
             --mode fuzz)
   set_tests_properties(mvs_import_fuzz_corpus PROPERTIES
-    LABELS "mvs;fuzz" TIMEOUT 300)
+    LABELS "mvs;fuzz" TIMEOUT 900)
   if(NOT GLUEYNEO_SDK_SANITIZER STREQUAL "NONE")
-    # The sanitizer build is substantially slower. The normal bound is 300
-    # seconds: the corpus measured 108.2 s on an M-series macOS host and hit the
-    # former 180 s bound at 180.05 s on a hosted linux-clang runner (run
-    # 49859472133), so 180 s is below the measured cost. The sanitizer lane
-    # completed its whole suite in 576.9 s on one hosted run and hit the former
-    # 600 s corpus bound at 600.12 s on the next (run 49913811352), so 600 s
-    # left no headroom for runner variance; 900 s keeps the same corpus and
-    # assertions.
+    # The sanitizer build is substantially slower. The fuzz mode runs the
+    # mutation corpus plus five selected importer controls, including the
+    # allocation-retry/concurrency lifecycle. On 2026-12-20 the owned Debug
+    # build measured 464.88 s for the whole mode on an M-series macOS host,
+    # so the former 300 s normal bound was below the measured cost; 900 s
+    # keeps the same corpus and assertions and covers the hosted runner's
+    # slower clock. The sanitizer lane completed its whole suite in 576.9 s on
+    # one hosted run and hit the former 600 s corpus bound at 600.12 s on the
+    # next (run 49913811352), so 600 s left no headroom for runner variance;
+    # 900 s keeps the same corpus and assertions.
     set_tests_properties(mvs_import_fuzz_corpus PROPERTIES TIMEOUT 900)
   endif()
   add_test(NAME mvs_audio_call_corpus COMMAND mvs_import_fuzz
@@ -1299,6 +1376,40 @@ if(GLUEYNEO_BUILD_TESTS)
     target_compile_options(mvs_failure_driver PRIVATE -Wall -Wextra -Wpedantic -Werror)
   endif()
   glueyneo_apply_sdk_sanitizer(mvs_failure_driver)
+
+  # The generic runner drives the existing importer and qualifier processes and
+  # publishes one canonical receipt. The test compiles the synthetic identity
+  # importer itself; the qualifier and linked core come from this build.
+  add_test(NAME corpus_receipt
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_corpus_receipt.py
+            --importer $<TARGET_FILE:mvs_importer>
+            --qualifier $<TARGET_FILE:mvs_qualify>
+            --core $<TARGET_FILE:glueyneo_runtime_static>)
+  set_tests_properties(corpus_receipt PROPERTIES
+    LABELS "mvs;corpus" TIMEOUT 300)
+
+  # The private corpus orchestrator runs the frozen synthetic index through
+  # the same runner in bounded per-task directories, then projects the
+  # path-free aggregate. The test compiles the synthetic identity importer.
+  add_test(NAME corpus_run
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_corpus_run.py
+            --importer $<TARGET_FILE:mvs_importer>
+            --qualifier $<TARGET_FILE:mvs_qualify>
+            --core $<TARGET_FILE:glueyneo_runtime_static>)
+  set_tests_properties(corpus_run PROPERTIES
+    LABELS "mvs;corpus" TIMEOUT 300)
+
+  # The tracked baseline is a 3-way measurement over the frozen inventory:
+  # media-rejected, load-rejected or a run outcome against an explicit
+  # denominator. The test proves the class mapping, the denominator
+  # invariants, the exact caps and the partial-run contract.
+  add_test(NAME corpus_baseline
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_corpus_baseline.py
+            --importer $<TARGET_FILE:mvs_importer>
+            --qualifier $<TARGET_FILE:mvs_qualify>
+            --core $<TARGET_FILE:glueyneo_runtime_static>)
+  set_tests_properties(corpus_baseline PROPERTIES
+    LABELS "mvs;corpus" TIMEOUT 300)
 
   add_executable(sdk_diagnostic tests/sdk/test_sdk.c tests/sdk/guest_fixture.c)
   target_include_directories(sdk_diagnostic PRIVATE tests/sdk src)

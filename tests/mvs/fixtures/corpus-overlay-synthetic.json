@@ -1,0 +1,16 @@
+{
+  "schema": "mvs-corpus-overlay/v1",
+  "inventory_id": "d2577cf23b47c39de32e015642ea56350d00503b858a575d7a7a1cbd73b79b03",
+  "titles": {
+    "t-0001": {
+      "game": "game.zip",
+      "bios": "bios.zip",
+      "plan": "plan.json"
+    },
+    "t-0002": {
+      "game": "game.zip",
+      "bios": "bios.zip",
+      "plan": "plan.json"
+    }
+  }
+}

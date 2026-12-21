@@ -35,6 +35,10 @@ MAX_WORKERS = 2
 # cases delayed its first output and exceeded the limit on the measured host.
 SAVE_CTEST_WORKERS = 1
 CHILD_TIMEOUT_SECONDS = 600
+# The ci-policy controls run the full public-content suite through the
+# producer handoff (37 cases; measured ~45-105s locally depending on git
+# object cache warmth). Keep a measured bound above the cold cost.
+CI_POLICY_TIMEOUT_SECONDS = 300
 FILTERED_ENVIRONMENT = {
     "CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS", "CMAKE_PREFIX_PATH",
     "CMAKE_MODULE_PATH", "CMAKE_TOOLCHAIN_FILE", "CMAKE_PROJECT_INCLUDE",
@@ -393,7 +397,7 @@ FRONTEND_CMAKE_LINK_SURFACE = frozenset({
     "glueyneo_libfuturo",
     "glueyneo_mvs_zlib", "glueyneo_runtime_static", "glueyneo_test", "glueyneo_unity",
     "glueyneo_ym2610_candidate", "glueyneo_mvs_archive", "glueyneo_mvs_archive_test",
-    "glueyneo_mvs_bundle",
+    "glueyneo_mvs_bundle", "mvs_catalog_contract_test", "mvs_catalog_loader_test",
     "libretro_callback_test", "libretro_frontend_observer_test",
     "libretro_frontend_production_test", "libretro_mvs_state_safety_test", "mvs_failure_driver",
     "libretro_zip_adapter_test", "mvs_import_fuzz", "mvs_import_lib", "mvs_importer", "mvs_observations_test",
@@ -431,13 +435,16 @@ CTEST_CASES = {
                 "sdk_state_minimizer"},
     "provenance": {"sdk_fixture_write", "sdk_provenance"},
     "capabilities": {"sdk_host_closure"},
-    "mvs": {"libretro_audio_contract", "libretro_lb2_fresh_process_contract",
+    "mvs": {"corpus_baseline", "corpus_manifest", "corpus_receipt", "corpus_run",
+            "corpus_tables",
+            "libretro_audio_contract", "libretro_lb2_fresh_process_contract",
             "libretro_lb2_route_contract", "libretro_mvs_retention",
             "libretro_mvs_save_ram_contract", "libretro_mvs_state_contract",
             "libretro_mvs_state_rejection", "mvs_attract_predicate",
             "mvs_audio_call_corpus", "mvs_board_behavior", "mvs_board_calendar",
             "mvs_board_cartridge", "mvs_board_io", "mvs_board_sound",
             "mvs_board_video", "mvs_boot_checkpoint", "mvs_bundle", "mvs_callback_contract",
+            "mvs_catalog_contract", "mvs_catalog_loader",
             "mvs_failure_diagnostics", "mvs_generic_profile_contract",
             "mvs_import_contract", "mvs_import_fuzz_corpus", "mvs_import_max_horizon",
             "mvs_import_mutation", "mvs_input_observations", "mvs_lb2_import_contract",
@@ -3706,7 +3713,8 @@ def suite_frontend() -> dict[str, Any]:
 def suite_ci_policy() -> dict[str, Any]:
     results = []
     for test in ("tests/workflow/test_ci_policy.py", "tests/sdk/test_matrix_evidence.py"):
-        output = run([sys.executable, test], timeout=60).stdout
+        output = run([sys.executable, test],
+                     timeout=CI_POLICY_TIMEOUT_SECONDS).stdout
         if "PASS:" not in output:
             raise VerificationError(f"CI policy control omitted positive marker: {Path(test).name}")
         results.append({"test": test, "outcome": "pass"})

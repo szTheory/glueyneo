@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mvs-corpus-inventory-v1.schema.json",
+  "title": "MVS corpus inventory v1",
+  "description": "Frozen, path-free tracked title index of opaque ids and public set ids. inventory_id is the SHA-256 of the canonical titles array, including its trailing newline.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "inventory_id", "frozen_at", "denominator", "titles"],
+  "properties": {
+    "schema": {"const": "mvs-corpus-inventory/v1"},
+    "inventory_id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "frozen_at": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+    "denominator": {"type": "integer", "minimum": 1, "maximum": 100000},
+    "titles": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100000,
+      "items": {"$ref": "#/$defs/title"}
+    }
+  },
+  "$defs": {
+    "title": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["opaque_id", "public_set_id"],
+      "properties": {
+        "opaque_id": {"type": "string", "pattern": "^t-[0-9]{4,6}$"},
+        "public_set_id": {
+          "type": ["string", "null"],
+          "enum": [null, "lastblad", "lastbld2", "lresort", "mslugx", "neobombe"]
+        }
+      }
+    }
+  }
+}

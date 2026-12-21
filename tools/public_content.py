@@ -30,15 +30,23 @@ MAX_SOURCE_FILES = 50_000
 BLOCK_SIZE = 1024 * 1024
 SOURCE_PATHS = (
     ".release-please-manifest.json", "CMakeLists.txt", "CMakePresets.json",
-    "LICENSE", "README.md", "cmake", "docs", "examples",
+    "LICENSE", "README.md", "cmake",
+    "corpus/baseline", "corpus/coverage", "corpus/generated",
+    "corpus/inventory", "corpus/manifests", "corpus/schema",
+    "docs", "examples",
     "experiments/owned_cpu", "fixtures/diagnostic", "include", "src",
     "tests", "third_party/unity", "third_party/libretro", "third_party/zlib",
     "third_party/chips", "third_party/ymfm", "tools/diagnostic", "tools/release_manifest.py",
-    "tools/release_state.py",
+    "tools/release_state.py", "tools/mvs", "tools/public_content.py",
+    "tools/sdk_evidence.py", "tools/verify_sdk.py",
 )
 # Repository publication includes workflow and release configuration even
 # though the SDK source archive intentionally has a narrower file set.
-REPOSITORY_PATHS = SOURCE_PATHS + (".github/workflows", "release-please-config.json", ".gitattributes")
+# `corpus/source` is scanned for publication but excluded from the release
+# source archive; its generated outputs are tracked and shipped instead.
+REPOSITORY_PATHS = SOURCE_PATHS + (
+    ".github/workflows", "release-please-config.json", ".gitattributes", "corpus/source",
+    "tools")
 TEST_SOURCE_PATHS = frozenset({
     "tests/cmake/test_state_test_metadata.py",
     "tests/consumers/CMakeLists.txt", "tests/consumers/check_package.py",
@@ -101,6 +109,10 @@ SYNTHETIC_EMAIL_SUFFIXES = (".invalid", ".example", ".example.com", ".example.or
 # Audited current-source false positives. Both path and complete bytes must
 # match; logs, changed files and other paths retain the ordinary detectors.
 SOURCE_FINDING_DISPOSITIONS = {
+    ("tools/private_paths.py", "46d1e745b9f59f2fa4c6a4cb3aae6e068534d7f08d9b9da9bed1e43ffc43c087"): {
+        "rules": {"personal-path"},
+        "reason": "the redaction detector's own generic-root table, not a personal identity",
+    },
     ("third_party/zlib/LICENSE", "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"): {
         "rules": {"private-identity"},
         "reason": "upstream public copyright contacts in the retained zlib license at da607da739fa6047df13e66a2af6b8bec7c2a498",
