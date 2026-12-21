@@ -115,15 +115,45 @@ MEDIA_CAP_CONSTANTS = {
     "sprites_bytes": "GN_MVS_SPRITES_BYTES",
 }
 MEDIA_CAPS_KEYS = frozenset(MEDIA_CAP_CONSTANTS)
+
+# The generic-profile ceilings are a separate object so the frozen v1
+# ``media_caps`` equality test keeps its exact 12-field meaning. Both objects
+# are read from the same header and never hand-written.
+GENERIC_MEDIA_CAP_CONSTANTS = {
+    "generic_max_media_bytes": "GN_MVS_GENERIC_MAX_MEDIA_BYTES",
+    "generic_max_region_bytes": "GN_MVS_GENERIC_MAX_REGION_BYTES",
+    "generic_program_bytes": "GN_MVS_GENERIC_PROGRAM_BYTES",
+    "generic_fixed_bytes": "GN_MVS_GENERIC_FIXED_BYTES",
+    "generic_audio_program_bytes": "GN_MVS_GENERIC_AUDIO_PROGRAM_BYTES",
+    "generic_sprites_bytes": "GN_MVS_GENERIC_SPRITES_BYTES",
+}
+GENERIC_MEDIA_CAPS_KEYS = frozenset(GENERIC_MEDIA_CAP_CONSTANTS)
+
 BASELINE_KEYS = frozenset({
     "schema", "inventory_id", "source_revision", "catalog_sha256",
     "plan_sha256", "media_caps", "denominator", "covered", "missing",
     "partial", "counts", "by_classification", "public_titles",
     "anonymous_count", "media_rejection_semantics", "measurement",
 })
+BASELINE_V2_SCHEMA = "mvs-corpus-baseline/v2"
+BASELINE_V2_KEYS = BASELINE_KEYS | {"generic_media_caps"}
+BASELINE_V2_SCHEMA_PATH = ROOT / "corpus/schema/mvs-corpus-baseline-v2.schema.json"
+
+DELTA_SCHEMA = "mvs-corpus-delta/v1"
+DELTA_IDENTITY_KEYS = frozenset({
+    "source_revision", "catalog_sha256", "plan_sha256", "inventory_id",
+    "denominator",
+})
+DELTA_KEYS = frozenset({
+    "schema", "before", "after", "counts", "by_classification_delta",
+})
+DELTA_COUNT_KEYS = frozenset({"before", "after"})
+DEFAULT_V1_BASELINE = ROOT / "corpus/baseline/corpus-v1.json"
+
 MISSING_KEYS = frozenset({"count", "reason"})
 MEASUREMENT_KEYS = frozenset({"run_id", "command"})
 BASELINE_COMMAND = "corpus_run.py --baseline"
+BASELINE_V2_COMMAND = "corpus_run.py --baseline-v2"
 BASELINE_MEDIA_SEMANTICS = (
     "media_rejected is a media-capacity or identity result, not an emulation "
     "failure")
@@ -162,6 +192,10 @@ class AggregateError(CorpusError):
 
 class BaselineError(CorpusError):
     """The baseline is not a path-free, identity-bound measurement."""
+
+
+class DeltaError(CorpusError):
+    """The delta is not a path-free, identity-bound comparison of two baselines."""
 
 
 @dataclass
@@ -223,20 +257,30 @@ def _evaluate_c_integer(expression: str, *, macro: str) -> int:
     return value
 
 
-def current_media_caps(header: Path = MEDIA_CAPS_HEADER) -> dict[str, int]:
-    """Read every bound media cap from ``include/glueyneo/glueyneo.h``."""
+def _read_caps(header: Path, constants: dict[str, str]) -> dict[str, int]:
+    """Read one named cap table from ``include/glueyneo/glueyneo.h``."""
     try:
         text = header.read_text(encoding="utf-8")
     except OSError as error:
         raise CorpusError(f"media cap header is unreadable: {error}") from error
     caps: dict[str, int] = {}
-    for field, macro in MEDIA_CAP_CONSTANTS.items():
+    for field, macro in constants.items():
         match = re.search(
             rf"^#define\s+{re.escape(macro)}\s+(.+?)\s*$", text, re.MULTILINE)
         if match is None:
             raise CorpusError(f"media cap {macro} is not defined")
         caps[field] = _evaluate_c_integer(match.group(1), macro=macro)
     return caps
+
+
+def current_media_caps(header: Path = MEDIA_CAPS_HEADER) -> dict[str, int]:
+    """Read every bound legacy media cap from ``include/glueyneo/glueyneo.h``."""
+    return _read_caps(header, MEDIA_CAP_CONSTANTS)
+
+
+def current_generic_media_caps(header: Path = MEDIA_CAPS_HEADER) -> dict[str, int]:
+    """Read the six generic-profile ceilings from the same one C header."""
+    return _read_caps(header, GENERIC_MEDIA_CAP_CONSTANTS)
 
 
 def decode_cell(opcode: int) -> str:
@@ -743,16 +787,12 @@ def _validate_missing_reason(reason: Any) -> None:
              "the missing reason must not be a bare digest", BaselineError)
 
 
-def build_baseline(inventory: dict[str, Any], aggregate: dict[str, Any], *,
-                   missing_reason: str | None = None,
-                   command: str = BASELINE_COMMAND) -> dict[str, Any]:
-    """Project the aggregate into the tracked 3-way baseline measurement.
-
-    The baseline separates a media-capacity/identity result from an emulation
-    outcome and records the denominator explicitly. A partial run carries a
-    nonzero ``missing.count``, a reason and ``partial: true``; it is never
-    presented as the full baseline.
-    """
+def _assemble_baseline(inventory: dict[str, Any], aggregate: dict[str, Any], *,
+                       schema: str, media_caps: dict[str, int],
+                       generic_media_caps: dict[str, int] | None,
+                       missing_reason: str | None,
+                       command: str) -> dict[str, Any]:
+    """Project the aggregate into a baseline record for one schema version."""
     validate_inventory(inventory)
     validate_aggregate(aggregate)
     _require(aggregate["inventory_id"] == inventory["inventory_id"],
@@ -771,12 +811,12 @@ def build_baseline(inventory: dict[str, Any], aggregate: dict[str, Any], *,
         _require(missing_reason is None,
                  "a full run must not carry a missing reason", BaselineError)
     baseline = {
-        "schema": BASELINE_SCHEMA,
+        "schema": schema,
         "inventory_id": inventory["inventory_id"],
         "source_revision": aggregate["source_revision"],
         "catalog_sha256": aggregate["catalog_sha256"],
         "plan_sha256": aggregate["plan_sha256"],
-        "media_caps": current_media_caps(),
+        "media_caps": media_caps,
         "denominator": denominator,
         "covered": covered,
         "missing": {"count": missing_count,
@@ -789,18 +829,57 @@ def build_baseline(inventory: dict[str, Any], aggregate: dict[str, Any], *,
         "media_rejection_semantics": BASELINE_MEDIA_SEMANTICS,
         "measurement": {"run_id": aggregate["run_id"], "command": command},
     }
+    if generic_media_caps is not None:
+        baseline["generic_media_caps"] = generic_media_caps
+    return baseline
+
+
+def build_baseline(inventory: dict[str, Any], aggregate: dict[str, Any], *,
+                   missing_reason: str | None = None,
+                   command: str = BASELINE_COMMAND) -> dict[str, Any]:
+    """Project the aggregate into the tracked 3-way baseline measurement.
+
+    The baseline separates a media-capacity/identity result from an emulation
+    outcome and records the denominator explicitly. A partial run carries a
+    nonzero ``missing.count``, a reason and ``partial: true``; it is never
+    presented as the full baseline.
+    """
+    baseline = _assemble_baseline(
+        inventory, aggregate, schema=BASELINE_SCHEMA,
+        media_caps=current_media_caps(), generic_media_caps=None,
+        missing_reason=missing_reason, command=command)
     validate_baseline(baseline)
     return baseline
 
 
-def validate_baseline(baseline: dict[str, Any]) -> None:
-    """Strictly validate the tracked, path-free, identity-bound baseline."""
+def build_baseline_v2(inventory: dict[str, Any], aggregate: dict[str, Any], *,
+                      missing_reason: str | None = None,
+                      command: str = BASELINE_V2_COMMAND) -> dict[str, Any]:
+    """Project the aggregate into the v2 baseline with both cap objects.
+
+    ``media_caps`` keeps the 12 legacy fields exactly as v1 so the frozen
+    equality test stays meaningful; ``generic_media_caps`` adds the six generic
+    ceilings. A partial run is recorded exactly as in v1.
+    """
+    baseline = _assemble_baseline(
+        inventory, aggregate, schema=BASELINE_V2_SCHEMA,
+        media_caps=current_media_caps(),
+        generic_media_caps=current_generic_media_caps(),
+        missing_reason=missing_reason, command=command)
+    validate_baseline_v2(baseline)
+    return baseline
+
+
+def _validate_baseline_record(baseline: dict[str, Any], *, schema: str,
+                              keys: frozenset[str], command: str,
+                              generic: bool) -> None:
+    """Strictly validate a tracked, path-free, identity-bound baseline."""
     _require(isinstance(baseline, dict), "baseline must be an object",
              BaselineError)
-    _require(set(baseline) == BASELINE_KEYS, "baseline fields differ",
+    _require(set(baseline) == keys, "baseline fields differ",
              BaselineError)
-    _require(baseline["schema"] == BASELINE_SCHEMA,
-             "baseline schema is not v1", BaselineError)
+    _require(baseline["schema"] == schema,
+             "baseline schema is not the expected version", BaselineError)
     _require(isinstance(baseline["inventory_id"], str) and
              HEX64_PATTERN.fullmatch(baseline["inventory_id"]) is not None,
              "inventory_id must be 64 lowercase hex", BaselineError)
@@ -817,6 +896,15 @@ def validate_baseline(baseline: dict[str, Any]) -> None:
     for field in MEDIA_CAPS_KEYS:
         _require(_is_int(caps[field]) and caps[field] > 0,
                  f"media_caps.{field} is not a positive integer", BaselineError)
+    if generic:
+        generic_caps = baseline["generic_media_caps"]
+        _require(isinstance(generic_caps, dict) and
+                 set(generic_caps) == GENERIC_MEDIA_CAPS_KEYS,
+                 "generic_media_caps fields differ", BaselineError)
+        for field in GENERIC_MEDIA_CAPS_KEYS:
+            _require(_is_int(generic_caps[field]) and generic_caps[field] > 0,
+                     f"generic_media_caps.{field} is not a positive integer",
+                     BaselineError)
     denominator = baseline["denominator"]
     covered = baseline["covered"]
     _require(_is_int(denominator) and 1 <= denominator <= MAX_TITLES,
@@ -896,7 +984,7 @@ def validate_baseline(baseline: dict[str, Any]) -> None:
     _require(isinstance(measurement["run_id"], str) and
              HEX64_PATTERN.fullmatch(measurement["run_id"]) is not None,
              "measurement.run_id must be 64 lowercase hex", BaselineError)
-    _require(measurement["command"] == BASELINE_COMMAND,
+    _require(measurement["command"] == command,
              "measurement.command is not the documented baseline command",
              BaselineError)
     _walk_keys(baseline)
@@ -907,9 +995,147 @@ def validate_baseline(baseline: dict[str, Any]) -> None:
         raise BaselineError("a private value survived the baseline scan") from error
 
 
+def validate_baseline(baseline: dict[str, Any]) -> None:
+    """Strictly validate the tracked, path-free, v1 baseline."""
+    _validate_baseline_record(
+        baseline, schema=BASELINE_SCHEMA, keys=BASELINE_KEYS,
+        command=BASELINE_COMMAND, generic=False)
+
+
+def validate_baseline_v2(baseline: dict[str, Any]) -> None:
+    """Strictly validate the v2 baseline with both cap objects."""
+    _validate_baseline_record(
+        baseline, schema=BASELINE_V2_SCHEMA, keys=BASELINE_V2_KEYS,
+        command=BASELINE_V2_COMMAND, generic=True)
+
+
+# --- Before/after delta --------------------------------------------------
+
+def _validate_baseline_any(baseline: dict[str, Any]) -> None:
+    """Accept exactly a v1 or v2 baseline as a delta input."""
+    if not isinstance(baseline, dict):
+        raise BaselineError("a delta input must be a baseline object")
+    schema = baseline.get("schema")
+    if schema == BASELINE_SCHEMA:
+        validate_baseline(baseline)
+    elif schema == BASELINE_V2_SCHEMA:
+        validate_baseline_v2(baseline)
+    else:
+        raise BaselineError("a delta input must be a v1 or v2 baseline")
+
+
+def _validate_delta_identity(block: Any, *, label: str) -> None:
+    _require(isinstance(block, dict) and set(block) == DELTA_IDENTITY_KEYS,
+             f"delta {label} identity fields differ", DeltaError)
+    _require(isinstance(block["source_revision"], str) and
+             HEX40_PATTERN.fullmatch(block["source_revision"]) is not None,
+             f"delta {label} source_revision must be 40 lowercase hex",
+             DeltaError)
+    for key in ("catalog_sha256", "plan_sha256", "inventory_id"):
+        _require(isinstance(block[key], str) and
+                 HEX64_PATTERN.fullmatch(block[key]) is not None,
+                 f"delta {label} {key} must be 64 lowercase hex", DeltaError)
+    _require(_is_int(block["denominator"]) and
+             1 <= block["denominator"] <= MAX_TITLES,
+             f"delta {label} denominator is out of bounds", DeltaError)
+
+
+def validate_delta(delta: dict[str, Any]) -> None:
+    """Strictly validate the path-free, identity-bound before/after delta."""
+    _require(isinstance(delta, dict), "delta must be an object", DeltaError)
+    _require(set(delta) == DELTA_KEYS, "delta fields differ", DeltaError)
+    _require(delta["schema"] == DELTA_SCHEMA, "delta schema is not v1",
+             DeltaError)
+    before = delta["before"]
+    after = delta["after"]
+    _validate_delta_identity(before, label="before")
+    _validate_delta_identity(after, label="after")
+    _require(before["inventory_id"] == after["inventory_id"],
+             "a delta needs one inventory identity", DeltaError)
+    _require(before["denominator"] == after["denominator"],
+             "a delta needs one denominator", DeltaError)
+    counts = delta["counts"]
+    _require(isinstance(counts, dict) and set(counts) == set(BASELINE_CLASSES),
+             "delta counts fields differ", DeltaError)
+    count_delta = 0
+    for name in BASELINE_CLASSES:
+        entry = counts[name]
+        _require(isinstance(entry, dict) and set(entry) == DELTA_COUNT_KEYS,
+                 f"delta counts.{name} fields differ", DeltaError)
+        for side in ("before", "after"):
+            _require(_is_int(entry[side]) and entry[side] >= 0,
+                     f"delta counts.{name}.{side} is out of bounds", DeltaError)
+        count_delta += entry["after"] - entry["before"]
+    by_classification_delta = delta["by_classification_delta"]
+    _require(isinstance(by_classification_delta, dict),
+             "by_classification_delta must be an object", DeltaError)
+    for name, value in by_classification_delta.items():
+        _require(name in qualify_runner.CLASSES,
+                 "by_classification_delta has an unknown class", DeltaError)
+        _require(_is_int(value),
+                 "by_classification_delta values must be integers", DeltaError)
+    _require(sum(by_classification_delta.values()) == count_delta,
+             "delta counts and classification differences must reconcile",
+             DeltaError)
+    try:
+        _walk_keys(delta)
+        _walk_digests(delta)
+    except AggregateError as error:
+        raise DeltaError(str(error)) from error
+    try:
+        private_paths.scan_public_value(delta)
+    except private_paths.PrivatePathError as error:
+        raise DeltaError("a private value survived the delta scan") from error
+
+
+def build_delta(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
+    """Compute the identity-bound before/after delta from two baselines.
+
+    The two records must bind one inventory and denominator; the counts and the
+    classification differences are recomputed from the baselines, never trusted
+    from a caller.
+    """
+    _validate_baseline_any(before)
+    _validate_baseline_any(after)
+    _require(before["inventory_id"] == after["inventory_id"],
+             "a delta needs one inventory identity", DeltaError)
+    _require(before["denominator"] == after["denominator"],
+             "a delta needs one denominator", DeltaError)
+    counts = {
+        name: {"before": before["counts"][name], "after": after["counts"][name]}
+        for name in sorted(BASELINE_CLASSES)
+    }
+    classes = sorted(set(before["by_classification"]) |
+                     set(after["by_classification"]))
+    by_classification_delta = {
+        name: (after["by_classification"].get(name, 0) -
+               before["by_classification"].get(name, 0))
+        for name in classes
+    }
+    delta = {
+        "schema": DELTA_SCHEMA,
+        "before": {key: before[key] for key in DELTA_IDENTITY_KEYS},
+        "after": {key: after[key] for key in DELTA_IDENTITY_KEYS},
+        "counts": counts,
+        "by_classification_delta": by_classification_delta,
+    }
+    validate_delta(delta)
+    return delta
+
+
 def write_baseline(baseline: dict[str, Any], path: Path) -> None:
     validate_baseline(baseline)
     _write_json(baseline, path)
+
+
+def write_baseline_v2(baseline: dict[str, Any], path: Path) -> None:
+    validate_baseline_v2(baseline)
+    _write_json(baseline, path)
+
+
+def write_delta(delta: dict[str, Any], path: Path) -> None:
+    validate_delta(delta)
+    _write_json(delta, path)
 
 
 def _write_json(value: dict[str, Any], path: Path) -> None:
@@ -1021,6 +1247,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--matrix-dir", required=True)
     parser.add_argument("--aggregate", required=True)
     parser.add_argument("--baseline")
+    parser.add_argument("--baseline-v2")
+    parser.add_argument("--delta")
+    parser.add_argument("--delta-before", default=str(DEFAULT_V1_BASELINE))
     parser.add_argument("--allow-partial", action="store_true")
     parser.add_argument("--missing-reason")
     parser.add_argument("--workers", type=int)
@@ -1055,6 +1284,25 @@ def main(argv: list[str] | None = None) -> int:
                       f"{baseline['missing']['count']} of "
                       f"{baseline['denominator']} titles missing "
                       f"({baseline['missing']['reason']})", file=sys.stderr)
+        v2_baseline = None
+        if arguments.baseline_v2 or arguments.delta:
+            v2_baseline = build_baseline_v2(
+                inventory, result.aggregate,
+                missing_reason=arguments.missing_reason)
+            if arguments.baseline_v2:
+                write_baseline_v2(v2_baseline, Path(arguments.baseline_v2))
+                if v2_baseline["partial"]:
+                    print("corpus_run: partial v2 run: "
+                          f"{v2_baseline['missing']['count']} of "
+                          f"{v2_baseline['denominator']} titles missing "
+                          f"({v2_baseline['missing']['reason']})",
+                          file=sys.stderr)
+        if arguments.delta:
+            before = qualify_runner.load_json_object(
+                Path(arguments.delta_before).read_bytes(),
+                label="delta before baseline")
+            delta = build_delta(before, v2_baseline)
+            write_delta(delta, Path(arguments.delta))
     except (CorpusError, OSError) as error:
         print(f"corpus_run: {error}", file=sys.stderr)
         return 1

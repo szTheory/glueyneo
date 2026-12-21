@@ -197,6 +197,27 @@ false` and `covered == denominator`, while a partial run carries a nonzero
 missing count and a reason. A membership change creates a new `inventory_id`
 and invalidates comparisons with the previous baseline.
 
+`mvs-corpus-baseline/v2` is the after-admission measurement. It carries every
+v1 field unchanged, keeps `media_caps` as the same 12 legacy fields so the
+frozen v1 equality test stays meaningful, and adds a six-field
+`generic_media_caps` object (`generic_max_media_bytes`,
+`generic_max_region_bytes`, `generic_program_bytes`, `generic_fixed_bytes`,
+`generic_audio_program_bytes`, `generic_sprites_bytes`) read from the same
+`include/glueyneo/glueyneo.h`. Its `measurement.command` names
+`corpus_run.py --baseline-v2`. The frozen `corpus/baseline/corpus-v1.json`
+stays the v1 provenance record and is never rewritten.
+
+`mvs-corpus-delta/v1` is the before/after comparison. Its `before` and `after`
+blocks each bind the five identities (`source_revision`, `catalog_sha256`,
+`plan_sha256`, `inventory_id`, `denominator`), and both blocks must name one
+inventory and denominator. `counts` records each of `media_rejected`,
+`load_rejected` and `run_outcome` as a `before`/`after` pair, while
+`by_classification_delta` records the after-minus-before difference for every
+class present in either baseline. The sum of the count differences equals the
+sum of the classification differences. The delta is canonical JSON, path-free
+and scanner-clean: a free-form field, a private path, a bare digest or a
+per-title row for an anonymous title is rejected.
+
 ## Identity and result records
 
 Schema version 1 uses canonical UTF-8 JSON: object keys sorted lexically,
