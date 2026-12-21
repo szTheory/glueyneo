@@ -455,12 +455,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/fixture/rights-manifest.json",
-      "sha256": "f71dea4ae2f48fc1316aa88610a44c07e914836f66afea60afc0ca9f9e0f2099",
+      "sha256": "740dca1dd404b597b311caf2bb2c1ad228209d96417162b183d33a4bf2da6ef2",
       "bytes": 62770,
       "kind": "fixture-rights-manifest",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "59c49f512b87715e9860f84f2e8e7092b4090ac1",
+      "source_revision": "952ca7ac6938b8e44c7f5cabc19ec31b695518d8",
       "provenance": "Original Glueyneo public fixture source, assertion, generated artifact identity, and affirmative rights record, with current save, Phase 08 ZIP adapter/loading-matrix, Phase 09 LB2 validator/docs, Phase 10 README, docs/first-play, docs/releasing, docs/testing and public-content rows, CI, source-documentation fingerprints, the Phase 17 provider load-route source rows, the Phase 18 provider play-path and rebound identity rows, the Phase 19 provider snapshot, save-topology, checked-lifecycle and stock-media source rows, the Phase 21 installed delivery, integration guide and claims-matrix rows, the Phase 21 sanitizer-control and provider-link rows, the additive libfuturo ABI transcription provenance section, and the Phase 22 frontend fuzz-lane and 14-case inventory rows, and the Phase 22 corpus-ownership and PR-only exclusion rows, and the Phase 22 release-concurrency, cancellation, and synthetic-lane contract rows, and the Phase 22 measured-throughput documentation row, and the Phase 22 review-repair source rows, and the Phase 22 pin-only post-squash history-allowlist tolerance, and the Phase 22 outer-rights checked-head fallback, and the Phase 23 corpus inventory, aggregate, baseline and 44-name lane rows",
       "notice": "LICENSE"
     },
@@ -701,12 +701,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/mvs/test_mvs_qualification.py",
-      "sha256": "5fba72dc805dadc87ed4930ecd3ea87ad1c048ee4ae59cf4d135335509acc8a7",
-      "bytes": 584718,
+      "sha256": "86a1fe3339d642ee556b06fb4dc9801ec4ee51b2e8d897d9b18aaa72efdba741",
+      "bytes": 590384,
       "kind": "test-source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "d67b0da6650557c7b29e3c35764ac7b2b6d4505e",
+      "source_revision": "854fd397a1b51a2b643d2e5bc26be82357ca2df0",
       "provenance": "Original Glueyneo public synthetic MVS archive qualification tests, including catalog equivalence, set filtering, descriptor rejection and probe-budget contracts.",
       "notice": "LICENSE"
     },
@@ -1819,12 +1819,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/mvs/test_corpus_receipt.py",
-      "sha256": "9c463351b7219b09166d1d7469c19fb5794d3b6218368131c69ca1cee814a096",
-      "bytes": 51661,
+      "sha256": "1a49e7efbc03f1610ef09f4c2383de4bf3a14dcb47cf59fb1ec262d9b7f1b301",
+      "bytes": 52565,
       "kind": "source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "0abd2230406866f230c733d6d89de2eab4ad1394",
+      "source_revision": "854fd397a1b51a2b643d2e5bc26be82357ca2df0",
       "provenance": "original Glueyneo test work",
       "notice": "LICENSE"
     },
