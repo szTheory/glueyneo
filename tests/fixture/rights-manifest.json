@@ -1067,12 +1067,12 @@
       },
       {
         "path": "tests/workflow/test_public_content.py",
-        "bytes": 71359,
-        "sha256": "9fe09e786905f2077c70b12c28f2e65d753003c7260dbbbf10bdf07bd69b85ba",
+        "bytes": 71441,
+        "sha256": "e1b4b6eaee86b29e4b0a95275c4115301f62c3b2f7802110d9595027da7d42b6",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "a23ba4e3195db400b399bb28eea03bb267a3abd7"
+        "source_revision": "339584ce60c7151fb8116792c5a7fb8457cbc343"
       },
       {
         "path": "tests/workflow/test_release_identity.py",
@@ -1166,12 +1166,12 @@
       },
       {
         "path": "tools/verify_playable.py",
-        "bytes": 189857,
-        "sha256": "ec91a5915f9bbefe94a36d5f7ad57cbc7e65b53a6806be3bd32568ea90f061ae",
+        "bytes": 190135,
+        "sha256": "72df21b7e2cc909b86a00f5424d91c3af056021525b463e69f3d32571ffdf442",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "09f0b4b38b2f535240b514a6089d76aee9d04f98"
+        "source_revision": "339584ce60c7151fb8116792c5a7fb8457cbc343"
       },
       {
         "path": "tools/verify_sdk.py",
