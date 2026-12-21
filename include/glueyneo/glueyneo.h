@@ -76,6 +76,14 @@ extern "C" {
 #define GN_MVS_LB2_SAMPLES_BYTES ((size_t)0x1000000u)
 #define GN_MVS_SPRITES_BYTES ((size_t)0x3000000u)
 #define GN_MVS_LB2_MAX_MEDIA_BYTES ((size_t)70u * 1024u * 1024u)
+/* Additive generic-profile ceilings. The GN_MVS_* values above stay the exact
+ * MSX/LB2 contract; these only widen the generic profile's admitted sets. */
+#define GN_MVS_GENERIC_MAX_MEDIA_BYTES ((size_t)96u * 1024u * 1024u)
+#define GN_MVS_GENERIC_MAX_REGION_BYTES ((size_t)64u * 1024u * 1024u)
+#define GN_MVS_GENERIC_PROGRAM_BYTES ((size_t)9u * 1024u * 1024u)
+#define GN_MVS_GENERIC_FIXED_BYTES ((size_t)512u * 1024u)
+#define GN_MVS_GENERIC_AUDIO_PROGRAM_BYTES ((size_t)512u * 1024u)
+#define GN_MVS_GENERIC_SPRITES_BYTES ((size_t)64u * 1024u * 1024u)
 #define GN_MAX_REGIONS 2u
 #define GN_MAX_MEDIA_BYTES ((size_t)1024u * (size_t)1024u)
 #define GN_MAX_CYCLE_BUDGET UINT64_C(1000000)

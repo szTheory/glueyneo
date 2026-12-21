@@ -83,12 +83,18 @@ static int gn_mvs_region_size_valid(uint32_t profile, unsigned role,
             return size == GN_MVS_BIOS_BYTES;
         case GN_MVS_REGION_PROGRAM:
             if (profile == GN_MVS_PROFILE_GENERIC)
-                return size != 0u && size <= GN_MVS_PROGRAM_BYTES &&
+                return size != 0u && size <= GN_MVS_GENERIC_PROGRAM_BYTES &&
                        (size & 1u) == 0u;
             return size == GN_MVS_PROGRAM_BYTES;
         case GN_MVS_REGION_FIXED:
+            if (profile == GN_MVS_PROFILE_GENERIC)
+                return size >= 0x10000u && size <= GN_MVS_GENERIC_FIXED_BYTES &&
+                       (size % 0x10000u) == 0u;
             return size == GN_MVS_FIXED_BYTES;
         case GN_MVS_REGION_AUDIO_PROGRAM:
+            if (profile == GN_MVS_PROFILE_GENERIC)
+                return size >= 0x20000u &&
+                       size <= GN_MVS_GENERIC_AUDIO_PROGRAM_BYTES;
             return size == GN_MVS_AUDIO_PROGRAM_BYTES;
         case GN_MVS_REGION_SAMPLES:
             if (profile == GN_MVS_PROFILE_GENERIC)
@@ -97,7 +103,7 @@ static int gn_mvs_region_size_valid(uint32_t profile, unsigned role,
                 ? GN_MVS_LB2_SAMPLES_BYTES : GN_MVS_SAMPLES_BYTES);
         case GN_MVS_REGION_SPRITES:
             if (profile == GN_MVS_PROFILE_GENERIC)
-                return size != 0u && size <= GN_MVS_SPRITES_BYTES;
+                return size != 0u && size <= GN_MVS_GENERIC_SPRITES_BYTES;
             return size == GN_MVS_SPRITES_BYTES;
         case GN_MVS_REGION_AUDIO_BIOS:
             return size == GN_MVS_AUDIO_BIOS_BYTES;
@@ -106,6 +112,25 @@ static int gn_mvs_region_size_valid(uint32_t profile, unsigned role,
         default:
             return 0;
     }
+}
+
+/* Profile-dependent budgets. One place owns each ceiling so the native loader,
+ * the bundle parser and the host importer cannot drift apart. */
+static size_t gn_mvs_media_limit(uint32_t profile) {
+    if (profile == GN_MVS_PROFILE_LB2) return GN_MVS_LB2_MAX_MEDIA_BYTES;
+    if (profile == GN_MVS_PROFILE_GENERIC) return GN_MVS_GENERIC_MAX_MEDIA_BYTES;
+    return GN_MVS_MAX_MEDIA_BYTES;
+}
+
+static size_t gn_mvs_region_limit(uint32_t profile) {
+    return profile == GN_MVS_PROFILE_GENERIC ? GN_MVS_GENERIC_MAX_REGION_BYTES
+                                             : GN_MVS_MAX_REGION_BYTES;
+}
+
+/* Pure checked aggregate predicate: exactly the cap is accepted, one byte over
+ * is rejected. Callers use the subtraction form in their loops as well. */
+static int gn_mvs_total_media_valid(uint32_t profile, size_t total) {
+    return total <= gn_mvs_media_limit(profile);
 }
 
 static const uint8_t gn_fixture_guest_program[] = {
@@ -2621,6 +2646,10 @@ uintptr_t gn_test_mvs_save_ram_address(const gn_instance *instance) {
     return (uintptr_t)instance->image->mvs_save_ram;
 }
 
+int gn_test_mvs_total_media_valid(uint32_t profile, size_t total) {
+    return gn_mvs_total_media_valid(profile, total);
+}
+
 gn_status gn_test_save_seed_lineage(
     gn_instance *instance, uint64_t load_generation, uint64_t restore_branch,
     uint64_t mutation_sequence, uint64_t export_sequence) {
@@ -2906,8 +2935,8 @@ static gn_status gn_build_mvs_candidate(
         region_count > region_capacity) return GN_STATUS_INVALID_MEDIA;
     uint32_t roles = 0u;
     size_t total = 0u;
-    const size_t media_limit = profile == GN_MVS_PROFILE_LB2
-        ? GN_MVS_LB2_MAX_MEDIA_BYTES : GN_MVS_MAX_MEDIA_BYTES;
+    const size_t media_limit = gn_mvs_media_limit(profile);
+    const size_t region_limit = gn_mvs_region_limit(profile);
     if ((profile == GN_MVS_PROFILE_LB2 ||
          profile == GN_MVS_PROFILE_GENERIC) &&
         region_count != GN_MVS_V3_MAX_REGIONS)
@@ -2922,7 +2951,7 @@ static gn_status gn_build_mvs_candidate(
             region->source_size != region->mapped_size ||
             !gn_mvs_region_size_valid(profile, (unsigned)region->role,
                                        region->source_size) ||
-            region->source_size > GN_MVS_MAX_REGION_BYTES ||
+            region->source_size > region_limit ||
             region->source_size > media_limit - total ||
             (region->layout != GN_MVS_LAYOUT_LINEAR &&
              region->layout != GN_MVS_LAYOUT_WORD_SWAP) ||
@@ -2935,6 +2964,8 @@ static gn_status gn_build_mvs_candidate(
         roles |= bit;
         total += region->source_size;
     }
+    if (!gn_mvs_total_media_valid(profile, total))
+        return GN_STATUS_INVALID_MEDIA;
     uint32_t expected_roles = 0u;
     if (is_v3) {
         for (unsigned role = GN_MVS_REGION_BIOS;

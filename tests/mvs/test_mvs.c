@@ -528,6 +528,7 @@ static void check_generic_set_zip_normalizes_and_loads(
 static void build_size_test_manifest(gn_mvs_manifest_v3 *manifest,
                                      uint32_t profile, size_t program,
                                      gn_mvs_layout program_layout,
+                                     size_t fixed, size_t audio_program,
                                      size_t samples, size_t sprites,
                                      uint8_t *dummy) {
     static const gn_mvs_region_role roles[GN_MVS_V3_MAX_REGIONS] = {
@@ -547,6 +548,10 @@ static void build_size_test_manifest(gn_mvs_manifest_v3 *manifest,
         if (roles[index] == GN_MVS_REGION_PROGRAM) {
             size = program;
             layout = program_layout;
+        } else if (roles[index] == GN_MVS_REGION_FIXED) {
+            size = fixed;
+        } else if (roles[index] == GN_MVS_REGION_AUDIO_PROGRAM) {
+            size = audio_program;
         } else if (roles[index] == GN_MVS_REGION_SAMPLES) {
             size = samples;
         } else if (roles[index] == GN_MVS_REGION_SPRITES) {
@@ -558,33 +563,22 @@ static void build_size_test_manifest(gn_mvs_manifest_v3 *manifest,
 }
 
 static void check_generic_capacity_rejection(void) {
-    uint8_t dummy[2] = {0u, 0u};
-    /* Region sizes chosen for the valid loads below. Every region copies from
-     * one shared zeroed source buffer, so the buffer only needs to cover the
-     * largest single region in this fixture, not the sum of all regions. */
-    const size_t valid_program = 0x100000u;
-    const size_t valid_samples = 0x100000u;
-    const size_t valid_sprites = 0x300000u;
-    const size_t replacement_program = 0x200000u;
-    const size_t replacement_samples = 0x200000u;
-    const size_t replacement_sprites = 0x300000u;
-    size_t valid_bytes = valid_program;
-    if (valid_samples > valid_bytes) valid_bytes = valid_samples;
-    if (valid_sprites > valid_bytes) valid_bytes = valid_sprites;
-    if (replacement_program > valid_bytes) valid_bytes = replacement_program;
-    if (replacement_samples > valid_bytes) valid_bytes = replacement_samples;
-    if (replacement_sprites > valid_bytes) valid_bytes = replacement_sprites;
-    uint8_t *valid = (uint8_t *)calloc(valid_bytes, 1u);
-    assert(valid != NULL);
+    /* One shared zeroed source buffer for every region; the loader copies each
+     * region from it, so it only needs to cover the largest single region used
+     * by any accepted manifest. The extra 64 KiB keeps a wrongly accepted
+     * sprites-cap+1 case from reading past the buffer in a buggy build. */
+    const size_t accept_bytes = GN_MVS_GENERIC_SPRITES_BYTES + 0x10000u;
+    uint8_t *accept = (uint8_t *)calloc(accept_bytes, 1u);
+    assert(accept != NULL);
     gn_instance *instance = NULL;
     assert(gn_create(&instance) == GN_STATUS_OK);
     gn_mvs_manifest_v3 manifest;
 
     /* Load a small valid generic set first: exact BIOS/fixed/audio/zoom roles
      * with in-capacity program, sample and sprite regions. */
-    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, valid_program,
-                             GN_MVS_LAYOUT_WORD_SWAP, valid_samples,
-                             valid_sprites, valid);
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x100000u,
+                             GN_MVS_LAYOUT_WORD_SWAP, 0x20000u, 0x20000u,
+                             0x100000u, 0x300000u, accept);
     assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_OK);
 
     /* The load must have produced the generic profile under the existing V1
@@ -642,38 +636,70 @@ static void check_generic_capacity_rejection(void) {
     assert(save_ram_snapshot != NULL);
     memcpy(save_ram_snapshot, save_ram_before, save_ram_size_before);
 
-    /* Program must stay even and within the 5 MiB board window. */
-    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x500002u,
-                             GN_MVS_LAYOUT_WORD_SWAP, 0x1000000u, 0x3000000u,
-                             dummy);
+    /* Every generic role rejects exactly one step past its cap, before any
+     * allocation. The program cap+1 stays even so only the ceiling rejects it. */
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC,
+                             GN_MVS_GENERIC_PROGRAM_BYTES + 2u,
+                             GN_MVS_LAYOUT_WORD_SWAP, 0x20000u, 0x20000u,
+                             0x100000u, 0x300000u, accept);
     assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
     build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x100001u,
-                             GN_MVS_LAYOUT_WORD_SWAP, 0x1000000u, 0x3000000u,
-                             dummy);
+                             GN_MVS_LAYOUT_WORD_SWAP, 0x20000u, 0x20000u,
+                             0x100000u, 0x300000u, accept);
     assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
     build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0u,
-                             GN_MVS_LAYOUT_LINEAR, 0x1000000u, 0x3000000u,
-                             dummy);
+                             GN_MVS_LAYOUT_LINEAR, 0x20000u, 0x20000u,
+                             0x100000u, 0x300000u, accept);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
+
+    /* Fixed: zero, cap+1 (still a 64 KiB multiple), and a non-multiple. */
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x100000u,
+                             GN_MVS_LAYOUT_LINEAR, 0u, 0x20000u, 0x100000u,
+                             0x300000u, accept);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x100000u,
+                             GN_MVS_LAYOUT_LINEAR,
+                             GN_MVS_GENERIC_FIXED_BYTES + 0x10000u, 0x20000u,
+                             0x100000u, 0x300000u, accept);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x100000u,
+                             GN_MVS_LAYOUT_LINEAR, GN_MVS_GENERIC_FIXED_BYTES + 1u,
+                             0x20000u, 0x100000u, 0x300000u, accept);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
+
+    /* Audio program: zero, below the 128 KiB sound-bus floor, and cap+1. */
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x100000u,
+                             GN_MVS_LAYOUT_LINEAR, 0x20000u, 0u, 0x100000u,
+                             0x300000u, accept);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x100000u,
+                             GN_MVS_LAYOUT_LINEAR, 0x20000u, 0x10000u, 0x100000u,
+                             0x300000u, accept);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x100000u,
+                             GN_MVS_LAYOUT_LINEAR, 0x20000u,
+                             GN_MVS_GENERIC_AUDIO_PROGRAM_BYTES + 1u, 0x100000u,
+                             0x300000u, accept);
     assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
 
     /* Samples and sprites are bounded by their generic maxima. */
     build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x100000u,
-                             GN_MVS_LAYOUT_LINEAR, 0x1000001u, 0x3000000u,
-                             dummy);
+                             GN_MVS_LAYOUT_LINEAR, 0x20000u, 0x20000u,
+                             GN_MVS_LB2_SAMPLES_BYTES + 1u, 0x300000u, accept);
     assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
     build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x100000u,
-                             GN_MVS_LAYOUT_LINEAR, 0x1000000u, 0x3000001u,
-                             dummy);
+                             GN_MVS_LAYOUT_LINEAR, 0x20000u, 0x20000u, 0x100000u,
+                             GN_MVS_GENERIC_SPRITES_BYTES + 1u, accept);
     assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
 
     /* The exact-size MSX and LB2 contracts are unchanged. */
     build_size_test_manifest(&manifest, GN_MVS_PROFILE_MSX, 0x400000u,
-                             GN_MVS_LAYOUT_LINEAR, 0xa00000u, 0x3000000u,
-                             dummy);
+                             GN_MVS_LAYOUT_LINEAR, 0x20000u, 0x20000u,
+                             0xa00000u, 0x3000000u, accept);
     assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
     build_size_test_manifest(&manifest, GN_MVS_PROFILE_LB2, 0x500000u,
-                             GN_MVS_LAYOUT_LINEAR, 0xa00000u, 0x3000000u,
-                             dummy);
+                             GN_MVS_LAYOUT_LINEAR, 0x20000u, 0x20000u,
+                             0xa00000u, 0x3000000u, accept);
     assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
 
     /* The loaded machine survives every rejected replacement attempt: the
@@ -705,13 +731,33 @@ static void check_generic_capacity_rejection(void) {
            memcmp(save_ram_after, save_ram_snapshot,
                   save_ram_size_before) == 0);
 
-    /* Positive control: a valid replacement is still accepted on the loaded
-     * instance, so the rejections above are not a blanket refusal of every
-     * replacement. Run this last because it replaces the live image and its
-     * work RAM. */
+    /* The pure aggregate predicate: exactly 96 MiB is accepted and one byte
+     * over is rejected. The per-role caps make the aggregate non-binding for a
+     * valid manifest, so this is the direct boundary proof. */
+    assert(gn_test_mvs_total_media_valid(
+               GN_MVS_PROFILE_GENERIC, GN_MVS_GENERIC_MAX_MEDIA_BYTES) == 1);
+    assert(gn_test_mvs_total_media_valid(
+               GN_MVS_PROFILE_GENERIC,
+               GN_MVS_GENERIC_MAX_MEDIA_BYTES + 1u) == 0);
+
+    /* Positive controls: sizes that the old 5 MiB/48 MiB ceilings rejected are
+     * now admitted, and the largest standard 90.75 MiB manifest loads. Run
+     * these last because each replaces the live image and its work RAM. */
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x500002u,
+                             GN_MVS_LAYOUT_WORD_SWAP, 0x20000u, 0x20000u,
+                             0x100000u, 0x300000u, accept);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_OK);
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x100000u,
+                             GN_MVS_LAYOUT_WORD_SWAP, 0x20000u, 0x20000u,
+                             0x100000u, 0x3000001u, accept);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_OK);
     build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC,
-                             replacement_program, GN_MVS_LAYOUT_WORD_SWAP,
-                             replacement_samples, replacement_sprites, valid);
+                             GN_MVS_GENERIC_PROGRAM_BYTES,
+                             GN_MVS_LAYOUT_WORD_SWAP,
+                             GN_MVS_GENERIC_FIXED_BYTES,
+                             GN_MVS_GENERIC_AUDIO_PROGRAM_BYTES,
+                             GN_MVS_LB2_SAMPLES_BYTES,
+                             GN_MVS_GENERIC_SPRITES_BYTES, accept);
     assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_OK);
     memset(&compatibility, 0, sizeof(compatibility));
     assert(gn_state_compatibility_v1(instance, &compatibility,
@@ -721,7 +767,7 @@ static void check_generic_capacity_rejection(void) {
 
     free(work_ram_before);
     free(save_ram_snapshot);
-    free(valid);
+    free(accept);
     gn_destroy(instance);
 }
 

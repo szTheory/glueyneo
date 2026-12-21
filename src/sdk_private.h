@@ -479,6 +479,9 @@ gn_status gn_test_mvs_sound_state_read(
 gn_status gn_test_mvs_machine_state_read(
     const gn_instance *instance, gn_test_mvs_machine_state *out_state);
 uintptr_t gn_test_mvs_save_ram_address(const gn_instance *instance);
+/* Pure aggregate predicate: exactly the profile's media cap is accepted and one
+ * byte over is rejected. The cap is checked before any allocation. */
+int gn_test_mvs_total_media_valid(uint32_t profile, size_t total);
 typedef struct {
     uint64_t load_generation;
     uint64_t restore_branch;
