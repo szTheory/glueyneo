@@ -5246,6 +5246,107 @@ static void check_sound_compact_audio_bank_windows(void) {
     }
 }
 
+static void bb_run(gn_instance *instance, uint64_t cycles);
+
+/* Plan 24-04: MAME's NEO_BIOS_AUDIO_256K/512K loaders use the compact-source
+ * mask (len - 0x10000 - 1) & 0x3ffff; the 128K program keeps (len - 1). Observe
+ * the mask through the guest: the Z80 selects the 0x8000 bank and publishes the
+ * first byte of the banked window through the reply latch at main $320000. */
+static void check_sound_m1_bank_mask(void) {
+    static const size_t sizes[] = {0x20000u, 0x40000u, 0x60000u, 0x80000u};
+    static const uint8_t banks[] = {
+        0x00u, 0x01u, 0x02u, 0x1eu, 0x3fu, 0x7fu, 0xffu};
+    for (size_t size_index = 0u;
+         size_index < sizeof(sizes) / sizeof(sizes[0]); ++size_index) {
+        const size_t program_size = sizes[size_index];
+        uint8_t *program = (uint8_t *)malloc(program_size);
+        uint8_t *bios = (uint8_t *)calloc(0x80000u, 1u);
+        uint8_t *cart = (uint8_t *)calloc(0x10000u, 1u);
+        uint8_t *fixed = (uint8_t *)calloc(0x20000u, 1u);
+        uint8_t *samples = (uint8_t *)calloc(0x10000u, 1u);
+        uint8_t *sprites = (uint8_t *)calloc(0x10000u, 1u);
+        uint8_t *audio_bios = (uint8_t *)calloc(0x20000u, 1u);
+        uint8_t *zoom = (uint8_t *)calloc(0x20000u, 1u);
+        assert(program != NULL && bios != NULL && cart != NULL &&
+               fixed != NULL && samples != NULL && sprites != NULL &&
+               audio_bios != NULL && zoom != NULL);
+        for (size_t index = 0u; index < program_size; ++index) {
+            program[index] = (uint8_t)(index * 37u + (index >> 8u) * 11u +
+                                       (index >> 16u) * 5u);
+        }
+        const uint8_t vectors[] = {
+            0x00u, 0x10u, 0xffu, 0xfeu, 0x00u, 0xc0u, 0x01u, 0x00u};
+        memcpy(bios, vectors, sizeof(vectors));
+        bios[0x100u] = 0x60u; /* BRA.s -2: the main CPU spins */
+        bios[0x101u] = 0xfeu;
+        for (size_t bank_index = 0u;
+             bank_index < sizeof(banks) / sizeof(banks[0]); ++bank_index) {
+            const uint8_t bank = banks[bank_index];
+            const uint8_t z80[] = {
+                0x01u, 0x0bu, bank,     /* LD BC,$bank0b: region-3 bank port */
+                0xedu, 0x78u,           /* IN A,(C): select the bank */
+                0x3au, 0x00u, 0x80u,    /* LD A,($8000): banked M1 window */
+                0xd3u, 0x0cu,           /* OUT ($0c),A: publish the reply */
+                0x76u,                  /* HALT */
+                0x18u, 0xfdu            /* JR back to HALT */
+            };
+            memset(audio_bios, 0, 0x20000u);
+            memcpy(audio_bios, z80, sizeof(z80));
+            const gn_mvs_region regions[GN_MVS_V3_MAX_REGIONS] = {
+                {GN_MVS_REGION_BIOS, bios, 0x80000u, 0x80000u,
+                 GN_MVS_LAYOUT_LINEAR},
+                {GN_MVS_REGION_PROGRAM, cart, 0x10000u, 0x10000u,
+                 GN_MVS_LAYOUT_LINEAR},
+                {GN_MVS_REGION_FIXED, fixed, 0x20000u, 0x20000u,
+                 GN_MVS_LAYOUT_LINEAR},
+                {GN_MVS_REGION_AUDIO_PROGRAM, program, program_size,
+                 program_size, GN_MVS_LAYOUT_LINEAR},
+                {GN_MVS_REGION_SAMPLES, samples, 0x10000u, 0x10000u,
+                 GN_MVS_LAYOUT_LINEAR},
+                {GN_MVS_REGION_SPRITES, sprites, 0x10000u, 0x10000u,
+                 GN_MVS_LAYOUT_LINEAR},
+                {GN_MVS_REGION_AUDIO_BIOS, audio_bios, 0x20000u, 0x20000u,
+                 GN_MVS_LAYOUT_LINEAR},
+                {GN_MVS_REGION_Y_ZOOM, zoom, 0x20000u, 0x20000u,
+                 GN_MVS_LAYOUT_LINEAR}};
+            gn_mvs_manifest_v3 manifest;
+            memset(&manifest, 0, sizeof(manifest));
+            manifest.version = GN_MVS_MANIFEST_VERSION_ZOOM;
+            manifest.profile = GN_MVS_PROFILE_GENERIC;
+            manifest.region_count = GN_MVS_V3_MAX_REGIONS;
+            for (size_t index = 0u; index < GN_MVS_V3_MAX_REGIONS; ++index)
+                manifest.regions[index] = regions[index];
+            gn_instance *instance = NULL;
+            assert(gn_create(&instance) == GN_STATUS_OK);
+            assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_OK);
+            bb_run(instance, 3000u);
+            uint8_t reply = 0u;
+            assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x320000), &reply) ==
+                   GN_STATUS_OK);
+            const size_t mask = program_size <= 0x20000u
+                ? (program_size - 1u) & 0x3ffffu
+                : (program_size - 0x10000u - 1u) & 0x3ffffu;
+            const size_t base = ((size_t)bank << 14u) & mask;
+            assert(base < program_size);
+            assert(reply == program[base]);
+            if (program_size > 0x20000u) {
+                const size_t old_base = ((size_t)bank << 14u) & 0x3ffffu;
+                assert(old_base < program_size);
+                if (old_base != base) assert(program[old_base] != program[base]);
+            }
+            gn_destroy(instance);
+        }
+        free(program);
+        free(bios);
+        free(cart);
+        free(fixed);
+        free(samples);
+        free(sprites);
+        free(audio_bios);
+        free(zoom);
+    }
+}
+
 /* Derived oracle: the pinned audio_io_map plus MAME's default unmapped-write
  * handler (S31-S31c) discards writes outside its explicit handlers. Enumerate
  * the map complement rather than deriving any program from private media. */
@@ -7845,6 +7946,7 @@ static void check_board_sound(const uint8_t *bundle, size_t size) {
     check_disabled_nmi_pending_then_enable();
     check_sound_bus_boundary(bundle, size);
     check_sound_clock_and_sources();
+    check_sound_m1_bank_mask();
     check_sound_ym_board(bundle, size);
     check_sound_selector_reset(bundle, size);
 }

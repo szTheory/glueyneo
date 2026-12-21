@@ -281,6 +281,17 @@ int gn_mvs_bus_write8(uint8_t *work_ram, size_t work_ram_size,
  * are emulator defaults for non-banked cartridges; reads from the bank ports
  * update those windows from the Z80 port address. This remains emulator-
  * differential evidence, not measured board behavior. */
+/* MAME's NEO_BIOS_AUDIO_* loaders expand the compact source by reloading it at
+ * 0x10000 before bank selection (neogeo.cpp, pinned profile). The importer
+ * keeps only the original compact bytes, so a 256K/512K program masks the
+ * expanded bank index with MAME's (len - 0x10000 - 1) shape. A 128K program
+ * keeps the original (len - 1) result; the expression is total over the
+ * admitted 128K..512K range. */
+static size_t gn_mvs_m1_bank_mask(size_t program_size) {
+    if (program_size <= 0x20000u) return (program_size - 1u) & 0x3ffffu;
+    return (program_size - 0x10000u - 1u) & 0x3ffffu;
+}
+
 static int gn_mvs_sound_rom_offset(const gn_mvs_sound *sound, uint16_t address,
                                    size_t *out_offset) {
     size_t window_base;
@@ -312,7 +323,7 @@ static int gn_mvs_sound_rom_offset(const gn_mvs_sound *sound, uint16_t address,
      * before bank selection (neogeo.cpp, pinned profile). The importer keeps
      * only the original compact bytes, so translate the expanded bank index
      * back by that reload base instead of indexing the duplicated layout. */
-    const size_t bank_mask = (sound->program_size - 1u) & 0x3ffffu;
+    const size_t bank_mask = gn_mvs_m1_bank_mask(sound->program_size);
     const size_t bank_base = ((size_t)sound->banks[region] << shift) & bank_mask;
     *out_offset = bank_base + ((size_t)address - window_base);
     return *out_offset < sound->program_size;
@@ -547,8 +558,7 @@ static int gn_mvs_sound_bus(void *userdata, z80_candidate_bus_kind kind,
         }
         return gn_mvs_sound_bus_failure(sound, kind, address);
     }
-    if (kind == Z80_CANDIDATE_BUS_IO_WRITE) {
-        const uint8_t port = (uint8_t)address;
+    if (kind == Z80_CANDIDATE_BUS_IO_WRITE) {        const uint8_t port = (uint8_t)address;
         if (port == 0u) {
             sound->command_pending = 0u;
             return 1;
