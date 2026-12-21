@@ -1171,7 +1171,7 @@
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "09f0b4b38b2f"
+        "source_revision": "09f0b4b38b2f535240b514a6089d76aee9d04f98"
       },
       {
         "path": "tools/verify_sdk.py",
