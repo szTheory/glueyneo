@@ -1123,13 +1123,14 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/tools/test_verify_playable.py",
-      "sha256": "2d406af7a7af9fe72a277193f2b5033ea8fe9c6980acf07508dc6edb73e1f71e",
+      "sha256": "3c37eb370f8e9865d04e428f64d0b2629d787961cc667b49e4eaf37ab9ecc100",
       "kind": "test-source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "3d112c3ae750392898bbe2b4a681c20cbf5790d9",
+      "source_revision": "09f0b4b38b2f535240b514a6089d76aee9d04f98",
       "provenance": "Original Glueyneo behavioral tests for the playable qualification verifier.",
-      "notice": "LICENSE"
+      "notice": "LICENSE",
+      "bytes": 277584
     },
     {
       "path": "tests/workflow/fixtures/phase08-prohibitions-clean.json",
