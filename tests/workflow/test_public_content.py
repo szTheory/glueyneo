@@ -93,6 +93,36 @@ class PublicContentTests(unittest.TestCase):
         ):
             self.assertTrue(content.scan_bytes(crlf_license, location)["findings"])
 
+    def test_public_tooling_is_inside_the_scan_roots(self) -> None:
+        tracked = subprocess.run(
+            ["git", "ls-files", "-z", "--", "tools"], cwd=ROOT,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+        tool_paths = {raw.decode("utf-8") for raw in tracked.stdout.split(b"\0")
+                      if raw}
+        self.assertTrue(tool_paths)
+        scanned = set(content._git_source_paths(ROOT))
+        self.assertEqual(tool_paths - scanned, set())
+        for path in ("tools/mvs/make_corpus.py", "tools/mvs/qualify_runner.py",
+                     "tools/mvs/corpus_run.py", "tools/sdk_evidence.py",
+                     "tools/verify_sdk.py"):
+            with self.subTest(path=path):
+                self.assertTrue(any(path == root or path.startswith(root + "/")
+                                    for root in content.SOURCE_PATHS), path)
+                self.assertTrue(any(path == root or path.startswith(root + "/")
+                                    for root in release.SOURCE_PATHS), path)
+        self.assertEqual(tuple(content.SOURCE_PATHS), release.SOURCE_PATHS)
+        canary = b'{"note":"' + b"/Users/" + b'owner/game.zip"}'
+        self.assertTrue(content.scan_bytes(
+            canary, "tools/mvs/make_corpus.py")["findings"])
+        # The redaction detector's own generic-root table is a bound false
+        # positive at its exact current bytes only.
+        private_paths = (ROOT / "tools/private_paths.py").read_bytes()
+        result = content.scan_bytes(private_paths, "tools/private_paths.py")
+        self.assertEqual(result["findings"], [])
+        self.assertEqual(result["dispositions"][0]["rules"], ["personal-path"])
+        self.assertTrue(content.scan_bytes(
+            private_paths + b"\n", "tools/private_paths.py")["findings"])
+
     def test_source_scan_tracks_release_archive_policy(self) -> None:
         self.assertEqual(tuple(content.SOURCE_PATHS), release.SOURCE_PATHS)
         self.assertIn(".github/workflows", content.REPOSITORY_PATHS)

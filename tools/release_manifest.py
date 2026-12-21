@@ -47,6 +47,10 @@ SOURCE_PATHS = (
     "tools/diagnostic",
     "tools/release_manifest.py",
     "tools/release_state.py",
+    "tools/mvs",
+    "tools/public_content.py",
+    "tools/sdk_evidence.py",
+    "tools/verify_sdk.py",
 )
 MAX_MEMBERS = 50_000
 MAX_MEMBER_BYTES = 128 * 1024 * 1024
