@@ -224,6 +224,34 @@ static void check_builtin_catalog(void) {
         }
     }
     for (size_t index = 0u; index < 62u; ++index) CHECK(seen[index] == 1u);
+
+    /* The built-in catalog bypasses the file loader, so bind every
+     * hand-written region array to the generated member data: the shared
+     * roles are board capacities, the variable roles are member-size sums,
+     * and every member write must fit its region. */
+    for (size_t set_index = 0u; set_index < catalog->set_count; ++set_index) {
+        const gn_mvs_catalog_set *set = &catalog->sets[set_index];
+        uint32_t expected[8] = {0x80000u, 0u, 0x20000u, 0x20000u, 0u, 0u,
+                                0x20000u, 0x20000u};
+        for (size_t member_index = 0u;
+             member_index < set->member_count; ++member_index) {
+            const gn_mvs_catalog_member *member = &set->members[member_index];
+            const uint32_t role = member->role;
+            const uint32_t expanded =
+                (member->transform == 2u || member->transform == 3u)
+                    ? member->size * 2u : member->size;
+            CHECK(role >= 1u && role <= 8u);
+            if (role < 1u || role > 8u) continue;
+            CHECK(member->destination <= set->region_size[role - 1u]);
+            if (member->destination <= set->region_size[role - 1u])
+                CHECK(expanded <= set->region_size[role - 1u] -
+                                      member->destination);
+            if (role == 2u || role == 5u || role == 6u)
+                expected[role - 1u] += member->size;
+        }
+        for (size_t role = 0u; role < 8u; ++role)
+            CHECK(set->region_size[role] == expected[role]);
+    }
 }
 
 static void check_contract(void) {
