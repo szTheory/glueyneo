@@ -106,6 +106,7 @@
             null, "attract_start", "guest_stopped", "unsupported_guest_event",
             "native_execution_error", "active_frames_completed",
             "start_input_not_observed", "native_video_unavailable",
+            "native_video_unsupported",
             "native_audio_capture_unavailable",
             "native_sound_observation_unavailable",
             "native_audio_capture_inconsistent",

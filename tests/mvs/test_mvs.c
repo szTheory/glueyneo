@@ -771,6 +771,46 @@ static void check_generic_capacity_rejection(void) {
     gn_destroy(instance);
 }
 
+/* Plan 24-04: a media-admitted 512 KiB-fixed generic set loads, but both native
+ * render entry points report the profile limitation before producing pixels.
+ * The fixed-layer generation is a later phase; this is not a host failure. */
+static void check_generic_fixed_render_status(void) {
+    uint8_t *source = (uint8_t *)calloc(GN_MVS_GENERIC_SPRITES_BYTES + 0x10000u,
+                                        1u);
+    assert(source != NULL);
+    gn_mvs_manifest_v3 manifest;
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x100000u,
+                             GN_MVS_LAYOUT_LINEAR, 0x80000u, 0x20000u,
+                             0x100000u, 0x300000u, source);
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_OK);
+
+    const size_t pixel_count = (size_t)320u * (size_t)224u;
+    uint32_t *pixels = (uint32_t *)malloc(pixel_count * sizeof(*pixels));
+    assert(pixels != NULL);
+    size_t produced = 0u;
+    assert(gn_private_mvs_render_frame(
+               instance, 320u, 224u, (size_t)320u * sizeof(*pixels),
+               (uint8_t *)pixels, pixel_count * sizeof(*pixels),
+               &produced) == GN_STATUS_UNSUPPORTED_PROFILE);
+    assert(produced == 0u);
+
+    int16_t audio[GN_MVS_AUDIO_CAPACITY_FRAMES_V1 * 2u];
+    const gn_mvs_frame_request_v1 request = {
+        GN_MVS_FRAME_REQUEST_V1_VERSION, 0u, GN_PIXEL_XRGB8888, 320u, 224u,
+        (size_t)320u * sizeof(*pixels), (uint8_t *)pixels,
+        pixel_count * sizeof(*pixels), audio, GN_MVS_AUDIO_CAPACITY_FRAMES_V1};
+    gn_mvs_frame_result_v1 result;
+    memset(&result, 0, sizeof(result));
+    assert(gn_mvs_advance_frame_v1(instance, &request, sizeof(request),
+                                   &result, sizeof(result)) ==
+           GN_STATUS_UNSUPPORTED_PROFILE);
+    free(pixels);
+    gn_destroy(instance);
+    free(source);
+}
+
 static void check_generic_profile_contract(void) {
     static const char *const lresort_names[] = {
         "024-p1.p1", "024-s1.s1", "024-m1.m1", "024-v1.v1", "024-v2.v2",
@@ -844,6 +884,7 @@ static void check_generic_profile_contract(void) {
     gn_mvs_archive_result_dispose(&normalized);
 
     check_generic_capacity_rejection();
+    check_generic_fixed_render_status();
 }
 
 #endif

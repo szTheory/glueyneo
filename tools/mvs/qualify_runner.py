@@ -79,6 +79,7 @@ RUN_STATUSES = frozenset({
     "attract_start", "guest_stopped", "unsupported_guest_event",
     "native_execution_error", "active_frames_completed",
     "start_input_not_observed", "native_video_unavailable",
+    "native_video_unsupported",
     "native_audio_capture_unavailable", "native_sound_observation_unavailable",
     "native_audio_capture_inconsistent", "guest_instruction_budget_exhausted",
     "mvs_bus_access_fault",
@@ -133,6 +134,7 @@ LOAD_CLASS_TABLE = {
 
 RUN_CLASS_TABLE = {
     "native_video_unavailable": "host_fault",
+    "native_video_unsupported": "video_gap",
     "native_audio_capture_unavailable": "host_fault",
     "native_sound_observation_unavailable": "host_fault",
     "native_audio_capture_inconsistent": "host_fault",

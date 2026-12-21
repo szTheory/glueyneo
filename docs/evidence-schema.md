@@ -124,7 +124,8 @@ The load token set is `normalized_bundle_unavailable`,
 `attract_start`, `guest_stopped`, `unsupported_guest_event`,
 `native_execution_error`, `active_frames_completed`,
 `start_input_not_observed`, `native_video_unavailable`,
-`native_audio_capture_unavailable`, `native_sound_observation_unavailable`,
+`native_video_unsupported`, `native_audio_capture_unavailable`,
+`native_sound_observation_unavailable`,
 `native_audio_capture_inconsistent`, `guest_instruction_budget_exhausted` and
 `mvs_bus_access_fault`. The import token set is `ok` plus the documented
 `mvs_importer --selected` classes, including `probe_budget`; an exit code
@@ -146,6 +147,7 @@ never a silent default.
 | load `native_instance_unavailable` | `host_fault` |
 | any other non-`ok` load, including `missing_audio_region` | `load_rejected` |
 | run `native_video_unavailable`, `native_audio_capture_unavailable`, `native_sound_observation_unavailable`, `native_audio_capture_inconsistent`, `native_execution_error` | `host_fault` |
+| run `native_video_unsupported` (a media-admitted profile limitation, not a host failure) | `video_gap` |
 | run `mvs_bus_access_fault` | `board_fault` |
 | run `guest_instruction_budget_exhausted`, `start_input_not_observed`, `guest_stopped`, `attract_start` | `budget_exhausted` |
 | run `unsupported_guest_event` with `component=main_cpu`, `stage=execute`, `underlying_status=owned_cpu_unsupported_opcode` | `unsupported_cpu_encoding` |
