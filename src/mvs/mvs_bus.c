@@ -558,7 +558,8 @@ static int gn_mvs_sound_bus(void *userdata, z80_candidate_bus_kind kind,
         }
         return gn_mvs_sound_bus_failure(sound, kind, address);
     }
-    if (kind == Z80_CANDIDATE_BUS_IO_WRITE) {        const uint8_t port = (uint8_t)address;
+    if (kind == Z80_CANDIDATE_BUS_IO_WRITE) {
+        const uint8_t port = (uint8_t)address;
         if (port == 0u) {
             sound->command_pending = 0u;
             return 1;
