@@ -128,6 +128,12 @@ GNSET_PROBE_BUDGET = 256
 GNSET_SET_RECORD_BYTES = 44
 GNSET_MEMBER_RECORD_BYTES = 44
 GNSET_INDEX_RECORD_BYTES = 12
+# v2 appends a placement section and a fill section after the index and
+# extends the header to 72 bytes with the two counts.
+GNSET_V2_VERSION = 2
+GNSET_V2_HEADER_BYTES = 72
+GNSET_PLACEMENT_RECORD_BYTES = 18
+GNSET_FILL_RECORD_BYTES = 12
 
 SCHEMA_NAME = "mvs-set-manifest/v2"
 SCHEMA_VERSION = 2
@@ -644,9 +650,247 @@ def generate_catalog(model: dict[str, object]) -> bytes:
     return header + body
 
 
+def _region_size_array(entry: dict[str, object]) -> list[int]:
+    sizes = [0] * 8
+    if entry["kind"] == "set":
+        sizes[ROLE_NUMBER["bios"] - 1] = BIOS_REGION_BYTES
+    for region in entry["regions"]:
+        sizes[ROLE_NUMBER[str(region["role"])] - 1] = int(region["size"])
+    return sizes
+
+
+def _is_new_set(entry: dict[str, object]) -> bool:
+    return entry["kind"] == "set" and str(entry["set_id"]) not in ORACLE_SET_ORDER
+
+
+def generate_catalog_v2(model: dict[str, object]) -> bytes:
+    catalog_sets = list(model["sets"]) + [model["bios"]]
+    names: list[str] = [str(entry["set_id"]) for entry in catalog_sets]
+    members_flat: list[tuple[int, dict[str, object]]] = []
+    for set_index, entry in enumerate(catalog_sets):
+        for member in entry["members"]:
+            names.append(str(member["name"]))
+            members_flat.append((set_index, member))
+    blob, offsets = _string_blob(names)
+
+    set_records = bytearray()
+    member_offset = 0
+    for entry in catalog_sets:
+        set_id = str(entry["set_id"])
+        id_off, id_len = offsets[set_id]
+        set_records.extend(struct.pack(
+            "<HHBBH8II", id_off, id_len, PROFILE_NUMBER[str(entry["profile"])],
+            len(entry["members"]), member_offset, *_region_size_array(entry), 0))
+        member_offset += len(entry["members"])
+
+    member_records = bytearray()
+    for set_index, member in members_flat:
+        name = str(member["name"])
+        name_off, name_len = offsets[name]
+        placement = _first_placement(member)
+        member_records.extend(struct.pack(
+            "<HHII20sBBHII", name_off, name_len, int(member["size"]),
+            int(str(member["crc32"]), 16), bytes.fromhex(str(member["sha1"])),
+            ROLE_NUMBER[str(member["role"])],
+            TRANSFORM_NUMBER[str(placement["transform"])], set_index,
+            int(placement["destination"]), 0))
+
+    index_rows = sorted(
+        (int(member["size"]), int(str(member["crc32"]), 16), index)
+        for index, (_, member) in enumerate(members_flat))
+    index_records = bytearray()
+    for size, crc, member_index in index_rows:
+        index_records.extend(struct.pack("<IIHH", size, crc, member_index, 0))
+
+    placement_records = bytearray()
+    placement_count = 0
+    for member_index, (set_index, member) in enumerate(members_flat):
+        if not _is_new_set(catalog_sets[set_index]):
+            continue
+        for placement in member["placements"]:
+            placement_records.extend(struct.pack(
+                "<HIIIB3x", member_index, int(placement["source_offset"]),
+                int(placement["size"]), int(placement["destination"]),
+                TRANSFORM_NUMBER[str(placement["transform"])]))
+            placement_count += 1
+
+    fill_records = bytearray()
+    fill_count = 0
+    for set_index, entry in enumerate(catalog_sets):
+        for fill in entry["fills"]:
+            fill_records.extend(struct.pack(
+                "<HBxIB3x", set_index, ROLE_NUMBER[str(fill["role"])],
+                int(fill["size"]), int(fill["value"])))
+            fill_count += 1
+
+    body = bytes(set_records + member_records + index_records
+                 + placement_records + fill_records + blob)
+    header = struct.pack(
+        "<6sHHIIIIIH32sII", GNSET_MAGIC, GNSET_V2_VERSION, 0,
+        GNSET_V2_HEADER_BYTES, len(catalog_sets), len(members_flat),
+        len(index_rows), len(blob), GNSET_PROBE_BUDGET,
+        hashlib.sha256(body).digest(), placement_count, fill_count)
+    return header + body
+
+
+def _c_placement_rows(model: dict[str, object]) -> tuple[list[str], dict[str, tuple[int, int]]]:
+    catalog_sets = list(model["sets"]) + [model["bios"]]
+    rows: list[str] = []
+    offsets: dict[str, tuple[int, int]] = {}
+    running = 0
+    member_index = 0
+    for entry in catalog_sets:
+        set_id = str(entry["set_id"])
+        start = running
+        for member in entry["members"]:
+            if _is_new_set(entry):
+                for placement in member["placements"]:
+                    transform = TRANSFORM_C_NAME[str(placement["transform"])]
+                    rows.append(
+                        f"    {{{member_index}u, 0x{int(placement['source_offset']):08x}u, "
+                        f"0x{int(placement['size']):08x}u, "
+                        f"0x{int(placement['destination']):08x}u, TRANSFORM_{transform}}}")
+                    running += 1
+            member_index += 1
+        offsets[set_id] = (start, running - start)
+    return rows, offsets
+
+
+def _c_fill_rows(model: dict[str, object]) -> tuple[list[str], dict[str, tuple[int, int]]]:
+    catalog_sets = list(model["sets"]) + [model["bios"]]
+    rows: list[str] = []
+    offsets: dict[str, tuple[int, int]] = {}
+    running = 0
+    for set_index, entry in enumerate(catalog_sets):
+        set_id = str(entry["set_id"])
+        start = running
+        for fill in entry["fills"]:
+            rows.append(
+                f"    {{{set_index}u, {ROLE_NUMBER[str(fill['role'])]}u, "
+                f"0x{int(fill['size']):08x}u, {int(fill['value'])}u}}")
+            running += 1
+        offsets[set_id] = (start, running - start)
+    return rows, offsets
+
+
+def generate_table_include_v2(model: dict[str, object]) -> bytes:
+    catalog_sets = list(model["sets"]) + [model["bios"]]
+    new_sets = [entry for entry in model["sets"] if _is_new_set(entry)]
+    placement_rows, placement_offsets = _c_placement_rows(model)
+    fill_rows, fill_offsets = _c_fill_rows(model)
+
+    lines = [
+        "/* Generated by tools/mvs/make_corpus.py from pinned MAME metadata.",
+        " * Do not edit; regenerate with `python3 tools/mvs/make_corpus.py generate-catalog`.",
+        " * The five frozen tables are included exactly once; the extended catalog",
+        " * follows. The shared BIOS set record is last and exposes its rows through",
+        " * gn_generated_bios_members rather than a contiguous member array. */",
+        "",
+        '#include "mvs_set_tables_v1.inc"',
+        "",
+    ]
+    for entry in new_sets:
+        name = f"gn_generated_{entry['c_table']}"
+        lines.append(f"static const source_member {name}[] = {{")
+        for member in entry["members"]:
+            lines.append(_c_member(member) + ",")
+        lines.append("};")
+        lines.append("")
+
+    lines.append("static const gn_mvs_catalog_placement gn_generated_placements[] = {")
+    if placement_rows:
+        lines.extend(row + "," for row in placement_rows)
+    else:
+        lines.append("    {0u, 0u, 0u, 0u, TRANSFORM_COPY},")
+    lines.append("};")
+    lines.append("")
+
+    lines.append("static const gn_mvs_catalog_fill gn_generated_fills[] = {")
+    if fill_rows:
+        lines.extend(row + "," for row in fill_rows)
+    else:
+        lines.append("    {0u, 0u, 0u, 0u},")
+    lines.append("};")
+    lines.append("")
+
+    lines.append("static const gn_mvs_catalog_member *const gn_generated_bios_members[] = {")
+    lines.append("    &gn_generated_selected_bios,")
+    lines.append("    &gn_generated_selected_audio_bios,")
+    lines.append("    &gn_generated_selected_y_zoom,")
+    lines.append("};")
+    lines.append("")
+
+    member_offset = 0
+    lines.append("static const gn_mvs_catalog_set gn_generated_sets[] = {")
+    for entry in catalog_sets:
+        set_id = str(entry["set_id"])
+        profile = PROFILE_NUMBER[str(entry["profile"])]
+        profile_name = {
+            0: "GN_MVS_CATALOG_PROFILE_SHARED",
+            1: "GN_MVS_CATALOG_PROFILE_MSX",
+            2: "GN_MVS_CATALOG_PROFILE_LB2",
+            3: "GN_MVS_CATALOG_PROFILE_GENERIC",
+        }[profile]
+        if entry["kind"] == "bios":
+            members_name = "NULL"
+        else:
+            members_name = f"gn_generated_{entry['c_table']}"
+        placement_start, placement_count = placement_offsets[set_id]
+        fill_start, fill_count = fill_offsets[set_id]
+        placement_ptr = ("NULL" if placement_count == 0
+                         else f"gn_generated_placements + {placement_start}u")
+        fill_ptr = ("NULL" if fill_count == 0
+                    else f"gn_generated_fills + {fill_start}u")
+        region = ", ".join(f"0x{value:08x}u" for value in _region_size_array(entry))
+        lines.append(
+            f'    {{.set_id = "{set_id}", .profile = {profile_name},')
+        lines.append(
+            f"     .member_count = {len(entry['members'])}u, "
+            f".first_member = {member_offset}u,")
+        lines.append(f"     .members = {members_name},")
+        lines.append(f"     .region_size = {{{region}}},")
+        lines.append(
+            f"     .placements = {placement_ptr}, .placement_count = {placement_count}u,")
+        lines.append(f"     .fills = {fill_ptr}, .fill_count = {fill_count}u}},")
+        member_offset += len(entry["members"])
+    lines.append("};")
+    lines.append("")
+
+    members_flat = [(set_index, member) for set_index, entry in enumerate(catalog_sets)
+                    for member in entry["members"]]
+    index_rows = sorted(
+        (int(member["size"]), int(str(member["crc32"]), 16), index)
+        for index, (_, member) in enumerate(members_flat))
+    lines.append("static const gn_mvs_catalog_index gn_generated_index[] = {")
+    for size, crc, member_index in index_rows:
+        lines.append(f"    {{0x{size:08x}u, 0x{crc:08x}u, {member_index}u, 0u}},")
+    lines.append("};")
+    lines.append("")
+
+    lines.append("static const gn_mvs_set_catalog gn_generated_catalog = {")
+    lines.append("    gn_generated_sets,")
+    lines.append("    sizeof(gn_generated_sets) / sizeof(gn_generated_sets[0]),")
+    lines.append("    gn_generated_bios_members,")
+    lines.append("    sizeof(gn_generated_bios_members) / sizeof(gn_generated_bios_members[0]),")
+    bios_first_member = sum(len(entry["members"]) for entry in model["sets"])
+    lines.append(f"    {bios_first_member}u,")
+    lines.append("    gn_generated_index,")
+    lines.append("    sizeof(gn_generated_index) / sizeof(gn_generated_index[0]),")
+    lines.append("    GN_MVS_CATALOG_PROBE_BUDGET,")
+    lines.append("};")
+    return ("\n".join(lines).rstrip("\n") + "\n").encode("utf-8")
+
+
 def generate_all(source_dir: Path, config_path: Path) -> tuple[dict[str, bytes], bytes, bytes]:
     model = build_model(source_dir, config_path)
     return generate_manifests(model), generate_table_include(model), generate_catalog(model)
+
+
+def generate_v2_all(source_dir: Path,
+                    config_path: Path) -> tuple[dict[str, bytes], bytes, bytes]:
+    model = build_model(source_dir, config_path)
+    return (generate_manifests(model), generate_table_include_v2(model),
+            generate_catalog_v2(model))
 
 
 def _write_outputs(manifests: dict[str, bytes], table: bytes, catalog: bytes,
@@ -661,15 +905,31 @@ def _write_outputs(manifests: dict[str, bytes], table: bytes, catalog: bytes,
 
 
 def command_generate(args: argparse.Namespace) -> int:
-    manifests, table, catalog = generate_all(args.source, args.config)
+    manifests, table, catalog = generate_v2_all(args.source, args.config)
     _write_outputs(manifests, table, catalog, args.manifests, args.tables, args.catalog)
-    print(json.dumps({"outcome": "pass", "manifests": sorted(manifests),
-                      "catalog_sha256": sha256_bytes(catalog)}, sort_keys=True))
+    result: dict[str, object] = {"outcome": "pass", "manifests": sorted(manifests),
+                                 "catalog_sha256": sha256_bytes(catalog)}
+    if args.oracle_config is not None:
+        _, oracle_table, oracle_catalog = generate_all(args.source, args.oracle_config)
+        args.oracle_tables.parent.mkdir(parents=True, exist_ok=True)
+        args.oracle_tables.write_bytes(oracle_table)
+        args.oracle_catalog.parent.mkdir(parents=True, exist_ok=True)
+        args.oracle_catalog.write_bytes(oracle_catalog)
+        result["oracle_catalog_sha256"] = sha256_bytes(oracle_catalog)
+    print(json.dumps(result, sort_keys=True))
     return 0
 
 
+def _compare_file(path: Path, expected: bytes, label: str,
+                  failures: list[str]) -> None:
+    if not path.is_file():
+        failures.append(f"{label} missing")
+    elif path.read_bytes() != expected:
+        failures.append(f"{label} drift")
+
+
 def command_verify(args: argparse.Namespace) -> int:
-    manifests, table, catalog = generate_all(args.source, args.config)
+    manifests, table, catalog = generate_v2_all(args.source, args.config)
     failures: list[str] = []
     for name, expected in sorted(manifests.items()):
         path = args.manifests / name
@@ -677,20 +937,20 @@ def command_verify(args: argparse.Namespace) -> int:
             failures.append(f"manifest missing: {name}")
         elif path.read_bytes() != expected:
             failures.append(f"manifest drift: {name}")
-    if not args.tables.is_file():
-        failures.append("table include missing")
-    elif args.tables.read_bytes() != table:
-        failures.append("table include drift")
-    if not args.catalog.is_file():
-        failures.append("catalog missing")
-    elif args.catalog.read_bytes() != catalog:
-        failures.append("catalog drift")
+    _compare_file(args.tables, table, "catalog include", failures)
+    _compare_file(args.catalog, catalog, "catalog", failures)
+    result: dict[str, object] = {"outcome": "pass", "manifests": sorted(manifests),
+                                 "catalog_sha256": sha256_bytes(catalog)}
+    if args.oracle_config is not None:
+        _, oracle_table, oracle_catalog = generate_all(args.source, args.oracle_config)
+        _compare_file(args.oracle_tables, oracle_table, "oracle table include", failures)
+        _compare_file(args.oracle_catalog, oracle_catalog, "oracle catalog", failures)
+        result["oracle_catalog_sha256"] = sha256_bytes(oracle_catalog)
     if failures:
         for failure in failures:
             print(f"DRIFT {failure}", file=sys.stderr)
         return 1
-    print(json.dumps({"outcome": "pass", "manifests": sorted(manifests),
-                      "catalog_sha256": sha256_bytes(catalog)}, sort_keys=True))
+    print(json.dumps(result, sort_keys=True))
     return 0
 
 
@@ -762,23 +1022,30 @@ def build_parser() -> argparse.ArgumentParser:
     extract.add_argument("--out", type=Path, required=True)
     extract.set_defaults(func=command_extract_source)
 
+    def add_common(sub: argparse.ArgumentParser) -> None:
+        sub.add_argument("--source", type=Path, default=Path("corpus/source/mame-31e52312"))
+        sub.add_argument("--config", type=Path, default=Path("corpus/sets.json"))
+        sub.add_argument("--manifests", type=Path, default=Path("corpus/manifests"))
+        sub.add_argument("--tables", type=Path,
+                         default=Path("corpus/generated/mvs_set_catalog_v2.inc"))
+        sub.add_argument("--catalog", type=Path,
+                         default=Path("corpus/generated/gnset-v2.bin"))
+        sub.add_argument("--oracle-config", type=Path, default=None,
+                         help="frozen five-set config that regenerates the v1 oracle")
+        sub.add_argument("--oracle-tables", type=Path,
+                         default=Path("corpus/generated/mvs_set_tables_v1.inc"))
+        sub.add_argument("--oracle-catalog", type=Path,
+                         default=Path("corpus/generated/gnset-v1.bin"))
+
     for name, func in (("generate-manifests", command_generate),
                        ("generate-catalog", command_generate),
                        ("generate", command_generate)):
         sub = subparsers.add_parser(name)
-        sub.add_argument("--source", type=Path, default=Path("corpus/source/mame-31e52312"))
-        sub.add_argument("--config", type=Path, default=Path("corpus/sets.json"))
-        sub.add_argument("--manifests", type=Path, default=Path("corpus/manifests"))
-        sub.add_argument("--tables", type=Path, default=Path("corpus/generated/mvs_set_tables_v1.inc"))
-        sub.add_argument("--catalog", type=Path, default=Path("corpus/generated/gnset-v1.bin"))
+        add_common(sub)
         sub.set_defaults(func=func)
 
     verify = subparsers.add_parser("verify", help="regenerate and compare every artifact")
-    verify.add_argument("--source", type=Path, default=Path("corpus/source/mame-31e52312"))
-    verify.add_argument("--config", type=Path, default=Path("corpus/sets.json"))
-    verify.add_argument("--manifests", type=Path, default=Path("corpus/manifests"))
-    verify.add_argument("--tables", type=Path, default=Path("corpus/generated/mvs_set_tables_v1.inc"))
-    verify.add_argument("--catalog", type=Path, default=Path("corpus/generated/gnset-v1.bin"))
+    add_common(verify)
     verify.set_defaults(func=command_verify)
     return parser
 

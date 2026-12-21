@@ -32,8 +32,12 @@ SCHEMA_PATH = ROOT / "corpus/schema/mvs-set-manifest-v2.schema.json"
 DOCS = ROOT / "docs/mvs-media.md"
 TABLES = GENERATED / "mvs_set_tables_v1.inc"
 CATALOG = GENERATED / "gnset-v1.bin"
+CATALOG_V2 = GENERATED / "mvs_set_catalog_v2.inc"
+CATALOG_V2_BIN = GENERATED / "gnset-v2.bin"
 
 PINNED_GNSET_SHA256 = "156b440c8076c3c9ebfeccd9c1d3c8bb2d7f50e3f2788c1dff2a6b3e4e3bf023"
+PINNED_GNSET_V2_SHA256 = "0a5308150bffba018d3f3121676889232846bcca78dad4a230ca91242eb38974"
+PINNED_CATALOG_V2_INCLUDE_SHA256 = "bdff42acfd5be3d78188063f7d60d2daed537fc63dc7fa1e60f553de874c4ee2"
 SET_ORDER = (
     "mslugx", "lastbld2", "lresort", "neobombe", "lastblad",
     "aof", "blazstar", "fatfury1", "kof2002", "kof98", "magdrop3",
@@ -441,6 +445,50 @@ class CorpusManifestTests(unittest.TestCase):
         self.assertEqual(len(body), set_count * 44 + member_count * 44
                          + index_count * 12 + string_bytes)
         self.assertEqual(hashlib.sha256(body).digest(), data[32:64])
+
+    def test_v2_catalog_regenerates_byte_identically(self) -> None:
+        manifests, table, catalog = make_corpus.generate_v2_all(SOURCE, CONFIG)
+        for name, data in manifests.items():
+            with self.subTest(manifest=name):
+                self.assertEqual((MANIFESTS / name).read_bytes(), data)
+        self.assertEqual(CATALOG_V2.read_bytes(), table)
+        self.assertEqual(CATALOG_V2_BIN.read_bytes(), catalog)
+        self.assertEqual(hashlib.sha256(table).hexdigest(), PINNED_CATALOG_V2_INCLUDE_SHA256)
+        self.assertEqual(hashlib.sha256(catalog).hexdigest(), PINNED_GNSET_V2_SHA256)
+
+    def test_v2_catalog_include_pulls_the_v1_tables_once(self) -> None:
+        text = CATALOG_V2.read_text(encoding="utf-8")
+        self.assertEqual(text.count('#include "mvs_set_tables_v1.inc"'), 1)
+        self.assertIn("static const gn_mvs_catalog_placement gn_generated_placements[]", text)
+        self.assertIn("static const gn_mvs_catalog_fill gn_generated_fills[]", text)
+        self.assertIn("static const gn_mvs_set_catalog gn_generated_catalog", text)
+
+    def test_v2_catalog_header_counts(self) -> None:
+        data = CATALOG_V2_BIN.read_bytes()
+        self.assertEqual(data[:6], b"GNSET\0")
+        fields = __import__("struct").unpack_from("<6sHHIIIIIH32sII", data, 0)
+        (_, version, flags, header_bytes, set_count, member_count, index_count,
+         string_bytes, probe_budget, body_sha, placement_count, fill_count) = fields
+        self.assertEqual((version, flags, header_bytes), (2, 0, 72))
+        self.assertEqual(set_count, len(SET_ORDER) + 1)
+        expected_members = sum(len(self.manifests[set_id]["members"]) for set_id in SET_ORDER)
+        expected_members += len(self.manifests[self.bios_id]["members"])
+        self.assertEqual(member_count, expected_members)
+        self.assertEqual(index_count, member_count)
+        expected_placements = sum(
+            len(member["placements"])
+            for set_id in SET_ORDER if set_id not in ORACLE_SETS
+            for member in self.manifests[set_id]["members"])
+        self.assertEqual(placement_count, expected_placements)
+        expected_fills = sum(len(self.manifests[set_id]["fills"])
+                             for set_id in SET_ORDER)
+        self.assertEqual(fill_count, expected_fills)
+        self.assertGreaterEqual(probe_budget, 256)
+        body = data[header_bytes:]
+        self.assertEqual(len(body), set_count * 44 + member_count * 44
+                         + index_count * 12 + placement_count * 18
+                         + fill_count * 12 + string_bytes)
+        self.assertEqual(hashlib.sha256(body).digest(), body_sha)
 
     def test_docs_tables_agree_with_manifests(self) -> None:
         text = DOCS.read_text(encoding="utf-8")

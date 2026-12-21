@@ -2252,9 +2252,13 @@ python3 tools/mvs/make_corpus.py generate
 python3 tools/mvs/make_corpus.py verify
 ```
 
-`generate` writes the manifests, `corpus/generated/mvs_set_tables_v1.inc` and
-`corpus/generated/gnset-v1.bin`. `verify` regenerates every artifact into a
-temporary directory and compares bytes; it exits non-zero on any drift. The
+`generate` writes the v2 manifests, `corpus/generated/mvs_set_catalog_v2.inc`
+and `corpus/generated/gnset-v2.bin` from `corpus/sets.json`. With
+`--oracle-config corpus/sets-oracle-v1.json --oracle-tables
+corpus/generated/mvs_set_tables_v1.inc --oracle-catalog
+corpus/generated/gnset-v1.bin` it also regenerates the frozen five-set table
+include and `GNSET`. `verify` regenerates every artifact into a temporary
+directory and compares bytes; it exits non-zero on any drift. The
 development-only `extract-source --from-upstream <mame-root>` re-derives the
 snapshot and asserts both full-file digests; CI never fetches.
 
@@ -2290,6 +2294,34 @@ member records (44 bytes each), a sorted `(size, CRC-32, member_index)` index
 (12 bytes each) and a deduplicated NUL-terminated string blob. The drift test
 pins the file digest and verifies the header bounds and body digest. The loader
 added by plan 23-02 rejects any magic, version, size, offset or digest mismatch.
+
+### `GNSET` v2 layout and generated catalog
+
+`corpus/generated/gnset-v2.bin` is the full catalog: 21 set records (the 20
+configured sets plus the shared BIOS record), every whole-file member, the
+sorted index, and the new descriptor sections. The header is 72 bytes — the v1
+fields through the body SHA-256 at offset 32, then a 32-bit `placement_count` at
+offset 64 and `fill_count` at offset 68. Set records (44 bytes), member records
+(44 bytes) and index records (12 bytes) keep the v1 layouts; the body then
+carries placement records `(member_index, source_offset, size, destination,
+transform, 3 reserved zero bytes)` (18 bytes each) and fill records `(set_index,
+role, 1 reserved zero byte, size, value, 3 reserved zero bytes)` (12 bytes each)
+before the string blob. The five oracle sets and the shared BIOS rows add no
+placement records: a member with no placement record uses one implicit placement
+from its member-record `destination` and `transform`, so the legacy descriptor
+stays compact. Only the 15 appended sets emit explicit placements (including
+`continue` chains and multiple program spans).
+
+`corpus/generated/mvs_set_catalog_v2.inc` is the generated C view. It includes
+`mvs_set_tables_v1.inc` exactly once (so the five frozen `source_member` arrays
+and the three shared rows are defined once per translation unit), then the new
+set member arrays, `gn_generated_placements[]`, `gn_generated_fills[]`,
+`gn_generated_bios_members[]`, `gn_generated_sets[]` (designated initializers;
+the shared BIOS record is last and its `first_member` is the total game-set
+member count), `gn_generated_index[]`, and the `gn_generated_catalog` aggregate.
+The generated include and the `GNSET` v2 file are both digest-pinned and
+drift-tested; the frozen v1 include and `gnset-v1.bin` remain the compatibility
+oracle.
 
 ### Generic qualification runner
 

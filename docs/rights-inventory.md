@@ -1807,8 +1807,8 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/mvs/test_corpus_manifest.py",
-      "sha256": "c65c6dab0081f7594d176a1600510502c1d6ea26dac5bc93cafa3e73d391c549",
-      "bytes": 30737,
+      "sha256": "ef80244220ecc36cabca0c4bf2b6a1e8f14aad7d54fef5ff63c9f8c6c8912902",
+      "bytes": 33678,
       "kind": "source",
       "license": "MIT",
       "rights": "affirmative",
