@@ -1819,12 +1819,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/mvs/test_corpus_receipt.py",
-      "sha256": "1a49e7efbc03f1610ef09f4c2383de4bf3a14dcb47cf59fb1ec262d9b7f1b301",
-      "bytes": 52565,
+      "sha256": "281772e000bb071cf45e04f900bdd7a2fe7b73544cb7beef3178f117be6a5f8d",
+      "bytes": 53247,
       "kind": "source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "854fd397a1b51a2b643d2e5bc26be82357ca2df0",
+      "source_revision": "2459b89b9aac33ae65dd211f864c911021403fae",
       "provenance": "original Glueyneo test work",
       "notice": "LICENSE"
     },

@@ -1788,7 +1788,7 @@ the before/after delta from the same measured aggregate:
 
 ```sh
 python3 tools/mvs/corpus_run.py --inventory corpus/inventory/corpus-v1.json \
-  --overlay local/corpus/index.json --catalog corpus/generated/gnset-v1.bin \
+  --overlay local/corpus/index.json --catalog corpus/generated/gnset-v2.bin \
   --importer build/owned-debug-isolated/mvs_importer \
   --qualifier build/owned-debug-isolated/mvs_qualify \
   --core build/owned-debug-isolated/libglueyneo.a \
@@ -1809,6 +1809,15 @@ and the public-content scanner. The v2 baseline, aggregate and delta live under
 the already-registered `corpus/baseline`, `corpus/coverage` and `corpus/schema`
 publication and release paths, so no new rights-inventory row or test file is
 needed for them.
+
+Local observation, 2026-12-21, on this host with the private overlay and the
+full v2 catalog (denominator 19, no missing titles): the full rerun took 177.72
+s with two workers. Media rejections fell from 15 to 0 and run outcomes rose
+from 4 to 19. The measured classification counts were 5 `pass`, 9
+`unsupported_cpu_encoding`, 3 `budget_exhausted` and 2 `board_fault`;
+`anonymous_count` stayed 15 and the four public titles stayed `pass` at 600
+frames. These are measurements of this source revision, catalog and inventory,
+not acceptance thresholds.
 
 The sanitizer lanes select an explicit `sdk_*` regex and do not collect any
 corpus case, so `SANITIZER_EXPECTED_TESTS` stays at its current 13/3. The generator
