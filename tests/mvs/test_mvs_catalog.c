@@ -51,6 +51,11 @@ static void put32le(uint8_t *p, uint32_t value) {
 static uint16_t get16le(const uint8_t *p) {
     return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
 }
+
+static uint32_t get32le(const uint8_t *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) |
+           ((uint32_t)p[3] << 24);
+}
 #endif
 
 /* Build a stored ZIP32 archive. The test fixtures are small and public. */
@@ -387,6 +392,17 @@ static void check_loader(const char *path) {
         memcpy(copy + index_records, copy + index_records + 12u, sizeof(saved));
         memcpy(copy + index_records + 12u, saved, sizeof(saved));
     }, 1);
+    /* The last row carries the largest size, so a size or CRC change keeps
+     * the sorted order and is rejected only by the member cross-check. */
+    MUTATE("index-size-mismatch",
+           put32le(copy + index_records + 61u * 12u,
+                   get32le(copy + index_records + 61u * 12u) + 1u), 1);
+    MUTATE("index-crc-mismatch",
+           put32le(copy + index_records + 61u * 12u + 4u,
+                   get32le(copy + index_records + 61u * 12u + 4u) ^ 1u), 1);
+    MUTATE("set-id-duplicate",
+           memcpy(copy + set_records + 2u * 44u,
+                  copy + set_records + 1u * 44u, 4u), 1);
     MUTATE("shared-not-last", {
         uint8_t saved[44];
         memcpy(saved, copy + set_records + 4u * 44u, sizeof(saved));

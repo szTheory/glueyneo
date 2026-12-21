@@ -261,6 +261,13 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
         if (!string_span_valid(file->strings, string_bytes, id_offset,
                                id_length))
             goto malformed;
+        /* A repeated set id would make catalog_find_set() resolve to the
+         * first of two indistinguishable sets. */
+        for (size_t previous = 0u; previous < index; ++previous) {
+            if (strcmp(file->sets[previous].set_id,
+                       file->strings + id_offset) == 0)
+                goto malformed;
+        }
         if (profile > GN_MVS_CATALOG_PROFILE_GENERIC) goto malformed;
         if (member_total == 0u ||
             member_total > GN_MVS_CATALOG_MAX_SET_MEMBERS)
@@ -381,6 +388,13 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
         if (member_index >= member_count) { free(seen); goto malformed; }
         if (seen[member_index]) { free(seen); goto malformed; }
         seen[member_index] = 1u;
+        /* The index row must describe the referenced member record, not a
+         * stale size or CRC that would mask a valid candidate. */
+        if (entry_size != file->members[member_index].size ||
+            entry_crc != file->members[member_index].crc) {
+            free(seen);
+            goto malformed;
+        }
         if (index != 0u) {
             const int ordered =
                 entry_size > previous_size ||
