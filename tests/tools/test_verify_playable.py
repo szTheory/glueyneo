@@ -2388,6 +2388,29 @@ class RightsRevisionTest(DocumentationCopies, unittest.TestCase):
             ]
             self.assertEqual(self.errors(repository, items), [])
 
+    def test_g4wr_04_squash_absent_revision_is_tolerated_at_checked_head_bytes(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="playable-rights-") as temporary:
+            repository, _first, _second = self.make_repository(Path(temporary))
+            # An unrelated commit (as a squash-merged branch leaves behind) that is resolvable
+            # in the object database but is neither an ancestor nor a descendant of the head.
+            self.git(repository, "checkout", "-q", "-b", "orphan")
+            (repository / "tests/a.txt").write_text("three\n", encoding="utf-8")
+            self.git(repository, "add", "tests/a.txt")
+            self.git(repository, "commit", "-q", "-m", "orphan")
+            absent = self.git(repository, "rev-parse", "HEAD")
+            self.git(repository, "checkout", "-q", "-")
+            (repository / "tests/a.txt").write_text("two\n", encoding="utf-8")
+
+            items = [{"path": "tests/a.txt", "sha256": self.digest("two\n"), "bytes": 4,
+                      "source_revision": absent}]
+            self.assertEqual(self.errors(repository, items), [])
+
+            mismatched = [{"path": "tests/a.txt", "sha256": self.digest("three\n"), "bytes": 6,
+                           "source_revision": absent}]
+            errors = self.errors(repository, mismatched)
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("does not hold the recorded SHA-256", errors[0])
+
     def test_g4wr_04_malformed_revision_never_reaches_git(self) -> None:
         for bad in ("--output=x", "HEAD", "a" * 39, "A" * 40, ""):
             with self.subTest(revision=bad), tempfile.TemporaryDirectory(prefix="playable-rights-") as temporary:
