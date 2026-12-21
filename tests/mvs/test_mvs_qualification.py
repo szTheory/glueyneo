@@ -8730,8 +8730,10 @@ class ImporterTests(unittest.TestCase):
                  "--video-state-diagnostic"],
                 cwd=frame_root, capture_output=True, text=True, check=False)
             self.assertEqual(with_frame.returncode, 1, with_frame.stdout)
+            # An unsupported zoom is a render-capability limitation, not a
+            # host fault, so the checkpoint keeps the profile token.
             self.assertEqual(json.loads(with_frame.stdout)["status"],
-                             "native_video_unavailable")
+                             "native_video_unsupported")
             activity = json.loads(with_frame.stderr)["private_video_activity"]
             self.assertGreater(activity["nonzero_vram_words"], 0)
             self.assertGreater(activity["sprite_words"], 0)
