@@ -1147,7 +1147,7 @@ class MvsLaneTests(unittest.TestCase):
                     self.assertEqual(caught.exception.reason, "matrix-lane-malformed")
 
     def test_board_partitions_preserve_exact_subcheck_coverage(self) -> None:
-        # Structural harness oracle: retain the 31 pre-partition subchecks once.
+        # Structural harness oracle: retain the 32 pre-partition subchecks once.
         # Their executable assertions, rather than this registration check,
         # supply the board behavior evidence.
         source = (ROOT / "tests/mvs/test_mvs.c").read_text()
@@ -1161,9 +1161,10 @@ class MvsLaneTests(unittest.TestCase):
             "check_calendar_resume_commands", "check_status_a",
             "check_controller_select_without_host_input", "check_sound_command_reply",
             "check_disabled_nmi_pending_then_enable", "check_sound_bus_boundary",
-            "check_sound_clock_and_sources", "check_sound_ym_board",
-            "check_sound_selector_reset", "check_status_b", "check_output3_latch",
-            "check_output2_latch", "check_single_cartridge_slot_selection",
+            "check_sound_clock_and_sources", "check_sound_m1_bank_mask",
+            "check_sound_ym_board", "check_sound_selector_reset", "check_status_b",
+            "check_output3_latch", "check_output2_latch",
+            "check_single_cartridge_slot_selection",
             "check_p2_banking_guest_write_and_instance_reset",
             "check_p2_banking_guest_byte_lanes", "check_mslugx_protection_guest",
             "check_mslugx_protection_instance_isolation", "check_mvs_fixed_renderer",
