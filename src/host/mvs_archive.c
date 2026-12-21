@@ -51,6 +51,9 @@
 #define REGION_MAX (48u * 1024u * 1024u)
 #define OUTPUT_MAX (64u * 1024u * 1024u + 16u + SELECTED_ROLE_MAX * 12u)
 #define LB2_OUTPUT_MAX (70u * 1024u * 1024u + 16u + SELECTED_ROLE_MAX * 12u)
+#define GENERIC_OUTPUT_MAX (96u * 1024u * 1024u + 16u + SELECTED_ROLE_MAX * 12u)
+_Static_assert(GENERIC_OUTPUT_MAX >= GN_MVS_GENERIC_MAX_MEDIA_BYTES + 112u,
+               "generic output ceiling must cover the media ceiling");
 #define BUNDLE_HEADER 16u
 #define BUNDLE_ENTRY_HEADER 12u
 
@@ -1542,7 +1545,9 @@ static int normalize_selected_profile(
                          (size_t)output_count * BUNDLE_ENTRY_HEADER;
     const size_t output_max = set->profile == GN_MVS_CATALOG_PROFILE_LB2
                                   ? LB2_OUTPUT_MAX
-                                  : OUTPUT_MAX;
+                                  : set->profile == GN_MVS_CATALOG_PROFILE_GENERIC
+                                        ? GENERIC_OUTPUT_MAX
+                                        : OUTPUT_MAX;
     for (uint32_t index = 0u; index < output_count; ++index) {
         const uint32_t role_size = catalog_region_size(set, output_roles[index]);
         if (role_size > output_max - output_size) return IMPORT_LIMIT;

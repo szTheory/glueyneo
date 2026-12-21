@@ -259,6 +259,54 @@ static void case_limit(void) {
                      reason);
 }
 
+/* The generic profile may span the full 96 MiB media budget plus framing; one
+ * byte past the ceiling is rejected before any record is read. */
+static void case_generic_limit(void) {
+    SDK_CASE("sdk.mvs-bundle.generic-limit");
+    const size_t region_size = GN_MVS_GENERIC_MAX_MEDIA_BYTES /
+                               GN_MVS_V3_MAX_REGIONS;
+    test_region_spec regions[GN_MVS_V3_MAX_REGIONS];
+    for (size_t index = 0u; index < GN_MVS_V3_MAX_REGIONS; ++index) {
+        regions[index].role = (uint32_t)(index + 1u);
+        regions[index].size = (uint32_t)region_size;
+    }
+    const size_t accepted =
+        16u + GN_MVS_V3_MAX_REGIONS * 12u +
+        region_size * GN_MVS_V3_MAX_REGIONS;
+    uint8_t *buffer = (uint8_t *)malloc(accepted);
+    TEST_ASSERT_NOT_NULL_MESSAGE(buffer, "generic limit buffer");
+    const size_t size = build_bundle(
+        buffer, GN_MVS_MANIFEST_VERSION_ZOOM, GN_MVS_PROFILE_GENERIC, regions,
+        GN_MVS_V3_MAX_REGIONS, NULL);
+    TEST_ASSERT_EQUAL_size_t(accepted, size);
+    gn_mvs_manifest_v3 manifest;
+    gn_mvs_bundle_reason reason = GN_MVS_BUNDLE_REASON_NONE;
+    const gn_status status =
+        gn_mvs_bundle_parse(buffer, size, &manifest, &reason);
+    SDK_CHECK_STATUS("sdk.mvs-bundle.generic-limit.status", GN_STATUS_OK,
+                     status);
+    SDK_CHECK_STATUS("sdk.mvs-bundle.generic-limit.reason",
+                     GN_MVS_BUNDLE_REASON_NONE, reason);
+    SDK_CHECK_U64("sdk.mvs-bundle.generic-limit.profile",
+                  GN_MVS_PROFILE_GENERIC, manifest.profile);
+    SDK_CHECK_U64("sdk.mvs-bundle.generic-limit.count",
+                  GN_MVS_V3_MAX_REGIONS, manifest.region_count);
+    free(buffer);
+
+    uint8_t tiny[16];
+    (void)write_header(tiny, GN_MVS_MANIFEST_VERSION_ZOOM,
+                       GN_MVS_PROFILE_GENERIC, GN_MVS_V3_MAX_REGIONS);
+    const size_t oversized = GN_MVS_GENERIC_MAX_MEDIA_BYTES + 16u +
+                             GN_MVS_V3_MAX_REGIONS * 12u + 1u;
+    reason = GN_MVS_BUNDLE_REASON_NONE;
+    const gn_status over_status =
+        gn_mvs_bundle_parse(tiny, oversized, &manifest, &reason);
+    SDK_CHECK_STATUS("sdk.mvs-bundle.generic-limit.over-status",
+                     GN_STATUS_INVALID_MEDIA, over_status);
+    SDK_CHECK_STATUS("sdk.mvs-bundle.generic-limit.over-reason",
+                     GN_MVS_BUNDLE_REASON_LIMIT, reason);
+}
+
 static void case_malformed(void) {
     SDK_CASE("sdk.mvs-bundle.malformed");
     gn_mvs_manifest_v3 manifest;
@@ -507,6 +555,7 @@ int main(void) {
     RUN_TEST(case_unsupported_profile);
     RUN_TEST(case_unsupported_version_count);
     RUN_TEST(case_limit);
+    RUN_TEST(case_generic_limit);
     RUN_TEST(case_malformed);
     RUN_TEST(case_legacy_missing_audio_bios);
     RUN_TEST(case_role_passthrough);
