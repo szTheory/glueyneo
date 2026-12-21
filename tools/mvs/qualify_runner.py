@@ -741,8 +741,13 @@ def run_qualification(plan: dict[str, Any], *, plan_digest: str,
 
         witnessed = 0
         nonzero = False
+        success_status = status in {"attract_start", "active_frames_completed"}
         if capture_directory is not None and plan["capture_frames"]:
             completed_captures = report.get("capture_frames")
+            if completed_captures is None and not success_status:
+                # A host-fault or early-stop report may omit the capture list;
+                # the failure token already carries the classification.
+                completed_captures = []
             if not isinstance(completed_captures, list):
                 raise RunnerError("qualifier did not report its captured frames")
             for frame in completed_captures:
@@ -752,10 +757,14 @@ def run_qualification(plan: dict[str, Any], *, plan_digest: str,
                 nonzero = nonzero or _read_frame_witness(
                     capture_directory / f"frame-{frame:04d}.ppm")
         elif frame_output is not None:
-            if report.get("frame_output_written") is not True:
+            written = report.get("frame_output_written") is True
+            # A bounded failure that never reaches attract writes no frame;
+            # only a reported success must produce the requested witness.
+            if success_status and not written:
                 raise RunnerError("qualifier did not write the requested frame")
-            witnessed = 1
-            nonzero = _read_frame_witness(frame_output)
+            if written:
+                witnessed = 1
+                nonzero = _read_frame_witness(frame_output)
         observations["video_frames"] = witnessed
         observations["video_nonzero"] = nonzero if witnessed else None
 

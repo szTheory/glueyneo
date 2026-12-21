@@ -697,13 +697,14 @@ class BoundedChildOutcomeTests(unittest.TestCase):
         return path
 
     def _run(self, plan: dict[str, object], payload: dict[str, object],
-             exit_code: int) -> dict[str, object]:
+             exit_code: int, qualifier: Path | None = None) -> dict[str, object]:
         loaded = json.loads(json.dumps(plan))
         runner.validate_plan(loaded)
         return runner.run_qualification(
             loaded, plan_digest=runner.plan_sha256(loaded),
             importer=self.importer,
-            qualifier=self._qualifier(payload, exit_code),
+            qualifier=(qualifier if qualifier is not None
+                       else self._qualifier(payload, exit_code)),
             game=self.game, bios=self.bios,
             set_ref={"kind": "public", "id": "mslugx"}, core=self.core)
 
@@ -735,6 +736,48 @@ class BoundedChildOutcomeTests(unittest.TestCase):
     def test_unknown_nonzero_status_is_still_a_runner_error(self) -> None:
         with self.assertRaises(runner.RunnerError):
             self._run(_plan(), {"status": "not_a_run_token"}, 1)
+
+    def test_attract_budget_exhaustion_records_a_receipt(self) -> None:
+        plan = _plan(active_frames=None, frame_inputs=None, capture_frames=None,
+                     sound_windows=None, video_advance_frames=30,
+                     video_required=True)
+        receipt = self._run(
+            plan, {"status": "guest_instruction_budget_exhausted",
+                   "guest_executed": True}, 0)
+        self.assertEqual(receipt["run"]["status"],
+                         "guest_instruction_budget_exhausted")
+        self.assertEqual(receipt["observations"]["video_frames"], 0)
+        self.assertIsNone(receipt["observations"]["video_nonzero"])
+        self.assertEqual(receipt["classification"], "budget_exhausted")
+
+    def test_attract_success_still_requires_the_frame_witness(self) -> None:
+        plan = _plan(active_frames=None, frame_inputs=None, capture_frames=None,
+                     sound_windows=None, video_advance_frames=30,
+                     video_required=True)
+        with self.assertRaises(runner.RunnerError):
+            self._run(plan, {"status": "attract_start",
+                             "guest_executed": True}, 0)
+
+    def test_attract_success_witnesses_the_written_frame(self) -> None:
+        plan = _plan(active_frames=None, frame_inputs=None, capture_frames=None,
+                     sound_windows=None, video_advance_frames=30,
+                     video_required=True)
+        qualifier = self.directory / "fake-qualifier-frame"
+        qualifier.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, sys\n"
+            "target = sys.argv[sys.argv.index('--frame-output') + 1]\n"
+            "header = b'P6\\n320 224\\n255\\n'\n"
+            "with open(target, 'wb') as stream:\n"
+            "    stream.write(header + b'\\x01' + b'\\x00' * (320 * 224 * 3 - 1))\n"
+            "print(json.dumps({'status': 'attract_start', 'guest_executed': True, "
+            "'frame_output_written': True}))\n"
+            "raise SystemExit(0)\n", encoding="utf-8")
+        qualifier.chmod(0o755)
+        receipt = self._run(plan, {}, 0, qualifier=qualifier)
+        self.assertEqual(receipt["observations"]["video_frames"], 1)
+        self.assertIs(receipt["observations"]["video_nonzero"], True)
+        self.assertEqual(receipt["classification"], "budget_exhausted")
 
 
 def main() -> int:
