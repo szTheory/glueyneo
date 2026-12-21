@@ -14,7 +14,13 @@ ROMs, BIOS images, private saves or local paths.
 | Repository path | Upstream path | Bytes | SHA-256 | License |
 |---|---|---:|---|---|
 | `corpus/source/mame-31e52312/hash/neogeo.xml` | `hash/neogeo.xml` | 861653 | `7a5336c9d4f337f2cc41a1171ac2a5fa9464662e59b2c1d1133bdbc27fe42402` | CC0-1.0 |
-| `corpus/source/mame-31e52312/neogeo-shared-rows.txt` | `src/mame/snk/neogeo.cpp` (declaration extraction) | 795545 (full file) | `77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97` (full file) | BSD-3-Clause |
+| `corpus/source/mame-31e52312/neogeo-shared-rows.txt` | `src/mame/snk/neogeo.cpp` (declaration extraction) | 4997 | `2b632bcbe9b3c7ebf75705cd59c8272acf1485613a10d99080cbbcc87f61cd76` | BSD-3-Clause |
+
+The pinned full `src/mame/snk/neogeo.cpp` is 795545 bytes with SHA-256
+`77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97`; it is not
+tracked. `tools/mvs/make_corpus.py` records the extraction's own byte count and
+SHA-256 above and asserts both before generation, so a hand edit to the
+extraction fails closed rather than changing the shared member identities.
 
 `neogeo-shared-rows.txt` is a verbatim extraction of the `NEOGEO_BIOS`,
 `NEO_BIOS_AUDIO_128K` and `ROM_Y_ZOOM` declarations from the pinned

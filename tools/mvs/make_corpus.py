@@ -33,6 +33,11 @@ XML_SHA256 = "7a5336c9d4f337f2cc41a1171ac2a5fa9464662e59b2c1d1133bdbc27fe42402"
 CPP_BYTES = 795545
 CPP_SHA256 = "77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97"
 SHARED_ROWS_RELATIVE = "neogeo-shared-rows.txt"
+# The tracked declaration extraction is bound to its own bytes as well as the
+# full upstream file, so a hand edit cannot silently change the shared member
+# identities while the manifests still cite the pinned neogeo.cpp digest.
+SHARED_ROWS_BYTES = 4997
+SHARED_ROWS_SHA256 = "2b632bcbe9b3c7ebf75705cd59c8272acf1485613a10d99080cbbcc87f61cd76"
 
 # Verbatim declaration ranges in the pinned neogeo.cpp. Kept here so the
 # extraction is reproducible and reviewable.
@@ -245,6 +250,10 @@ def build_model(source_dir: Path, config_path: Path) -> dict[str, object]:
         raise CorpusError("pinned hash/neogeo.xml does not match its recorded identity")
     if not shared_path.is_file():
         raise CorpusError("pinned shared-row extraction is unreadable")
+    if (sha256_file(shared_path) != SHARED_ROWS_SHA256 or
+            shared_path.stat().st_size != SHARED_ROWS_BYTES):
+        raise CorpusError(
+            "pinned shared-row extraction does not match its recorded identity")
 
     config = load_config(config_path)
     bios_config = config.get("bios")
@@ -533,6 +542,11 @@ def command_extract_source(args: argparse.Namespace) -> int:
         parts.append(f"/* {name} */")
         parts.append(_extract_declaration(cpp_lines, line_range))
     (out / SHARED_ROWS_RELATIVE).write_text("\n".join(parts), encoding="utf-8")
+    extracted = out / SHARED_ROWS_RELATIVE
+    if (sha256_file(extracted) != SHARED_ROWS_SHA256 or
+            extracted.stat().st_size != SHARED_ROWS_BYTES):
+        raise CorpusError(
+            "extracted shared rows do not match the recorded identity")
     print(json.dumps({"outcome": "pass", "xml_sha256": XML_SHA256,
                       "cpp_sha256": CPP_SHA256}, sort_keys=True))
     return 0

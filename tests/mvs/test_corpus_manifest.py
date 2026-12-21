@@ -132,6 +132,19 @@ class CorpusManifestTests(unittest.TestCase):
         self.assertEqual(TABLES.read_bytes(), table)
         self.assertEqual(CATALOG.read_bytes(), catalog)
 
+    def test_shared_row_extraction_is_digest_bound(self) -> None:
+        tracked = SOURCE / make_corpus.SHARED_ROWS_RELATIVE
+        self.assertEqual(make_corpus.sha256_file(tracked),
+                         make_corpus.SHARED_ROWS_SHA256)
+        self.assertEqual(tracked.stat().st_size, make_corpus.SHARED_ROWS_BYTES)
+        with tempfile.TemporaryDirectory(prefix="glueyneo-corpus-") as temp:
+            source = Path(temp) / "source"
+            shutil.copytree(SOURCE, source)
+            shared = source / make_corpus.SHARED_ROWS_RELATIVE
+            shared.write_bytes(shared.read_bytes() + b"\n")
+            with self.assertRaises(make_corpus.CorpusError):
+                make_corpus.build_model(source, CONFIG)
+
     def test_verify_command_rejects_a_manifest_mutation(self) -> None:
         with tempfile.TemporaryDirectory(prefix="glueyneo-corpus-") as temp:
             copied = Path(temp)

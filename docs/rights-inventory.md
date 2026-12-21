@@ -284,8 +284,10 @@ are derived from pinned public MAME metadata vendored under
 `31e52312c59e4d60d70235118bcbccd220f5232e`; `neogeo-shared-rows.txt` is a
 verbatim BSD-3-Clause declaration extraction from the same revision's
 `src/mame/snk/neogeo.cpp`, with the upstream author contact removed to satisfy
-the publication rules. `corpus/source/PROVENANCE.md` records both full-file
-SHA-256 digests, the extraction commands and the statement that neither file is
+the publication rules. `corpus/source/PROVENANCE.md` records the full-file
+`hash/neogeo.xml` digest, the tracked extraction's own byte count and SHA-256,
+and the pinned full `neogeo.cpp` digest; `tools/mvs/make_corpus.py` asserts the
+extraction identity before generation. Neither file is
 a redistribution grant for game or BIOS media. The generated manifests and
 catalog contain only public member identities (name, size, CRC-32, SHA-1) and
 the pinned source digests; they contain no private paths, archive bytes or
