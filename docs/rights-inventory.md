@@ -701,12 +701,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/mvs/test_mvs_qualification.py",
-      "sha256": "1ed60e754bf5a8488e4cdb07a8f5a46d17ed78f8dc98d1dcd6bfcd9dbbf4649e",
-      "bytes": 584574,
+      "sha256": "5fba72dc805dadc87ed4930ecd3ea87ad1c048ee4ae59cf4d135335509acc8a7",
+      "bytes": 584718,
       "kind": "test-source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "be11e546df545af5548323dc6e6be0c4acd32ae6",
+      "source_revision": "d67b0da6650557c7b29e3c35764ac7b2b6d4505e",
       "provenance": "Original Glueyneo public synthetic MVS archive qualification tests, including catalog equivalence, set filtering, descriptor rejection and probe-budget contracts.",
       "notice": "LICENSE"
     },
