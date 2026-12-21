@@ -10,8 +10,8 @@
     {
       "key": "tests/consumers/test_check_package.py",
       "kind": "rights",
-      "pin": "f9c5f2792f7332821d932e92875d5662d089362913cabe76e44bc3e953d375f6",
-      "revision": "93268eb56dea3bf7c0622672eae93e2dac89d98a"
+      "pin": "50e192922a27a9d99dc594516f7e96d0af8a556357459029139f9476023fbd6c",
+      "revision": "8e6a818702c71070cf5b225757d39aa516d3fbd5"
     },
     {
       "key": "tests/consumers/test_delivery_contract.py",
