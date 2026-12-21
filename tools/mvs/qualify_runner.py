@@ -650,6 +650,7 @@ def run_qualification(plan: dict[str, Any], *, plan_digest: str,
             return receipt
 
         capture_root = workspace / "capture"
+        capture_root.mkdir(parents=True, exist_ok=True)
         capture_directory: Path | None = None
         frame_output: Path | None = None
         if plan["active_frames"] is not None:
@@ -700,13 +701,14 @@ def run_qualification(plan: dict[str, Any], *, plan_digest: str,
         status = report.get("status")
         if not isinstance(status, str):
             raise RunnerError("qualifier output has no status")
-        failure_status = {"native_execution_error", "unsupported_guest_event"}
-        if execution.returncode != 0 and not (
-                execution.returncode == 1 and status in failure_status and
-                (status == "native_execution_error" or
-                 isinstance(report.get("native_failure"), dict))):
+        # The status token, not the numeric exit code, carries the bounded
+        # classification. mvs_qualify exits 1 for the documented load
+        # rejections and host-fault run outcomes; only an unknown token is a
+        # runner contract failure.
+        if execution.returncode != 0 and status not in LOAD_STATUSES \
+                and status not in RUN_STATUSES:
             raise RunnerError(f"qualifier exited {execution.returncode} "
-                              f"without a bounded failure report")
+                              f"with unknown status {status!r}")
 
         if status in LOAD_STATUSES:
             receipt["load"] = {"status": status}

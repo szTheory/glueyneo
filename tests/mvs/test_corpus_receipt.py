@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -663,6 +664,77 @@ class EndToEndReceiptTests(unittest.TestCase):
                 json.loads(data.decode("utf-8"))))
             receipt = json.loads(data.decode("utf-8"))
             self.assertEqual(receipt["classification"], "pass")
+
+
+@unittest.skipIf(os.name == "nt", "POSIX executable child contract")
+class BoundedChildOutcomeTests(unittest.TestCase):
+    """A fake qualifier drives the documented status/exit pairs through the
+    real ``run_qualification()`` process boundary."""
+
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory(prefix="corpus-child-")
+        self.addCleanup(temporary.cleanup)
+        self.directory = Path(temporary.name)
+        self.importer = self.directory / "fake-importer"
+        self.importer.write_text(
+            "#!/usr/bin/env python3\nraise SystemExit(0)\n", encoding="utf-8")
+        self.importer.chmod(0o755)
+        self.core = self.directory / "libglueyneo.a"
+        self.core.write_bytes(b"synthetic core")
+        self.game = self.directory / "game.zip"
+        self.game.write_bytes(b"synthetic game")
+        self.bios = self.directory / "bios.zip"
+        self.bios.write_bytes(b"synthetic bios")
+
+    def _qualifier(self, payload: dict[str, object], exit_code: int) -> Path:
+        path = self.directory / f"fake-qualifier-{len(list(self.directory.iterdir()))}"
+        path.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json\n"
+            f"print(json.dumps({payload!r}))\n"
+            f"raise SystemExit({exit_code})\n", encoding="utf-8")
+        path.chmod(0o755)
+        return path
+
+    def _run(self, plan: dict[str, object], payload: dict[str, object],
+             exit_code: int) -> dict[str, object]:
+        loaded = json.loads(json.dumps(plan))
+        runner.validate_plan(loaded)
+        return runner.run_qualification(
+            loaded, plan_digest=runner.plan_sha256(loaded),
+            importer=self.importer,
+            qualifier=self._qualifier(payload, exit_code),
+            game=self.game, bios=self.bios,
+            set_ref={"kind": "public", "id": "mslugx"}, core=self.core)
+
+    def test_every_load_rejection_records_its_class(self) -> None:
+        plan = _plan()
+        for token in sorted(runner.LOAD_STATUSES):
+            with self.subTest(token=token):
+                receipt = self._run(plan, {"status": token}, 1)
+                self.assertEqual(receipt["load"], {"status": token})
+                self.assertIsNone(receipt["run"]["status"])
+                self.assertEqual(receipt["classification"],
+                                 runner.LOAD_CLASS_TABLE[token])
+
+    def test_host_fault_run_statuses_are_classified_not_raised(self) -> None:
+        plan = _plan(active_frames=None, frame_inputs=None, capture_frames=None,
+                     sound_windows=None, video_advance_frames=0,
+                     video_required=False)
+        for token in ("native_video_unavailable",
+                      "native_audio_capture_unavailable",
+                      "native_sound_observation_unavailable",
+                      "native_audio_capture_inconsistent",
+                      "native_execution_error"):
+            with self.subTest(token=token):
+                receipt = self._run(
+                    plan, {"status": token, "guest_executed": False}, 1)
+                self.assertEqual(receipt["run"]["status"], token)
+                self.assertEqual(receipt["classification"], "host_fault")
+
+    def test_unknown_nonzero_status_is_still_a_runner_error(self) -> None:
+        with self.assertRaises(runner.RunnerError):
+            self._run(_plan(), {"status": "not_a_run_token"}, 1)
 
 
 def main() -> int:
