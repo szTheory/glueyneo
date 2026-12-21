@@ -455,12 +455,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/fixture/rights-manifest.json",
-      "sha256": "daeedb982973da709d7af2790e3e305ae611261385c65dc142e9d9c5d7badb25",
+      "sha256": "730f150c5ad734cd665d6534f96730458872a9d4dd405a3095e25174f7490d83",
       "bytes": 62770,
       "kind": "fixture-rights-manifest",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "72347e34476ad954347d34cfe89e23617bbed2df",
+      "source_revision": "76c73db1bd842f928eb087122007d5df4e5affe9",
       "provenance": "Original Glueyneo public fixture source, assertion, generated artifact identity, and affirmative rights record, with current save, Phase 08 ZIP adapter/loading-matrix, Phase 09 LB2 validator/docs, Phase 10 README, docs/first-play, docs/releasing, docs/testing and public-content rows, CI, source-documentation fingerprints, the Phase 17 provider load-route source rows, the Phase 18 provider play-path and rebound identity rows, the Phase 19 provider snapshot, save-topology, checked-lifecycle and stock-media source rows, the Phase 21 installed delivery, integration guide and claims-matrix rows, the Phase 21 sanitizer-control and provider-link rows, the additive libfuturo ABI transcription provenance section, and the Phase 22 frontend fuzz-lane and 14-case inventory rows, and the Phase 22 corpus-ownership and PR-only exclusion rows, and the Phase 22 release-concurrency, cancellation, and synthetic-lane contract rows, and the Phase 22 measured-throughput documentation row, and the Phase 22 review-repair source rows, and the Phase 22 pin-only post-squash history-allowlist tolerance, and the Phase 22 outer-rights checked-head fallback, and the Phase 23 corpus inventory, aggregate, baseline and 44-name lane rows",
       "notice": "LICENSE"
     },
@@ -1123,14 +1123,14 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/tools/test_verify_playable.py",
-      "sha256": "3c37eb370f8e9865d04e428f64d0b2629d787961cc667b49e4eaf37ab9ecc100",
+      "sha256": "e85a315ee97e1e74215297208eff3e7e6deb678bf8c6aeb4d7581f4e9f42f773",
       "kind": "test-source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "09f0b4b38b2f535240b514a6089d76aee9d04f98",
+      "source_revision": "bbf87603d9dcdfd5773b75ae1a035f209557ca2c",
       "provenance": "Original Glueyneo behavioral tests for the playable qualification verifier.",
       "notice": "LICENSE",
-      "bytes": 277584
+      "bytes": 278062
     },
     {
       "path": "tests/workflow/fixtures/phase08-prohibitions-clean.json",
