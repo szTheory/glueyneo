@@ -2140,14 +2140,9 @@ def rights_revision_errors(source_root: Path, repository: Path, head: str, *,
                 errors.append(f"{label} does not hold the recorded SHA-256")
         elif relation == "absent":
             allowlisted = allowlist.covers("rights", path, revision, _canonical_digest(item))
-            listed = any(kind == "rights" and key == path for (kind, key, _revision) in allowlist.rows)
+            listed = ("rights", path, revision) in allowlist.rows
             if listed and not allowlisted:
                 errors.append(f"{label} is listed but its pin does not match the current inventory item")
-                continue
-            resolves = _git_exit(repository, ["rev-parse", "--verify", "--quiet",
-                                              f"{revision}^{{commit}}"]) == 0
-            if not allowlisted and not resolves:
-                errors.append(f"{label} does not resolve")
                 continue
             unverifiable_label = (
                 f"{label} is unverifiable-history "

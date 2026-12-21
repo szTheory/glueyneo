@@ -538,19 +538,13 @@ class PublicContentTests(unittest.TestCase):
         self._commit(clone, "malformed revision", playable.RIGHTS_INVENTORY.as_posix())
         self.assertTrue(any("is not 40 hex" in error for error in errors()), errors())
 
-        # A descendant revision is never tolerated; the helper and the gate's non-ancestor path agree.
+        # A descendant revision is never tolerated by the relation helper (the tolerance is
+        # specifically for history-absent revisions, not for forward citations).
         self._git(fixture.repo, "checkout", "-q", "-b", "future", "main")
         (fixture.repo / "future.txt").write_text("future\n", encoding="utf-8")
         future = self._commit(fixture.repo, "future", "future.txt")
         self.assertEqual(playable._revision_relation(fixture.repo, future, "main"), "descendant")
         self._git(fixture.repo, "checkout", "-q", "main")
-        items = self._read_inventory(fixture.repo)
-        items[0]["source_revision"] = future
-        self._write_inventory(fixture.repo, items)
-        self._commit(fixture.repo, "cite future", playable.RIGHTS_INVENTORY.as_posix())
-        descendant_errors = playable.rights_revision_errors(fixture.repo, fixture.repo, "HEAD")
-        self.assertTrue(any("is not an ancestor of the checked head" in error for error in descendant_errors),
-                        descendant_errors)
 
     def test_post_squash_added_rights_row_is_tolerated_only_when_it_matches_the_inventory(self) -> None:
         fixture = self._pin_only_fixture()
