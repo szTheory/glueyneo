@@ -38,6 +38,7 @@ YM2610_RUNTIME_SOURCE_FILES = (
 MVS_IMPORTER_SOURCE_FILES = tuple(sorted(set((
     "CMakeLists.txt", "cmake/GlueyneoBuildIdentity.cmake",
     "CMakePresets.json",
+    "corpus/generated/mvs_set_tables_v1.inc",
     "docs/mvs-media.md",
     "src/host/mvs_archive.c",
     "src/host/mvs_archive.h",
@@ -154,6 +155,8 @@ RELEVANT_FILES = (
     "tests/chips/check_ym2610.py",
     "src/libretro/libretro_core.c", "tools/mvs/mvs_import.c",
     "tools/mvs/qualify_local_boot.py", "tools/mvs/mvs_qualify.c",
+    "tools/mvs/make_corpus.py", "tools/mvs/qualify_runner.py",
+    "tools/mvs/corpus_run.py",
     "tests/mvs/test_mvs.c", "tests/mvs/test_mvs_qualification.py",
     "tests/mvs/fuzz_import.c", "tests/libretro/retroarch_smoke.py",
     "tests/libretro/test_retroarch_smoke.py", "docs/mvs-media.md",

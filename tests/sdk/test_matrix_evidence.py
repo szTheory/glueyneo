@@ -1496,6 +1496,9 @@ def main() -> int:
     mvs_lane_controls()
     expected_mvs_sources = {
         "tools/mvs/mvs_import.c", "tools/mvs/qualify_local_boot.py",
+        "tools/mvs/make_corpus.py", "tools/mvs/qualify_runner.py",
+        "tools/mvs/corpus_run.py",
+        "corpus/generated/mvs_set_tables_v1.inc",
         "src/host/mvs_archive.c", "src/host/mvs_archive.h",
         "tools/mvs/mvs_qualify.c", "src/mvs/mvs_bus.c", "src/mvs/mvs_protocol.c",
         "src/instance.c", "src/sdk_private.h",
