@@ -216,7 +216,10 @@ inventory and denominator. `counts` records each of `media_rejected`,
 class present in either baseline. The sum of the count differences equals the
 sum of the classification differences. The delta is canonical JSON, path-free
 and scanner-clean: a free-form field, a private path, a bare digest or a
-per-title row for an anonymous title is rejected.
+per-title row for an anonymous title is rejected. The v2 baseline, v2 aggregate
+and delta are tracked under `corpus/baseline` and `corpus/coverage`, with the
+schema under `corpus/schema`; all three directories are in the publication and
+release source paths, so the existing scanners cover the new files.
 
 ## Identity and result records
 

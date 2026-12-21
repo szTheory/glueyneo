@@ -1774,7 +1774,10 @@ rewritten. The v2 baseline keeps the 12 legacy `media_caps` fields and adds the
 six `generic_media_caps`; `mvs-corpus-delta/v1` binds both records' five
 identities and reconciles its count and classification differences. Both
 records are path-free and scanner-clean under `private_paths.scan_public_value`
-and the public-content scanner.
+and the public-content scanner. The v2 baseline, aggregate and delta live under
+the already-registered `corpus/baseline`, `corpus/coverage` and `corpus/schema`
+publication and release paths, so no new rights-inventory row or test file is
+needed for them.
 
 The sanitizer lanes select an explicit `sdk_*` regex and do not collect any
 corpus case, so `SANITIZER_EXPECTED_TESTS` stays at its current 13/3. The generator
