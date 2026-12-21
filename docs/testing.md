@@ -1752,6 +1752,37 @@ baseline then records `missing.count`, `missing.reason` and `partial: true` and
 is never presented as the full baseline. `media_rejected` is a media-capacity
 or identity result, not an emulation failure, and is never counted as one.
 
+### Timed one-title slice before a full run
+
+Before the full rerun, time the largest admitted set through import, load and a
+bounded run. Supply the private media and output paths as local shell
+variables; never commit or echo them. Build the owned-debug-isolated targets,
+then:
+
+```sh
+IMPORTER=build/owned-debug-isolated/mvs_importer
+QUALIFIER=build/owned-debug-isolated/mvs_qualify
+/usr/bin/time -p "$IMPORTER" --selected \
+  --catalog corpus/generated/gnset-v2.bin --set mslug3 \
+  "$GAME_ZIP" "$BIOS_ZIP" "$OUT_BUNDLE"
+/usr/bin/time -p "$QUALIFIER" "$OUT_BUNDLE" \
+  --input-script "coin@1,start@600" --active-frames 600
+```
+
+`--active-frames` requires `--input-script`; the runner's fixed
+`coin@1,start@<horizon>` schedule is the bounded form. A nonzero import exit or
+a `probe_budget` token (exit 14) means the generated catalog budget needs a
+regeneration with headroom; a load rejection is a media result, not an
+emulation failure. Record the measured wall clocks, the bundle size and the run
+status token.
+
+Local observation, 2026-12-21, on this host with the private overlay (mslug3,
+the 90.75 MiB class): import 2.82 s, qualify 20.49 s, bundle 95,158,384 bytes
+(90.75 MiB + 112 bytes), run status `guest_instruction_budget_exhausted` with
+exit 0 and no `probe_budget` signal. The generated probe budget (256) and the
+120 s import / 300 s qualifier timeouts are sufficient for this host's slice;
+these are host measurements, not acceptance thresholds.
+
 After admission, write the after-measurement as a new v2 baseline and compute
 the before/after delta from the same measured aggregate:
 
