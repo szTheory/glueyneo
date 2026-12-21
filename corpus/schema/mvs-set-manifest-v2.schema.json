@@ -20,6 +20,7 @@
     "provenance": {"$ref": "#/$defs/provenance"},
     "bios_ref": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
     "system_bios": {"$ref": "#/$defs/system_bios"},
+    "annotations": {"$ref": "#/$defs/annotations"},
     "regions": {
       "type": "array",
       "minItems": 1,
@@ -100,7 +101,10 @@
         "source_offset": {"type": "integer", "minimum": 0},
         "size": {"type": "integer", "minimum": 1},
         "destination": {"type": "integer", "minimum": 0},
-        "transform": {"enum": ["copy", "word_swap", "even", "odd"]}
+        "transform": {
+          "enum": ["copy", "word_swap", "even", "odd", "word32_swap", "word32",
+                   "byte32_lane0", "byte32_lane1", "byte32_lane2", "byte32_lane3"]
+        }
       }
     },
     "member": {
@@ -166,6 +170,14 @@
         "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
         "display_name": {"type": "string", "minLength": 1},
         "index": {"type": "integer", "minimum": 0}
+      }
+    },
+    "annotations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["audio_protection"],
+      "properties": {
+        "audio_protection": {"const": "k2k2-deferred"}
       }
     }
   }

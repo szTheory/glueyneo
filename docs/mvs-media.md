@@ -2215,12 +2215,35 @@ the member `size`). A `continue` split and a multiple-span program are therefore
 two or more placements of one whole-file identity, not duplicate members. Role
 and transform strings are pinned enums mapped to the host numeric values.
 
-`regions` is explicit and comes from the loaded members, not the XML
-`dataarea` size: `fixed`, `audio_program`, `audio_bios` and `y_zoom` are
-`0x20000`, the BIOS region is `0x80000`, and program/samples/sprites are the
-member sums. In particular `fixed` is `0x20000`, never the XML dataarea
-`0x40000`. `fills`, `optional_members` and `board_roles` are empty for the five
-oracle sets; later descriptors populate them.
+`regions` is the written-span extent, not the member-size sum and not the XML
+`dataarea` size: each placement contributes `destination + size x stride`, where
+`stride` is 1 for `copy`/`word_swap`, 2 for `even`/`odd`/`word32`/`word32_swap`
+and 4 for `byte32_lane0..3`; the region is the maximum end offset. A gap layout
+(SMA at `0xc0000`, then P1 at `0x100000`) therefore sizes to `0x900000`, not the
+`0x840000` member sum, and a single-lane member is not over-counted. The BIOS
+region is the board capacity `0x80000`; `audio_bios` and `y_zoom` are the shared
+`0x20000` capacities. `fixed` is the loaded or filled extent, never the XML
+`dataarea` (`0x40000` for the five oracle sets, `0x80000` for the kof2002
+audiocrypt area whose loaded span is `0x20000`).
+
+The generator names every loadflag explicitly (`LOADFLAG_TABLE`); an unmapped
+flag fails generation with `CorpusError`, and there is no `copy` fallback.
+Structural flags are modeled as descriptors, not members:
+
+- `fills` — a role region written with a constant value (default 0) and no
+  member, e.g. the `fixed` layer of `kof2002`, `garou` and `mslug3`.
+- `optional_members` — a manifest-only role that never enters the catalog, e.g.
+  the ADPCM-B `019-v21.v21` row of `lbowling` (`role: adpcmb`).
+- `board_roles` — a no-load board annotation, e.g. `lbowling`'s undumped
+  `mcu` area (`role: mcu`, `size`, `load: false`).
+- `annotations` — a set-level note; `kof2002` records
+  `{"audio_protection": "k2k2-deferred"}` for its encrypted audio area.
+- `system_bios` — the shared BIOS manifest carries `{id, display_name, index}`
+  parsed from the pinned `ROM_SYSTEM_BIOS` row (`euro`, `Europe MVS (Ver. 2)`,
+  index 0).
+
+The five oracle manifests keep empty `fills`, `optional_members` and
+`board_roles`; the 15 appended sets exercise the descriptors above.
 
 ### Generator commands
 

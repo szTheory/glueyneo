@@ -1,0 +1,335 @@
+{
+  "bios_ref": "europe-mvs-v2",
+  "board_roles": [],
+  "display_name": "Garou - Mark of the Wolves (NGM-2530)",
+  "fills": [
+    {
+      "role": "fixed",
+      "size": 524288,
+      "value": 0
+    }
+  ],
+  "kind": "set",
+  "members": [
+    {
+      "crc32": "98bc93dc",
+      "name": "kf.neo-sma",
+      "placements": [
+        {
+          "destination": 786432,
+          "size": 262144,
+          "source_offset": 0,
+          "transform": "word_swap"
+        }
+      ],
+      "role": "program",
+      "sha1": "01fe3d18b50f770e131e8d8eeff4c630ba8c9551",
+      "size": 262144
+    },
+    {
+      "crc32": "ea3171a4",
+      "name": "253-ep1.p1",
+      "placements": [
+        {
+          "destination": 1048576,
+          "size": 2097152,
+          "source_offset": 0,
+          "transform": "word_swap"
+        }
+      ],
+      "role": "program",
+      "sha1": "bbda40f652baa0dc5fc6a006c001a1bdb0df43f6",
+      "size": 2097152
+    },
+    {
+      "crc32": "382f704b",
+      "name": "253-ep2.p2",
+      "placements": [
+        {
+          "destination": 3145728,
+          "size": 2097152,
+          "source_offset": 0,
+          "transform": "word_swap"
+        }
+      ],
+      "role": "program",
+      "sha1": "0ace9c84a8b8a0524fd9a503e7d872de1bf1bd52",
+      "size": 2097152
+    },
+    {
+      "crc32": "e395bfdd",
+      "name": "253-ep3.p3",
+      "placements": [
+        {
+          "destination": 5242880,
+          "size": 2097152,
+          "source_offset": 0,
+          "transform": "word_swap"
+        }
+      ],
+      "role": "program",
+      "sha1": "6b50f5ac15bf66b7e4e9bff57594fd3d7530c831",
+      "size": 2097152
+    },
+    {
+      "crc32": "da92c08e",
+      "name": "253-ep4.p4",
+      "placements": [
+        {
+          "destination": 7340032,
+          "size": 2097152,
+          "source_offset": 0,
+          "transform": "word_swap"
+        }
+      ],
+      "role": "program",
+      "sha1": "5556f983ebcebc33160e90a6a6cf589d54c8cedc",
+      "size": 2097152
+    },
+    {
+      "crc32": "36a806be",
+      "name": "253-m1.m1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 262144,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "audio_program",
+      "sha1": "90fb44dc0c3fb57946a0f35716056abb84a0f191",
+      "size": 262144
+    },
+    {
+      "crc32": "263e388c",
+      "name": "253-v1.v1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "samples",
+      "sha1": "11f05feee170370c4bfc5053af79246a6e3de5dc",
+      "size": 4194304
+    },
+    {
+      "crc32": "2c6bc7be",
+      "name": "253-v2.v2",
+      "placements": [
+        {
+          "destination": 4194304,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "samples",
+      "sha1": "c9c61054ce1a47bf1bf77a31117726b499df24a4",
+      "size": 4194304
+    },
+    {
+      "crc32": "0425b27d",
+      "name": "253-v3.v3",
+      "placements": [
+        {
+          "destination": 8388608,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "samples",
+      "sha1": "986863c98fc3445487242dcf2ea75b075e7f33ee",
+      "size": 4194304
+    },
+    {
+      "crc32": "a54be8a9",
+      "name": "253-v4.v4",
+      "placements": [
+        {
+          "destination": 12582912,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "samples",
+      "sha1": "d7123e79b43e8adfaa5ecadbfcbeb6be890ec311",
+      "size": 4194304
+    },
+    {
+      "crc32": "0603e046",
+      "name": "253-c1.c1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "5ef4557ce90ba65d36129de97be1fdc049c4a3d0",
+      "size": 8388608
+    },
+    {
+      "crc32": "0917d2a4",
+      "name": "253-c2.c2",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "d4ed3a13ae22f880fb399671c1752f1a0283f316",
+      "size": 8388608
+    },
+    {
+      "crc32": "6737c92d",
+      "name": "253-c3.c3",
+      "placements": [
+        {
+          "destination": 16777216,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "678f0c9cc1267bd131546981b9989bfb7289d8ba",
+      "size": 8388608
+    },
+    {
+      "crc32": "5ba92ec6",
+      "name": "253-c4.c4",
+      "placements": [
+        {
+          "destination": 16777216,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "aae36b050a3a0321026a96eba06dd184c0e2acca",
+      "size": 8388608
+    },
+    {
+      "crc32": "3eab5557",
+      "name": "253-c5.c5",
+      "placements": [
+        {
+          "destination": 33554432,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "47c433015aa81a0b0a1d3ee51382c4948b80c023",
+      "size": 8388608
+    },
+    {
+      "crc32": "308d098b",
+      "name": "253-c6.c6",
+      "placements": [
+        {
+          "destination": 33554432,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "b052f1fa9fbc69606004c250e2505360eaa24949",
+      "size": 8388608
+    },
+    {
+      "crc32": "c0e995ae",
+      "name": "253-c7.c7",
+      "placements": [
+        {
+          "destination": 50331648,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "8675ca787d28246174c313167f82557f021366fc",
+      "size": 8388608
+    },
+    {
+      "crc32": "21a11303",
+      "name": "253-c8.c8",
+      "placements": [
+        {
+          "destination": 50331648,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "fd61221ad257c185ef5c1f9694bd6b840b591af3",
+      "size": 8388608
+    }
+  ],
+  "optional_members": [],
+  "profile": "generic",
+  "provenance": {
+    "declaration": "garou",
+    "declaration_file": "src/mame/snk/neogeo.cpp",
+    "declaration_file_bytes": 795545,
+    "declaration_file_sha256": "77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97",
+    "hash_file": "hash/neogeo.xml",
+    "hash_file_bytes": 861653,
+    "hash_file_sha256": "7a5336c9d4f337f2cc41a1171ac2a5fa9464662e59b2c1d1133bdbc27fe42402",
+    "licenses": [
+      "CC0-1.0 (hash/neogeo.xml)",
+      "BSD-3-Clause (src/mame/snk/neogeo.cpp)"
+    ],
+    "revision": "31e52312c59e4d60d70235118bcbccd220f5232e",
+    "source": "mame"
+  },
+  "regions": [
+    {
+      "role": "program",
+      "size": 9437184
+    },
+    {
+      "role": "fixed",
+      "size": 524288
+    },
+    {
+      "role": "audio_program",
+      "size": 262144
+    },
+    {
+      "role": "samples",
+      "size": 16777216
+    },
+    {
+      "role": "sprites",
+      "size": 67108864
+    },
+    {
+      "role": "audio_bios",
+      "size": 131072
+    },
+    {
+      "role": "y_zoom",
+      "size": 131072
+    }
+  ],
+  "schema": "mvs-set-manifest/v2",
+  "schema_version": 2,
+  "set_id": "garou"
+}

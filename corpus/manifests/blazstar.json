@@ -1,0 +1,269 @@
+{
+  "bios_ref": "europe-mvs-v2",
+  "board_roles": [],
+  "display_name": "Blazing Star",
+  "fills": [],
+  "kind": "set",
+  "members": [
+    {
+      "crc32": "183682f8",
+      "name": "239-p1.p1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 1048576,
+          "source_offset": 0,
+          "transform": "word_swap"
+        }
+      ],
+      "role": "program",
+      "sha1": "dcee1c2cf4a991ca1f9f2b40c4a738f21682807b",
+      "size": 1048576
+    },
+    {
+      "crc32": "9a9f4154",
+      "name": "239-p2.sp2",
+      "placements": [
+        {
+          "destination": 1048576,
+          "size": 2097152,
+          "source_offset": 0,
+          "transform": "word_swap"
+        }
+      ],
+      "role": "program",
+      "sha1": "f8805453d0995c8fa16cd9accfb7a990071ca630",
+      "size": 2097152
+    },
+    {
+      "crc32": "d56cb498",
+      "name": "239-s1.s1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 131072,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "fixed",
+      "sha1": "420ce56431dc7f3f7de84fcbc8c0a17b5eab205e",
+      "size": 131072
+    },
+    {
+      "crc32": "d31a3aea",
+      "name": "239-m1.m1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 131072,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "audio_program",
+      "sha1": "e23abfeb23052f0358edcf2c83401025fe632511",
+      "size": 131072
+    },
+    {
+      "crc32": "1b8d5bf7",
+      "name": "239-v1.v1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "samples",
+      "sha1": "67fc1f7e36e92a89cd1d415eb31a2892f57b0d04",
+      "size": 4194304
+    },
+    {
+      "crc32": "74cf0a70",
+      "name": "239-v2.v2",
+      "placements": [
+        {
+          "destination": 4194304,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "samples",
+      "sha1": "b00451a2a30de2517ae3eca35eb1fe985b950eb8",
+      "size": 4194304
+    },
+    {
+      "crc32": "84f6d584",
+      "name": "239-c1.c1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "ff36db8504611b0d8d942d1e24823ff71e4aeb37",
+      "size": 4194304
+    },
+    {
+      "crc32": "05a0cb22",
+      "name": "239-c2.c2",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "4abe03e7f3a86f277131d413a3151c7b9c3646c8",
+      "size": 4194304
+    },
+    {
+      "crc32": "5fb69c9e",
+      "name": "239-c3.c3",
+      "placements": [
+        {
+          "destination": 8388608,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "77b96518d8ad8ad120537e0f8ba65d69d1c33566",
+      "size": 4194304
+    },
+    {
+      "crc32": "0be028c4",
+      "name": "239-c4.c4",
+      "placements": [
+        {
+          "destination": 8388608,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "d3f8b37786ca7838c3525895a7f2b49afc8530d4",
+      "size": 4194304
+    },
+    {
+      "crc32": "74bae5f8",
+      "name": "239-c5.c5",
+      "placements": [
+        {
+          "destination": 16777216,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "812c9a31f0721c2971a316b084ce69337dbe3747",
+      "size": 4194304
+    },
+    {
+      "crc32": "4e0700d2",
+      "name": "239-c6.c6",
+      "placements": [
+        {
+          "destination": 16777216,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "cd059fb713c403208923c17e1e8ef02fcfd2fe8d",
+      "size": 4194304
+    },
+    {
+      "crc32": "010ff4fd",
+      "name": "239-c7.c7",
+      "placements": [
+        {
+          "destination": 25165824,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "2571d406442f007a7458d8ccb0939a9201c9c9bf",
+      "size": 4194304
+    },
+    {
+      "crc32": "db60460e",
+      "name": "239-c8.c8",
+      "placements": [
+        {
+          "destination": 25165824,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "a5cb27c0983c8b400d96fd0828ef0639a66d4dba",
+      "size": 4194304
+    }
+  ],
+  "optional_members": [],
+  "profile": "generic",
+  "provenance": {
+    "declaration": "blazstar",
+    "declaration_file": "src/mame/snk/neogeo.cpp",
+    "declaration_file_bytes": 795545,
+    "declaration_file_sha256": "77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97",
+    "hash_file": "hash/neogeo.xml",
+    "hash_file_bytes": 861653,
+    "hash_file_sha256": "7a5336c9d4f337f2cc41a1171ac2a5fa9464662e59b2c1d1133bdbc27fe42402",
+    "licenses": [
+      "CC0-1.0 (hash/neogeo.xml)",
+      "BSD-3-Clause (src/mame/snk/neogeo.cpp)"
+    ],
+    "revision": "31e52312c59e4d60d70235118bcbccd220f5232e",
+    "source": "mame"
+  },
+  "regions": [
+    {
+      "role": "program",
+      "size": 3145728
+    },
+    {
+      "role": "fixed",
+      "size": 131072
+    },
+    {
+      "role": "audio_program",
+      "size": 131072
+    },
+    {
+      "role": "samples",
+      "size": 8388608
+    },
+    {
+      "role": "sprites",
+      "size": 33554432
+    },
+    {
+      "role": "audio_bios",
+      "size": 131072
+    },
+    {
+      "role": "y_zoom",
+      "size": 131072
+    }
+  ],
+  "schema": "mvs-set-manifest/v2",
+  "schema_version": 2,
+  "set_id": "blazstar"
+}

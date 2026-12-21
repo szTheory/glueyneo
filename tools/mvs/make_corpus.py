@@ -50,17 +50,27 @@ SHARED_ROW_NAMES = ("sp-s2.sp1", "sm1.sm1", "000-lo.lo")
 # The five existing public C tables are the compatibility oracle. This fixed
 # order is also the global candidate numbering used by the test-only identity
 # seam: MSX 0, LB2 13, lresort 27, neobombe 36, lastblad 45.
-SET_ORDER = ("mslugx", "lastbld2", "lresort", "neobombe", "lastblad")
+SET_ORDER = (
+    "mslugx", "lastbld2", "lresort", "neobombe", "lastblad",
+    "aof", "blazstar", "fatfury1", "kof2002", "kof98", "magdrop3",
+    "mslug", "pulstar", "samsho2", "shocktr2", "turfmast",
+    "garou", "lbowling", "mslug3", "sengoku3",
+)
+ORACLE_SET_ORDER = SET_ORDER[:5]
 
 ROLE_BY_DATAAREA = {
     "maincpu": "program",
     "fixed": "fixed",
     "audiocpu": "audio_program",
+    "audiocrypt": "audio_program",
     "ymsnd:adpcma": "samples",
     "sprites": "sprites",
     "audiobios": "audio_bios",
     "spritegen:zoomy": "y_zoom",
 }
+# Dataareas that carry descriptors but never a bundle role.
+OPTIONAL_DATAAREAS = ("ymsnd:adpcmb",)
+BOARD_DATAAREAS = ("mcu",)
 ROLE_NUMBER = {
     "bios": 1,
     "program": 2,
@@ -71,8 +81,41 @@ ROLE_NUMBER = {
     "audio_bios": 7,
     "y_zoom": 8,
 }
-TRANSFORM_NUMBER = {"copy": 0, "word_swap": 1, "even": 2, "odd": 3}
-TRANSFORM_C_NAME = {"copy": "COPY", "word_swap": "WORD_SWAP", "even": "EVEN", "odd": "ODD"}
+# Append-only: existing ids 0-3 keep their numbers; 4-9 are added by phase 24.
+TRANSFORM_NUMBER = {
+    "copy": 0, "word_swap": 1, "even": 2, "odd": 3,
+    "word32_swap": 4, "word32": 5,
+    "byte32_lane0": 6, "byte32_lane1": 7,
+    "byte32_lane2": 8, "byte32_lane3": 9,
+}
+TRANSFORM_C_NAME = {
+    "copy": "COPY", "word_swap": "WORD_SWAP", "even": "EVEN", "odd": "ODD",
+    "word32_swap": "WORD32_SWAP", "word32": "WORD32",
+    "byte32_lane0": "BYTE32_LANE0", "byte32_lane1": "BYTE32_LANE1",
+    "byte32_lane2": "BYTE32_LANE2", "byte32_lane3": "BYTE32_LANE3",
+}
+# Written-span stride: how many destination bytes one source byte occupies.
+SPAN_FACTOR = {
+    "copy": 1, "word_swap": 1, "even": 2, "odd": 2,
+    "word32": 2, "word32_swap": 2,
+    "byte32_lane0": 4, "byte32_lane1": 4,
+    "byte32_lane2": 4, "byte32_lane3": 4,
+}
+# The named loadflag table. A flag absent here fails generation; there is no
+# copy fallback. Structural flags are named so they can be rejected explicitly.
+LOADFLAG_TABLE = {
+    None: "copy",
+    "load16_word": "copy",
+    "load16_word_swap": "word_swap",
+    "load16_byte": "even",
+    "load32_byte": "byte32_lane0",
+    "load32_word": "word32",
+    "load32_word_swap": "word32_swap",
+    "continue": "continue",
+    "fill": "fill",
+    "ignore": "ignore",
+}
+STRUCTURAL_LOADFLAGS = ("continue", "fill", "ignore")
 PROFILE_NUMBER = {"shared": 0, "msx": 1, "lb2": 2, "generic": 3}
 # The BIOS region is a fixed board capacity, not a member sum.
 BIOS_REGION_BYTES = 0x80000
@@ -115,17 +158,27 @@ def _hex(value: str) -> int:
 
 
 def transform_for(loadflag: str | None, offset: int) -> str:
-    if loadflag == "load16_word_swap":
-        return "word_swap"
+    if loadflag not in LOADFLAG_TABLE:
+        raise CorpusError(f"unmapped loadflag {loadflag!r}")
+    if loadflag in STRUCTURAL_LOADFLAGS:
+        raise CorpusError(f"structural loadflag {loadflag!r} is not a member transform")
+    transform = LOADFLAG_TABLE[loadflag]
     if loadflag == "load16_byte":
         return "even" if offset % 2 == 0 else "odd"
-    return "copy"
+    if loadflag == "load32_byte":
+        return f"byte32_lane{offset % 4}"
+    return transform
 
 
 def destination_for(offset: int, transform: str) -> int:
-    # Even/odd byte lanes write to the even base address; every other transform
-    # writes at the declared offset.
-    return offset & ~1 if transform in ("even", "odd") else offset
+    # Even/odd byte lanes write to the even base address; 32-bit interleaves
+    # write at a four-byte-aligned base (the lane is carried by the transform
+    # name or the destination bit); every other transform writes at the offset.
+    if transform in ("even", "odd"):
+        return offset & ~1
+    if transform.startswith("byte32_lane") or transform in ("word32", "word32_swap"):
+        return offset & ~3
+    return offset
 
 
 def _placement(source_offset: int, size: int, destination: int,
@@ -173,35 +226,108 @@ def _first_placement(member: dict[str, object]) -> dict[str, object]:
     return member["placements"][0]
 
 
-def parse_xml(xml_path: Path, wanted: set[str]) -> dict[str, list[dict[str, object]]]:
+def _parse_dataarea(area: str, dataarea: ElementTree.Element,
+                    members: list[dict[str, object]],
+                    fills: list[dict[str, object]],
+                    optional: list[dict[str, object]],
+                    board_roles: list[dict[str, object]],
+                    annotations: dict[str, object]) -> None:
+    if area in OPTIONAL_DATAAREAS:
+        for rom in dataarea.findall("rom"):
+            optional.append({
+                "name": rom.get("name", ""),
+                "size": _hex(rom.get("size", "0x0")),
+                "crc32": rom.get("crc", ""),
+                "sha1": rom.get("sha1", ""),
+                "role": "adpcmb",
+            })
+        return
+    if area in BOARD_DATAAREAS:
+        board_roles.append({
+            "role": area,
+            "size": _hex(dataarea.get("size", "0x0")),
+            "load": False,
+        })
+        return
+    role = ROLE_BY_DATAAREA.get(area)
+    if role is None:
+        raise CorpusError(f"unmapped dataarea {area!r}")
+    if area == "audiocrypt":
+        annotations["audio_protection"] = "k2k2-deferred"
+
+    entries = list(dataarea.findall("rom"))
+    index = 0
+    while index < len(entries):
+        rom = entries[index]
+        loadflag = rom.get("loadflag")
+        if loadflag == "fill":
+            size = _hex(rom.get("size", "0x0"))
+            value = _hex(rom.get("value", "0x0")) if rom.get("value") is not None else 0
+            fills.append({"role": role, "size": size, "value": value})
+            index += 1
+            continue
+        if loadflag == "ignore":
+            raise CorpusError("a configured set uses an ignore loadflag")
+        if loadflag == "continue":
+            raise CorpusError("a continue loadflag has no preceding member")
+        transform = transform_for(loadflag, _hex(rom.get("offset", "0x0")))
+        chain: list[tuple[ElementTree.Element, str]] = [(rom, transform)]
+        index += 1
+        while index < len(entries) and entries[index].get("loadflag") == "continue":
+            chain.append((entries[index], chain[-1][1]))
+            index += 1
+        placements: list[dict[str, object]] = []
+        source_offset = 0
+        total_size = 0
+        for entry, entry_transform in chain:
+            entry_size = _hex(entry.get("size", "0x0"))
+            placements.append(_placement(
+                source_offset, entry_size,
+                destination_for(_hex(entry.get("offset", "0x0")), entry_transform),
+                entry_transform))
+            source_offset += entry_size
+            total_size += entry_size
+        members.append(_member(
+            rom.get("name", ""),
+            total_size,
+            rom.get("crc", ""),
+            rom.get("sha1", ""),
+            role,
+            placements,
+        ))
+
+
+def parse_xml(xml_path: Path, wanted: set[str]) -> dict[str, dict[str, object]]:
     root = ElementTree.parse(xml_path).getroot()
     if root.tag != "softwarelist":
         raise CorpusError("pinned metadata root is not a softwarelist")
-    result: dict[str, list[dict[str, object]]] = {}
+    result: dict[str, dict[str, object]] = {}
     for software in root.findall("software"):
         name = software.get("name")
         if name is None or name not in wanted:
             continue
         members: list[dict[str, object]] = []
+        fills: list[dict[str, object]] = []
+        optional: list[dict[str, object]] = []
+        board_roles: list[dict[str, object]] = []
+        annotations: dict[str, object] = {}
         for part in software.findall("part"):
             for dataarea in part.findall("dataarea"):
                 area = dataarea.get("name")
-                role = ROLE_BY_DATAAREA.get(area)
-                if role is None:
-                    raise CorpusError(f"set {name} has an unmapped dataarea {area!r}")
-                for rom in dataarea.findall("rom"):
-                    offset = _hex(rom.get("offset", "0x0"))
-                    transform = transform_for(rom.get("loadflag"), offset)
-                    size = _hex(rom.get("size", "0x0"))
-                    members.append(_member(
-                        rom.get("name", ""),
-                        size,
-                        rom.get("crc", ""),
-                        rom.get("sha1", ""),
-                        role,
-                        [_placement(0, size, destination_for(offset, transform), transform)],
-                    ))
-        result[name] = members
+                if area is None:
+                    raise CorpusError(f"set {name} has an unnamed dataarea")
+                try:
+                    _parse_dataarea(area, dataarea, members, fills, optional,
+                                    board_roles, annotations)
+                except CorpusError as error:
+                    raise CorpusError(f"set {name}: {error}") from error
+        result[name] = {
+            "members": members,
+            "fills": fills,
+            "optional_members": optional,
+            "board_roles": board_roles,
+            "annotations": annotations,
+        }
     return result
 
 
@@ -241,20 +367,25 @@ def parse_shared_rows(shared_path: Path) -> list[dict[str, object]]:
     return rows
 
 
-def _region_sizes(members: list[dict[str, object]]) -> dict[str, int]:
-    sizes = {
-        "program": 0,
-        "fixed": SHARED_REGION_BYTES,
-        "audio_program": SHARED_REGION_BYTES,
-        "samples": 0,
-        "sprites": 0,
-        "audio_bios": SHARED_REGION_BYTES,
-        "y_zoom": SHARED_REGION_BYTES,
-    }
+def region_sizes(members: list[dict[str, object]],
+                 fills: list[dict[str, object]]) -> dict[str, int]:
+    """Written-span extent per role, not the member-size sum.
+
+    Each placement writes ``size * stride(transform)`` bytes starting at its
+    destination; a fill contributes its declared size. The region is the
+    maximum end offset across both, so a gap or a single-lane member sizes
+    correctly instead of summing source bytes.
+    """
+    sizes: dict[str, int] = {}
     for member in members:
         role = str(member["role"])
-        if role in ("program", "samples", "sprites"):
-            sizes[role] += int(member["size"])
+        for placement in member["placements"]:
+            span = int(placement["size"]) * SPAN_FACTOR[str(placement["transform"])]
+            end = int(placement["destination"]) + span
+            sizes[role] = max(sizes.get(role, 0), end)
+    for fill in fills:
+        role = str(fill["role"])
+        sizes[role] = max(sizes.get(role, 0), int(fill["size"]))
     return sizes
 
 
@@ -328,11 +459,17 @@ def build_model(source_dir: Path, config_path: Path) -> dict[str, object]:
         software_name = str(entry.get("software", set_id))
         if software_name not in software:
             raise CorpusError(f"pinned metadata is missing set {software_name}")
-        members = software[software_name]
-        sizes = _region_sizes(members)
+        parsed = software[software_name]
+        members = parsed["members"]
+        fills = parsed["fills"]
+        sizes = region_sizes(members, fills)
+        # Shared board capacities are always present so the catalog and the
+        # importer agree on the audio-BIOS and Y-zoom regions.
+        sizes["audio_bios"] = max(sizes.get("audio_bios", 0), SHARED_REGION_BYTES)
+        sizes["y_zoom"] = max(sizes.get("y_zoom", 0), SHARED_REGION_BYTES)
         regions = [{"role": role, "size": sizes[role]} for role in
                    ("program", "fixed", "audio_program", "samples", "sprites",
-                    "audio_bios", "y_zoom")]
+                    "audio_bios", "y_zoom") if role in sizes]
         sets.append({
             "kind": "set",
             "set_id": set_id,
@@ -342,9 +479,10 @@ def build_model(source_dir: Path, config_path: Path) -> dict[str, object]:
             "declaration": str(entry["declaration"]),
             "bios_ref": str(bios_config["set_id"]),
             "regions": regions,
-            "fills": [],
-            "optional_members": [],
-            "board_roles": [],
+            "fills": fills,
+            "optional_members": parsed["optional_members"],
+            "board_roles": parsed["board_roles"],
+            "annotations": parsed["annotations"],
             "members": members,
         })
 

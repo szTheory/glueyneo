@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -33,7 +34,13 @@ TABLES = GENERATED / "mvs_set_tables_v1.inc"
 CATALOG = GENERATED / "gnset-v1.bin"
 
 PINNED_GNSET_SHA256 = "156b440c8076c3c9ebfeccd9c1d3c8bb2d7f50e3f2788c1dff2a6b3e4e3bf023"
-SET_ORDER = ("mslugx", "lastbld2", "lresort", "neobombe", "lastblad")
+SET_ORDER = (
+    "mslugx", "lastbld2", "lresort", "neobombe", "lastblad",
+    "aof", "blazstar", "fatfury1", "kof2002", "kof98", "magdrop3",
+    "mslug", "pulstar", "samsho2", "shocktr2", "turfmast",
+    "garou", "lbowling", "mslug3", "sengoku3",
+)
+ORACLE_SETS = SET_ORDER[:5]
 EXPECTED_COUNTS = {"mslugx": 13, "lastbld2": 14, "lresort": 9, "neobombe": 9, "lastblad": 14}
 EXPECTED_BASES = {"mslugx": 0, "lastbld2": 13, "lresort": 27, "neobombe": 36, "lastblad": 45}
 SHARED_ROLES = ("bios", "audio_bios", "y_zoom")
@@ -174,6 +181,15 @@ def _schema_errors(value: object, schema: dict, root: dict, path: str = "$") -> 
     return errors
 
 
+def _expected_region_sizes(manifest: dict) -> dict[str, int]:
+    if manifest["kind"] == "bios":
+        return {"bios": 0x80000, "audio_bios": 0x20000, "y_zoom": 0x20000}
+    sizes = make_corpus.region_sizes(manifest["members"], manifest["fills"])
+    sizes["audio_bios"] = max(sizes.get("audio_bios", 0), 0x20000)
+    sizes["y_zoom"] = max(sizes.get("y_zoom", 0), 0x20000)
+    return sizes
+
+
 class CorpusManifestTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -272,6 +288,90 @@ class CorpusManifestTests(unittest.TestCase):
             make_corpus._member("x.p1", 0x100, "00000000", "0" * 40, "program",
                                 [make_corpus._placement(0x10, 0x100, 0, "copy")])
 
+    def test_every_pinned_loadflag_is_named(self) -> None:
+        root = ElementTree.parse(SOURCE / make_corpus.XML_RELATIVE).getroot()
+        flags = {rom.get("loadflag") for rom in root.iter("rom")}
+        self.assertTrue(flags)
+        for flag in flags:
+            with self.subTest(loadflag=flag):
+                self.assertIn(flag, make_corpus.LOADFLAG_TABLE)
+        with self.assertRaises(make_corpus.CorpusError):
+            make_corpus.transform_for("reload", 0)
+        with self.assertRaises(make_corpus.CorpusError):
+            make_corpus.transform_for("ignore", 0)
+
+    def test_continue_chain_program_layout(self) -> None:
+        program = [m for m in self.manifests["samsho2"]["members"]
+                   if m["role"] == "program"]
+        self.assertEqual(len(program), 1)
+        member = program[0]
+        self.assertEqual(member["size"], 0x200000)
+        self.assertEqual(member["placements"], [
+            {"source_offset": 0x000000, "size": 0x100000,
+             "destination": 0x100000, "transform": "word_swap"},
+            {"source_offset": 0x100000, "size": 0x100000,
+             "destination": 0x000000, "transform": "word_swap"},
+        ])
+
+    def test_continue_chain_sprite_layout(self) -> None:
+        member = next(m for m in self.manifests["aof"]["members"]
+                      if m["name"] == "044-c1.c1")
+        self.assertEqual(member["role"], "sprites")
+        self.assertEqual(member["size"], 0x200000)
+        self.assertEqual([(p["source_offset"], p["size"], p["destination"], p["transform"])
+                          for p in member["placements"]],
+                         [(0x000000, 0x100000, 0x000000, "even"),
+                          (0x100000, 0x100000, 0x400000, "even")])
+        odd = next(m for m in self.manifests["aof"]["members"]
+                   if m["name"] == "044-c2.c2")
+        self.assertEqual([p["transform"] for p in odd["placements"]], ["odd", "odd"])
+
+    def test_fill_and_audiocrypt_layout(self) -> None:
+        manifest = self.manifests["kof2002"]
+        self.assertEqual(manifest["fills"], [{"role": "fixed", "size": 0x20000, "value": 0}])
+        self.assertFalse([m for m in manifest["members"] if m["role"] == "fixed"])
+        regions = {r["role"]: r["size"] for r in manifest["regions"]}
+        # The XML dataarea is 0x80000, but the written span is one 0x20000 copy.
+        self.assertEqual(regions["audio_program"], 0x20000)
+        self.assertNotEqual(regions["audio_program"], 0x80000)
+        self.assertEqual(manifest["annotations"], {"audio_protection": "k2k2-deferred"})
+
+    def test_large_fixed_fills(self) -> None:
+        for set_id in ("garou", "mslug3"):
+            manifest = self.manifests[set_id]
+            with self.subTest(set_id=set_id):
+                self.assertEqual(manifest["fills"],
+                                 [{"role": "fixed", "size": 0x80000, "value": 0}])
+                self.assertFalse([m for m in manifest["members"] if m["role"] == "fixed"])
+                regions = {r["role"]: r["size"] for r in manifest["regions"]}
+                self.assertEqual(regions["fixed"], 0x80000)
+
+    def test_optional_and_board_roles(self) -> None:
+        manifest = self.manifests["lbowling"]
+        self.assertEqual([(o["name"], o["size"], o["role"])
+                          for o in manifest["optional_members"]],
+                         [("019-v21.v21", 0x80000, "adpcmb")])
+        self.assertEqual(manifest["board_roles"],
+                         [{"role": "mcu", "size": 0x1000, "load": False}])
+        self.assertNotIn("adpcmb", {m["role"] for m in manifest["members"]})
+
+    def test_system_bios_descriptor(self) -> None:
+        bios = self.manifests[self.bios_id]
+        self.assertEqual(bios["system_bios"],
+                         {"id": "euro", "display_name": "Europe MVS (Ver. 2)", "index": 0})
+
+    def test_span_rule_uses_gaps_not_the_sum(self) -> None:
+        members = [
+            make_corpus._member("sma", 0x40000, "00000000", "0" * 40, "program",
+                                [make_corpus._placement(0, 0x40000, 0xc0000, "word_swap")]),
+            make_corpus._member("p1", 0x400000, "11111111", "1" * 40, "program",
+                                [make_corpus._placement(0, 0x400000, 0x100000, "word_swap")]),
+            make_corpus._member("p2", 0x400000, "22222222", "2" * 40, "program",
+                                [make_corpus._placement(0, 0x400000, 0x500000, "word_swap")]),
+        ]
+        self.assertEqual(make_corpus.region_sizes(members, []), {"program": 0x900000})
+        self.assertNotEqual(make_corpus.region_sizes(members, [])["program"], 0x840000)
+
     def test_shared_row_extraction_is_digest_bound(self) -> None:
         tracked = SOURCE / make_corpus.SHARED_ROWS_RELATIVE
         self.assertEqual(make_corpus.sha256_file(tracked),
@@ -317,11 +417,12 @@ class CorpusManifestTests(unittest.TestCase):
 
     def test_candidate_numbering_matches_the_legacy_seam(self) -> None:
         base = 0
-        for set_id in SET_ORDER:
+        for set_id in ORACLE_SETS:
             manifest = self.manifests[set_id]
             self.assertEqual(len(manifest["members"]), EXPECTED_COUNTS[set_id])
             self.assertEqual(base, EXPECTED_BASES[set_id])
             base += EXPECTED_COUNTS[set_id]
+        self.assertEqual(base, 59)
         self.assertEqual([member["role"] for member in self.manifests[self.bios_id]["members"]],
                          list(SHARED_ROLES))
 
@@ -349,7 +450,7 @@ class CorpusManifestTests(unittest.TestCase):
         self._check_generic_size_rules(text)
 
     def test_fixed_region_is_the_loaded_size(self) -> None:
-        for set_id in SET_ORDER:
+        for set_id in ORACLE_SETS:
             regions = {region["role"]: region["size"] for region in self.manifests[set_id]["regions"]}
             with self.subTest(set_id=set_id):
                 self.assertEqual(regions["fixed"], 0x20000)
@@ -415,19 +516,9 @@ class CorpusManifestTests(unittest.TestCase):
             self.assertEqual(cursor, member["size"], member["name"])
         if manifest["kind"] == "bios":
             self.assertEqual(member_roles, set(SHARED_ROLES))
-            self.assertEqual(set(regions), set(SHARED_ROLES))
         else:
             self.assertFalse(member_roles & set(SHARED_ROLES))
-            self.assertEqual(set(regions), set(make_corpus.ROLE_BY_DATAAREA.values())
-                             - {"bios"})
-        for role, size in regions.items():
-            if role == "bios":
-                self.assertEqual(size, 0x80000)
-            elif role in FIXED_ROLES:
-                self.assertEqual(size, 0x20000)
-            else:
-                self.assertEqual(size, sum(member["size"] for member in members
-                                           if member["role"] == role))
+        self.assertEqual(regions, _expected_region_sizes(manifest))
 
     def _check_msx_docs(self, text: str) -> None:
         rows = _markdown_rows(text, ("Source members", "GNMV region", "Mapping"))
