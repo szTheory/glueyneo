@@ -1975,6 +1975,45 @@ malformed-file exit code. The audit changes no admitted form, clock, flag or bus
 count; the ten committed exclusions are all rejections or superseded-provenance
 mentions of a source the row does not use.
 
+### Phase 26 preservation gate
+
+`tools/owned_cpu/preservation_gate.py` binds the Phase 25 admitted set and the
+65536-opcode classification to one canonical, path-free receipt,
+`experiments/owned_cpu/preservation-gate-26.json`. The receipt is never trusted:
+`check` recomputes every field from the tree and the built binaries on each run.
+It derives the admitted-form denominator and label digest from the SUBSET
+supported-operations table, the owned-CPU CTest inventory from
+`ctest -N -L owned-cpu`, the closed-neighbor control inventory from
+`RUN_TEST` registrations in `tests/owned_cpu/*.c` whose name contains
+`stay_unsupported`, the classification digest from
+`owned_cpu_families --matrix-emit` in a per-invocation temporary file, the
+baseline and ordered delta digests, and the core digest of
+`experiments/owned_cpu/cpu.c`. A mismatch is reported as one line naming the
+receipt field with the observed and recorded values. `check` also runs
+`family_matrix.py check`, so the receipt cannot certify a classification the
+union checker rejects.
+
+The `owned_cpu_preservation_gate` case runs the recomputing check and
+`owned_cpu_preservation_gate_controls` runs the self-test, which copies the
+small inputs into a temporary tree and proves failure for a removed CTest case,
+a renamed neighbor control, a changed SUBSET row label, a mutated matrix emit,
+an unknown receipt field, a non-canonical receipt number and a missing baseline
+or delta. Run them with:
+
+```sh
+python3 tools/owned_cpu/preservation_gate.py check \
+  --build-dir build/owned-debug-isolated \
+  --receipt experiments/owned_cpu/preservation-gate-26.json
+python3 tools/owned_cpu/preservation_gate.py --list \
+  --build-dir build/owned-debug-isolated
+python3 tools/owned_cpu/preservation_gate.py --self-test
+ctest --preset owned-debug-isolated --no-tests=error \
+  -R '^owned_cpu_preservation_gate(_controls)?$' --output-on-failure
+```
+
+The gate adds no admitted form, clock value, flag, bus count or closed
+neighbor; it only proves the existing set at the current source identity.
+
 ### SingleStepTests/m68000 comparison (test-only, MAME-derived)
 
 The pinned MIT `SingleStepTests/m68000` subset under

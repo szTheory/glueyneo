@@ -587,6 +587,29 @@ add_test(NAME owned_cpu_timing_citations_controls
 set_tests_properties(owned_cpu_timing_citations_controls PROPERTIES
   LABELS "owned-cpu;owned-evidence-control"
   TIMEOUT 120)
+add_test(NAME owned_cpu_preservation_gate
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/preservation_gate.py
+          check
+          --build-dir ${CMAKE_BINARY_DIR}
+          --receipt ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/preservation-gate-26.json
+          --subset ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/SUBSET.md
+          --oracle ${PROJECT_SOURCE_DIR}/tests/owned_cpu/ORACLE.md
+          --baseline ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/opcode-classification-v1.txt
+          --delta ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/opcode-classification-delta-25-02.txt
+          --delta ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/opcode-classification-delta-25-03.txt
+          --delta ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/opcode-classification-delta-25-04.txt
+          --delta ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/opcode-classification-delta-25-05.txt
+          --delta ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/opcode-classification-delta-25-06.txt
+          --delta ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/opcode-classification-delta-25-09.txt)
+set_tests_properties(owned_cpu_preservation_gate PROPERTIES
+  LABELS "owned-cpu;owned-evidence"
+  TIMEOUT 120)
+add_test(NAME owned_cpu_preservation_gate_controls
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/preservation_gate.py
+          --self-test)
+set_tests_properties(owned_cpu_preservation_gate_controls PROPERTIES
+  LABELS "owned-cpu;owned-evidence-control"
+  TIMEOUT 180)
 add_test(NAME owned_cpu_inventory
   COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/owned_cpu/test_inventory.py)
 set_tests_properties(owned_cpu_inventory PROPERTIES
