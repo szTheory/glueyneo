@@ -18,6 +18,10 @@ MUTATIONS = (
      "tst_byte_data_alterable_memory_wrong_postincrement_cycle_expectation:"
      "FAIL: Expected 9 Was 8",
      "wrong TST.B postincrement family cycle expectation"),
+    ("--mutate-family-clear-byte",
+     "clr_byte_data_alterable_memory_wrong_postincrement_cycle_expectation:"
+     "FAIL: Expected 13 Was 12",
+     "wrong CLR.B postincrement family cycle expectation"),
 )
 DENOMINATOR = "Unity denominator: expected=1 observed=1"
 
@@ -54,11 +58,14 @@ def self_test():
                 for broken in (good + "2 Tests 0 Failures 0 Ignored\n",
                                good + DENOMINATOR + "\n",
                                good.replace("Expected 9", "Expected 10")
-                                   .replace("Expected 21", "Expected 22"),
+                                   .replace("Expected 21", "Expected 22")
+                                   .replace("Expected 13", "Expected 14"),
                                good.replace("tst_byte_data_alterable_memory",
                                             "not_tst_byte_data_alterable_memory")
                                    .replace("move_pc_indexed_to_displacement",
-                                            "not_move_pc_indexed_to_displacement"),
+                                            "not_move_pc_indexed_to_displacement")
+                                   .replace("clr_byte_data_alterable_memory",
+                                            "not_clr_byte_data_alterable_memory"),
                                good.replace("1 Tests", "2 Tests"),
                                good.replace("0 Ignored", "1 Ignored"),
                                good.replace("expected=1 observed=1",

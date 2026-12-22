@@ -484,6 +484,11 @@ add_test(NAME owned_cpu_family_test_byte
 set_tests_properties(owned_cpu_family_test_byte PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 120)
+add_test(NAME owned_cpu_family_clear_byte
+  COMMAND owned_cpu_families --family-clear-byte)
+set_tests_properties(owned_cpu_family_clear_byte PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 120)
 add_test(NAME owned_cpu_family_negative
   COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/owned_cpu/negative_families.py
           $<TARGET_FILE:owned_cpu_families>)

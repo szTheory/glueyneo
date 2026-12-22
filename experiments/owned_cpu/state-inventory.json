@@ -1414,7 +1414,7 @@
   "schema_version": 1,
   "scope": "Private MC68000 owned-core acceptance experiment; current compile closure only.",
   "source_hashes": {
-    "experiments/owned_cpu/CMakeLists.txt": "a15090e334c1596b6396f6042aa2821f6dbf07dbd4c02ed36e2d941f5f5e6671",
+    "experiments/owned_cpu/CMakeLists.txt": "3f89dfd655a26151fd9dd2dd76d87355b33981562800b8105d7fb20d61c4c24b",
     "experiments/owned_cpu/cpu.c": "76f50dd51d7012ff935b43a30f82664fc45136ceb2093b621769218d52d7b9d0",
     "experiments/owned_cpu/cpu.h": "44412686da4ec9c4faecdad696be9f74386d7b390fd01ad12e9ad09c518d92d8",
     "experiments/owned_cpu/opcode-classification-v1.txt": "9ede94e2ea4f716437f3d49545ec180ac249f6d3f078c19bc9657a26ba35b28d",
@@ -1425,7 +1425,7 @@
     "tests/owned_cpu/negative.py": "2f2cf4a75ba8078e09d5a7eae98181f574c5add8a030b58ab8aa741a9a3f863e",
     "tests/owned_cpu/test_cold.c": "e2bcb33eea1a24cdc8c0a5340928e4b5d3705b4f0649b6299c370d5560e26d63",
     "tests/owned_cpu/test_diagnostic.c": "932048abcda82d7db5165d5b465ffd3522515f639a0a84eb420aeadc718a1918",
-    "tests/owned_cpu/test_families.c": "ff85515d3e6a296ed06dc9ac7c85587a8fd323af82cef975e6e06d49008ae0fd",
+    "tests/owned_cpu/test_families.c": "9b1617e32a76274a50672ab125233d04519db22e5a5a1564e0fdb2ed6d56611e",
     "tests/owned_cpu/test_families.py": "0462c27ba093f945af9d5d40cce38911313b7cfb0eb7b6f36267e50bbc8adbdd",
     "tests/owned_cpu/test_faults.c": "537231dd1c91c04903eb7c0d4159f8a539eb410d1fcff93ea5710eb292f6c723",
     "tests/owned_cpu/test_inventory.py": "921d43b866fbbf780772332fcb9584384cbe8b08a5698f96e0f5a6744566f4c2",
