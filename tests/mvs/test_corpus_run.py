@@ -23,6 +23,7 @@ for _path in (ROOT, ROOT / "tools", ROOT / "tools/mvs"):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
+import breadth_ladder  # noqa: E402
 import corpus_run as corpus  # noqa: E402
 import private_paths  # noqa: E402
 import public_content  # noqa: E402
@@ -195,6 +196,7 @@ class EndToEndCorpusTests(unittest.TestCase):
                 "--baseline-v2", str(directory / "baseline-v2.json"),
                 "--delta", str(directory / "delta.json"),
                 "--delta-before", str(directory / "baseline-v1.json"),
+                "--breadth", str(directory / "breadth.json"),
                 "--scratch-parent", str(scratch),
                 "--workers", "1",
             ])
@@ -227,7 +229,8 @@ class EndToEndCorpusTests(unittest.TestCase):
                  "after": v2["counts"]["run_outcome"]})
             for path in (directory / "baseline-v1.json",
                          directory / "baseline-v2.json",
-                         directory / "delta.json"):
+                         directory / "delta.json",
+                         directory / "breadth.json"):
                 data = path.read_bytes()
                 self.assertEqual(public_content.scan_bytes(
                     data, f"corpus/coverage/{path.name}")["findings"], [])
@@ -236,6 +239,19 @@ class EndToEndCorpusTests(unittest.TestCase):
             corpus.validate_baseline(json.loads(
                 (ROOT / "corpus/baseline/corpus-v1.json").read_text(
                     encoding="utf-8")))
+
+            aggregate = json.loads(
+                (directory / "aggregate.json").read_text(encoding="utf-8"))
+            breadth_record = json.loads(
+                (directory / "breadth.json").read_text(encoding="utf-8"))
+            breadth_ladder.validate_breadth(breadth_record)
+            self.assertEqual(breadth_record["schema"], breadth_ladder.BREADTH_SCHEMA)
+            self.assertEqual(breadth_record["inventory_id"], aggregate["inventory_id"])
+            self.assertEqual(breadth_record["run_id"], aggregate["run_id"])
+            self.assertEqual(breadth_record["missing"], 0)
+            self.assertEqual(breadth_record["covered"], aggregate["covered"])
+            self.assertEqual([rung["name"] for rung in breadth_record["rungs"]],
+                             list(breadth_ladder.RUNGS))
 
     def _cli_base(self, directory: Path) -> list[str]:
         inventory, overlay = self._workspace(directory)
@@ -488,6 +504,108 @@ class PartialRunTests(unittest.TestCase):
         self.assertEqual(sum(result.aggregate["counts"].values()), 1)
         self.assertEqual(len(result.matrix["errors"]), 1)
         self.assertEqual(result.matrix["errors"][0]["opaque_id"], "t-0002")
+
+
+def _synthetic_breadth() -> dict:
+    """A minimal valid breadth record from synthetic receipts."""
+    plan = _plan(active_frames=600, frame_inputs="0:0x20,1:0x0",
+                 capture_frames=[0, 1])
+    titles = [{"opaque_id": "t-0001", "public_set_id": "mslugx"},
+              {"opaque_id": "t-0002", "public_set_id": None}]
+    inventory = {
+        "schema": corpus.INVENTORY_SCHEMA,
+        "inventory_id": corpus.inventory_digest(titles),
+        "frozen_at": "2026-12-20",
+        "denominator": len(titles),
+        "titles": titles,
+    }
+    records = {}
+    for title in titles:
+        receipt = _receipt(plan, frames_completed=600, video_frames=2,
+                           video_nonzero=True)
+        receipt["classification"] = runner.classify(receipt, plan)
+        records[title["opaque_id"]] = {
+            "opaque_id": title["opaque_id"],
+            "public_set_id": title["public_set_id"],
+            "plan": plan,
+            "plan_sha256": runner.plan_sha256(plan),
+            "receipt": receipt,
+        }
+    return breadth_ladder.build_breadth(inventory, records)
+
+
+class BreadthPrivacyTests(unittest.TestCase):
+    """The breadth record is an allow-list proven by mutation controls."""
+
+    def test_private_path_in_a_public_set_id_is_rejected(self) -> None:
+        artifact = _synthetic_breadth()
+        artifact["rungs"][0]["public_titles"][0]["set_id"] = \
+            "/Users/private/game.zip"
+        with self.assertRaises(breadth_ladder.BreadthError):
+            breadth_ladder.validate_breadth(artifact)
+
+    def test_hash_shaped_evidence_is_rejected(self) -> None:
+        artifact = _synthetic_breadth()
+        artifact["deferred_classes"][0]["evidence"] = "a" * 64
+        with self.assertRaises(breadth_ladder.BreadthError):
+            breadth_ladder.validate_breadth(artifact)
+
+    def test_anonymous_row_keyed_by_an_opaque_id_is_rejected(self) -> None:
+        artifact = _synthetic_breadth()
+        artifact["rungs"][0]["anonymous_titles"] = [{"opaque_id": "t-0001"}]
+        with self.assertRaises(breadth_ladder.BreadthError):
+            breadth_ladder.validate_breadth(artifact)
+
+    def test_unknown_key_is_rejected(self) -> None:
+        artifact = _synthetic_breadth()
+        artifact["extra"] = 1
+        with self.assertRaises(breadth_ladder.BreadthError):
+            breadth_ladder.validate_breadth(artifact)
+
+    def test_broken_denominator_chain_is_rejected(self) -> None:
+        artifact = _synthetic_breadth()
+        artifact["rungs"][1]["denominator"] += 1
+        with self.assertRaises(breadth_ladder.BreadthError):
+            breadth_ladder.validate_breadth(artifact)
+
+    def test_non_zero_missing_is_rejected(self) -> None:
+        artifact = _synthetic_breadth()
+        artifact["missing"] = 1
+        with self.assertRaises(breadth_ladder.BreadthError):
+            breadth_ladder.validate_breadth(artifact)
+
+
+class BreadthPartialRunTests(unittest.TestCase):
+    """A partial run never writes a short breadth record."""
+
+    def test_a_partial_run_with_breadth_fails_instead_of_writing(self) -> None:
+        def qualify(plan, *, plan_digest, game, bios, set_ref):
+            receipt = _receipt(plan)
+            receipt["set_ref"] = set_ref
+            receipt["classification"] = runner.classify(receipt, plan)
+            return receipt
+
+        with tempfile.TemporaryDirectory(prefix="corpus-breadth-partial-") as temp:
+            directory = Path(temp)
+            (directory / "game.zip").write_bytes(b"")
+            (directory / "bios.zip").write_bytes(b"")
+            (directory / "plan.json").write_bytes(
+                runner.canonical_json_bytes(_plan()))
+            inventory = _load_fixture(INVENTORY_FIXTURE)
+            overlay = _load_fixture(OVERLAY_FIXTURE)
+            overlay["titles"]["t-0002"]["game"] = "missing.zip"
+            scratch = directory / "scratch"
+            scratch.mkdir()
+            with self.assertRaises(breadth_ladder.BreadthError):
+                corpus.run_corpus(
+                    inventory, overlay, directory, importer=Path("unused"),
+                    qualifier=Path("unused"), core=Path("unused"), catalog=None,
+                    repo_root=ROOT, workers=1, scratch_parent=scratch,
+                    matrix_dir=directory / "matrix",
+                    aggregate_path=directory / "aggregate.json",
+                    breadth_path=directory / "breadth.json",
+                    qualify=qualify, allow_partial=True)
+            self.assertFalse((directory / "breadth.json").exists())
 
 
 def _valid_aggregate() -> dict:

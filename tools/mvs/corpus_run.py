@@ -222,6 +222,7 @@ class CorpusResult:
 
     aggregate: dict[str, Any]
     matrix: dict[str, Any]
+    breadth: dict[str, Any] | None = None
     scratch_paths: list[Path] = field(default_factory=list)
 
 
@@ -1484,6 +1485,7 @@ def run_corpus(inventory: dict[str, Any], overlay: dict[str, Any],
                matrix_dir: Path,
                aggregate_path: Path | None = None,
                aggregate_v2_path: Path | None = None,
+               breadth_path: Path | None = None,
                family_map: FamilyMap | None = None,
                qualify: Qualify | None = None,
                allow_partial: bool = False) -> CorpusResult:
@@ -1551,7 +1553,13 @@ def run_corpus(inventory: dict[str, Any], overlay: dict[str, Any],
         write_aggregate(aggregate, aggregate_path)
     if aggregate_v2_path is not None:
         write_aggregate_v2(aggregate, aggregate_v2_path, family_map)
-    return CorpusResult(aggregate=aggregate, matrix=matrix,
+    breadth = None
+    if breadth_path is not None:
+        # Imported here: breadth_ladder imports this module at load time.
+        import breadth_ladder
+        breadth = breadth_ladder.build_breadth(inventory, records)
+        breadth_ladder.write_breadth(breadth, breadth_path)
+    return CorpusResult(aggregate=aggregate, matrix=matrix, breadth=breadth,
                         scratch_paths=scratch_paths)
 
 
@@ -1568,6 +1576,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--matrix-dir", required=True)
     parser.add_argument("--aggregate")
     parser.add_argument("--aggregate-v2")
+    parser.add_argument("--breadth")
     parser.add_argument("--family-map")
     parser.add_argument("--baseline")
     parser.add_argument("--baseline-v2")
@@ -1616,6 +1625,8 @@ def main(argv: list[str] | None = None) -> int:
                             if arguments.aggregate else None),
             aggregate_v2_path=(Path(arguments.aggregate_v2)
                                if arguments.aggregate_v2 else None),
+            breadth_path=(Path(arguments.breadth)
+                          if arguments.breadth else None),
             family_map=family_map,
             allow_partial=arguments.allow_partial)
         if arguments.baseline:
