@@ -701,12 +701,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/mvs/test_mvs_catalog.c",
-      "sha256": "9d89faba220863e802b02202517f68b9d624acadea16e38bb643d0f71bb2c232",
-      "bytes": 91373,
+      "sha256": "d1a64a77d43e4409b5db13365122f1740cd0b1ccac98108e600a7c06b8abfdb4",
+      "bytes": 93640,
       "kind": "test-source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "dfda83f4580af270121b230ff82e59b180cf980d",
+      "source_revision": "5133c1f39a5b95a45395ea7685c11e0b6294ba8e",
       "provenance": "Original Glueyneo catalog contract, bounded GNSET loader and whole-region transform controls; synthetic public fixtures only, no game or production BIOS bytes.",
       "notice": "LICENSE"
     },
