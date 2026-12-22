@@ -617,9 +617,12 @@ add_test(NAME owned_cpu_ordering_matrix
           --build-dir ${CMAKE_BINARY_DIR}
           --oracle ${PROJECT_SOURCE_DIR}/tests/owned_cpu/ORACLE.md
           --subset ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/SUBSET.md)
+# The tool allows 180 seconds per owning executable and runs up to three of
+# them, so the case budget must exceed that worst case instead of pre-empting
+# the tool's own named timeout finding.
 set_tests_properties(owned_cpu_ordering_matrix PROPERTIES
   LABELS "owned-cpu;owned-evidence"
-  TIMEOUT 180)
+  TIMEOUT 720)
 add_test(NAME owned_cpu_ordering_matrix_controls
   COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/ordering_matrix.py
           --self-test)

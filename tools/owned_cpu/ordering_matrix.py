@@ -164,10 +164,10 @@ def require_exact_fields(document: Any, fields: frozenset[str], label: str) -> N
 
 def validate_matrix(document: Any) -> dict[str, Any]:
     require_exact_fields(document, TOP_FIELDS, "matrix record")
-    if document["schema"] != MATRIX_SCHEMA:
+    if type(document["schema"]) is not int or document["schema"] != MATRIX_SCHEMA:
         raise GateError(
             f"matrix schema is {document['schema']!r}, expected {MATRIX_SCHEMA}")
-    if document["phase"] != MATRIX_PHASE:
+    if type(document["phase"]) is not int or document["phase"] != MATRIX_PHASE:
         raise GateError(f"matrix phase is {document['phase']!r}, expected {MATRIX_PHASE}")
     if document["requirement"] != MATRIX_REQUIREMENT:
         raise GateError(
@@ -241,16 +241,21 @@ def validate_matrix(document: Any) -> dict[str, Any]:
     return document
 
 
-def load_matrix(path: Path) -> dict[str, Any]:
+def load_matrix(path: Path, *, require_canonical: bool = False) -> dict[str, Any]:
     if not path.is_file():
         raise GateError(f"missing matrix record {repository_path(path)}")
     try:
-        document = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as error:
-        raise GateError(f"malformed matrix record {repository_path(path)}: {error}") from error
+        text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as error:
         raise GateError(f"cannot read matrix record {repository_path(path)}: {error}") from error
-    return validate_matrix(document)
+    try:
+        document = json.loads(text)
+    except json.JSONDecodeError as error:
+        raise GateError(f"malformed matrix record {repository_path(path)}: {error}") from error
+    document = validate_matrix(document)
+    if require_canonical and canonical_json(document) != text:
+        raise GateError(f"matrix record {repository_path(path)} is not canonical JSON")
+    return document
 
 
 # ---------------------------------------------------------------------------
@@ -618,7 +623,7 @@ def report(record: dict[str, Any], result: dict[str, Any]) -> int:
 
 
 def command_check(options: argparse.Namespace) -> int:
-    record = load_matrix(Path(options.matrix))
+    record = load_matrix(Path(options.matrix), require_canonical=True)
     result = check_record(
         record, root=ROOT, build_dir=Path(options.build_dir),
         oracle=Path(options.oracle), subset=Path(options.subset))

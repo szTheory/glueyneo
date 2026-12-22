@@ -109,7 +109,8 @@ UNSUPPORTED_FIELDS = frozenset(("suite", "reason"))
 TEST_NAME = re.compile(r"^[A-Za-z0-9_]+$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 REVISION = re.compile(r"^[0-9a-f]{40}$")
-CTEST_TEST = re.compile(r"^\s*Test\s+#\d+:\s+(\S+)\s*$")
+CTEST_TEST = re.compile(r"^\s*Test\s+#\d+:\s+(.+?)\s*$")
+CTEST_DISABLED = " (Disabled)"
 CTEST_TOTAL = re.compile(r"^Total Tests:\s*(\d+)\s*$")
 
 
@@ -233,8 +234,10 @@ def parse_receipt_text(text: str, label: str) -> dict[str, Any]:
 def load_receipt(path: Path) -> dict[str, Any]:
     try:
         text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError) as error:
+    except FileNotFoundError as error:
         raise FileNotFoundError(repository_path(path)) from error
+    except (OSError, UnicodeError) as error:
+        raise GateError(f"cannot read receipt {repository_path(path)}: {error}") from error
     return parse_receipt_text(text, repository_path(path))
 
 
@@ -259,7 +262,10 @@ def ctest_inventory(build_dir: Path) -> set[str]:
     for line in result.stdout.splitlines():
         match = CTEST_TEST.match(line)
         if match is not None:
-            names.append(match.group(1))
+            name = match.group(1)
+            if name.endswith(CTEST_DISABLED):
+                name = name[:-len(CTEST_DISABLED)].rstrip()
+            names.append(name)
             continue
         total_match = CTEST_TOTAL.match(line.strip())
         if total_match is not None:

@@ -71,7 +71,8 @@ RUN_TEST = re.compile(r"RUN_TEST\(([A-Za-z0-9_]+)\)")
 BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.S)
 LINE_COMMENT = re.compile(r"//[^\n]*")
 PREPROCESSOR = re.compile(r"^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)$")
-CTEST_TEST = re.compile(r"^\s*Test\s+#\d+:\s+(\S+)\s*$")
+CTEST_TEST = re.compile(r"^\s*Test\s+#\d+:\s+(.+?)\s*$")
+CTEST_DISABLED = " (Disabled)"
 CTEST_TOTAL = re.compile(r"^Total Tests:\s*(\d+)\s*$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 REVISION = re.compile(r"^[0-9a-f]{40}$")
@@ -99,6 +100,10 @@ class GateError(RuntimeError):
 
 class BuildArtifactError(RuntimeError):
     """A required build artifact is missing or unusable (exit 1)."""
+
+
+class FindingError(RuntimeError):
+    """A checked artifact disagrees with the receipt (exit 1)."""
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -198,7 +203,10 @@ def parse_ctest_names(text: str, *, label: str) -> tuple[list[str], int]:
     for line in text.splitlines():
         match = CTEST_TEST.match(line)
         if match is not None:
-            names.append(match.group(1))
+            name = match.group(1)
+            if name.endswith(CTEST_DISABLED):
+                name = name[:-len(CTEST_DISABLED)].rstrip()
+            names.append(name)
             continue
         total_match = CTEST_TOTAL.match(line.strip())
         if total_match is not None:
@@ -497,7 +505,7 @@ def union_check(build_dir: Path, baseline: Path) -> None:
         raise BuildArtifactError(f"cannot run family_matrix.py: {error}") from error
     if result.returncode != 0:
         detail = (result.stderr or result.stdout).strip().replace("\n", " | ")
-        raise GateError(
+        raise FindingError(
             f"classification_union_check: family_matrix.py check exited "
             f"{result.returncode}: {detail}")
 
@@ -641,11 +649,17 @@ def self_test() -> dict[str, Any]:
         # Synthetic build-derived inputs so the self-test needs no real build tree.
         ctest_text = (
             "Test #1: owned_cpu_alpha\n"
-            "Test #2: owned_cpu_beta\n"
-            "Total Tests: 2\n")
+            "Test #2: owned_cpu_beta (Disabled)\n"
+            "Test #3: owned_cpu gamma\n"
+            "Total Tests: 3\n")
         names, total = parse_ctest_names(ctest_text, label="synthetic ctest")
         if total != len(names):
             raise RuntimeError("synthetic ctest total does not match its names")
+        if names != ["owned_cpu_alpha", "owned_cpu_beta", "owned_cpu gamma"]:
+            raise RuntimeError(
+                "synthetic ctest parsing did not keep a spaced name or strip the "
+                f"disabled suffix: {names!r}")
+        controls.append("a spaced name is kept and a disabled suffix is stripped")
         matrix = tree / "matrix.txt"
         matrix.write_text("synthetic-matrix\n", encoding="utf-8")
 
@@ -816,6 +830,9 @@ def main(argv: list[str] | None = None) -> int:
         return command_check(options)
     except FileNotFoundError as error:
         print(f"FAIL: receipt: missing {error}", file=sys.stderr)
+        return 1
+    except FindingError as error:
+        print(f"FAIL: {error}", file=sys.stderr)
         return 1
     except BuildArtifactError as error:
         print(f"FAIL: build: {error}", file=sys.stderr)
