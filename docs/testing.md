@@ -1882,6 +1882,19 @@ the newly surfaced opcode is recorded as an open family, not silently treated as
 closed. This is again a fault-count delta, not a title-pass claim, and the
 private matrix behind this observation stays outside Git and CI.
 
+Local observation, 2026-12-22 (batch `25-04`, the measured
+`clear_byte_data_alterable_memory` family): the rerun moved that family from 2
+faults to 0 and recorded `closed_families:
+["clear_byte_data_alterable_memory"]`. Two titles that had faulted on
+`CLR.B (An)+` advanced: one surfaced `TST.W (An)+` (the `tst` family rose from 1
+to 2) and one surfaced a `system` opcode, recorded as a new family. The
+classification totals were unchanged at 4 `board_fault`, 3 `budget_exhausted`,
+6 `pass` and 6 `unsupported_cpu_encoding`, because both titles remain
+`unsupported_cpu_encoding` faults on a different opcode. The newly surfaced
+opcodes are recorded as open families, not silently treated as closed. This is
+again a fault-count delta, not a title-pass claim, and the private matrix behind
+this observation stays outside Git and CI.
+
 The sanitizer lanes select an explicit `sdk_*` regex and do not collect any
 corpus case, so `SANITIZER_EXPECTED_TESTS` stays at its current 13/3. The generator
 itself (`python3 tools/mvs/make_corpus.py verify`) is offline and reads only the
