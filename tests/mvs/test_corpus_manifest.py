@@ -482,6 +482,22 @@ class CorpusManifestTests(unittest.TestCase):
         self.assertIn("static const gn_mvs_catalog_fill gn_generated_fills[]", text)
         self.assertIn("static const gn_mvs_set_catalog gn_generated_catalog", text)
 
+    def test_word32_swap_member_emits_a_defined_transform_symbol(self) -> None:
+        """WR-01: a manifest member using a phase-24 transform emits the bare
+        ``TRANSFORM_<NAME>`` token the catalog translation unit defines."""
+        member = {
+            "name": "999-p1.p1", "size": 4, "role": "program",
+            "crc32": "00000000", "sha1": "0" * 40,
+            "placements": [{"source_offset": 0, "size": 4,
+                            "destination": 0, "transform": "word32_swap"}],
+        }
+        row = make_corpus._c_member(member)
+        self.assertIn("TRANSFORM_WORD32_SWAP", row)
+        catalog_source = (ROOT / "src/host/mvs_set_catalog.c").read_text(
+            encoding="utf-8")
+        self.assertIn("TRANSFORM_WORD32_SWAP = GN_MVS_TRANSFORM_WORD32_SWAP",
+                      catalog_source)
+
     def test_v2_catalog_header_counts(self) -> None:
         data = CATALOG_V2_BIN.read_bytes()
         self.assertEqual(data[:6], b"GNSET\0")

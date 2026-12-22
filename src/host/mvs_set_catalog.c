@@ -9,7 +9,25 @@
  * directly as well would redefine every legacy table in this translation
  * unit. */
 typedef gn_mvs_catalog_member source_member;
-enum { TRANSFORM_COPY, TRANSFORM_WORD_SWAP, TRANSFORM_EVEN, TRANSFORM_ODD };
+/* The generator emits bare `TRANSFORM_<NAME>` tokens for every manifest
+ * transform name, so each one must be defined in this translation unit (the
+ * only one that includes the generated table). Bind every symbol to the
+ * persisted macro id so the emitted row and the runtime transform table can
+ * never drift. */
+enum {
+    TRANSFORM_COPY = GN_MVS_TRANSFORM_COPY,
+    TRANSFORM_WORD_SWAP = GN_MVS_TRANSFORM_WORD_SWAP,
+    TRANSFORM_EVEN = GN_MVS_TRANSFORM_EVEN,
+    TRANSFORM_ODD = GN_MVS_TRANSFORM_ODD,
+    TRANSFORM_WORD32_SWAP = GN_MVS_TRANSFORM_WORD32_SWAP,
+    TRANSFORM_WORD32 = GN_MVS_TRANSFORM_WORD32,
+    TRANSFORM_BYTE32_LANE0 = GN_MVS_TRANSFORM_BYTE32_LANE0,
+    TRANSFORM_BYTE32_LANE1 = GN_MVS_TRANSFORM_BYTE32_LANE1,
+    TRANSFORM_BYTE32_LANE2 = GN_MVS_TRANSFORM_BYTE32_LANE2,
+    TRANSFORM_BYTE32_LANE3 = GN_MVS_TRANSFORM_BYTE32_LANE3,
+};
+_Static_assert(TRANSFORM_WORD32_SWAP == GN_MVS_TRANSFORM_WORD32_SWAP,
+               "generated word32_swap symbol must match the persisted id");
 #include "../../corpus/generated/mvs_set_catalog_v2.inc"
 
 #define CATALOG_COUNT(table) (sizeof(table) / sizeof((table)[0]))
