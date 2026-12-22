@@ -689,6 +689,17 @@ file, in addition to fixture recipes with separate provenance.
       "notice": "LICENSE"
     },
     {
+      "path": "tests/mvs/cmc_vectors.h",
+      "sha256": "96ec3a573e33910e42154ef59ae0451d206e7728c393f483b61e49aad24641bb",
+      "bytes": 104515,
+      "kind": "test-source",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "dfda83f4580af270121b230ff82e59b180cf980d",
+      "provenance": "Generated CMC42/CMC50 synthetic vector header written by tools/mvs/cmc_reference.py; every input byte follows the documented formula, with no game ROM, BIOS, capture or private media bytes.",
+      "notice": "LICENSE"
+    },
+    {
       "path": "tests/mvs/test_mvs_catalog.c",
       "sha256": "9d89faba220863e802b02202517f68b9d624acadea16e38bb643d0f71bb2c232",
       "bytes": 91373,
@@ -1815,6 +1826,17 @@ file, in addition to fixture recipes with separate provenance.
       "rights": "affirmative",
       "source_revision": "0a0d099afe63249c96610f8afebfc1e496edb58f",
       "provenance": "original Glueyneo test work",
+      "notice": "LICENSE"
+    },
+    {
+      "path": "tests/mvs/test_corpus_protection.py",
+      "sha256": "1e52db0bc148d762d6f1a8148fe3a773fccfa4bd2f25f64e79f68fcb0561c710",
+      "bytes": 19013,
+      "kind": "test-source",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "dfda83f4580af270121b230ff82e59b180cf980d",
+      "provenance": "Original Glueyneo generation, catalog-agreement and CMC table/vector protection tests; synthetic formula-derived vectors only, no game, BIOS, capture or private media bytes.",
       "notice": "LICENSE"
     },
     {
