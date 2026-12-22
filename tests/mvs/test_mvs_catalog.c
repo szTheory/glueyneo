@@ -371,6 +371,35 @@ static void check_transforms(void) {
     CHECK(!gn_mvs_transform_implemented(GN_MVS_TRANSFORM_WORD32));
     CHECK(!gn_mvs_transform_implemented(GN_MVS_TRANSFORM_BYTE32_LANE0));
     CHECK(!gn_mvs_transform_implemented(GN_MVS_TRANSFORM_UNKNOWN));
+    /* The region-transform id space is separate from the placement space. */
+    CHECK(gn_mvs_region_transform_id("cmc42_gfx") ==
+          GN_MVS_REGION_TRANSFORM_CMC42_GFX);
+    CHECK(gn_mvs_region_transform_id("cmc50_gfx") ==
+          GN_MVS_REGION_TRANSFORM_CMC50_GFX);
+    CHECK(gn_mvs_region_transform_id("sfix_generate") ==
+          GN_MVS_REGION_TRANSFORM_SFIX_GENERATE);
+    CHECK(gn_mvs_region_transform_id("sfix_generate_512k") ==
+          GN_MVS_REGION_TRANSFORM_SFIX_GENERATE_512K);
+    CHECK(gn_mvs_region_transform_id("not-a-region-transform") ==
+          GN_MVS_REGION_TRANSFORM_UNKNOWN);
+    CHECK(gn_mvs_region_transform_id(NULL) ==
+          GN_MVS_REGION_TRANSFORM_UNKNOWN);
+    CHECK(gn_mvs_region_transform_known(GN_MVS_REGION_TRANSFORM_CMC42_GFX));
+    CHECK(gn_mvs_region_transform_known(GN_MVS_REGION_TRANSFORM_SFIX_GENERATE));
+    CHECK(!gn_mvs_region_transform_known(GN_MVS_REGION_TRANSFORM_UNKNOWN));
+    CHECK(gn_mvs_region_transform_implemented(
+        GN_MVS_REGION_TRANSFORM_SFIX_GENERATE));
+    /* Recognized but unimplemented: fail closed, never a silent copy. */
+    CHECK(!gn_mvs_region_transform_implemented(
+        GN_MVS_REGION_TRANSFORM_CMC42_GFX));
+    CHECK(!gn_mvs_region_transform_implemented(
+        GN_MVS_REGION_TRANSFORM_SFIX_GENERATE_512K));
+    CHECK(!gn_mvs_region_transform_implemented(
+        GN_MVS_REGION_TRANSFORM_UNKNOWN));
+    /* A region id is never a placement id, and vice versa. */
+    CHECK(gn_mvs_transform_id("sfix_generate") == GN_MVS_TRANSFORM_UNKNOWN);
+    CHECK(gn_mvs_region_transform_id("copy") ==
+          GN_MVS_REGION_TRANSFORM_UNKNOWN);
 }
 
 static void check_region_transforms(void);
@@ -860,6 +889,34 @@ static void sfix_reference(const uint8_t *source, uint32_t source_size,
     }
 }
 
+/* Every rejected descriptor list must publish no bytes at all, so a partial
+ * application can never be observed. */
+static void expect_region_rejection(
+    gn_mvs_catalog_member *game_member, zip_member *game_entry,
+    gn_mvs_catalog_member *bios_members,
+    const gn_mvs_catalog_member *const *bios_ptrs, zip_member *bios_entries,
+    const gn_mvs_catalog_region_transform *transforms, size_t transform_count,
+    gn_mvs_archive_status expected, const char *label) {
+    gn_mvs_catalog_placement placements[1] = {
+        {0u, 0u, REGION_SPRITE_BYTES, 0u, GN_MVS_TRANSFORM_COPY}};
+    gn_mvs_catalog_set sets[2];
+    gn_mvs_catalog_index index[4];
+    gn_mvs_set_catalog catalog;
+    make_region_catalog(game_member, placements, 1u, REGION_SPRITE_BYTES,
+                        transforms, transform_count, bios_members, bios_ptrs,
+                        sets, index, &catalog);
+    gn_mvs_archive_result result = normalize_one(&catalog, game_entry,
+                                                 bios_entries);
+    if (result.status != expected) {
+        (void)fprintf(stderr, "FAIL region rejection %s: status %d\n", label,
+                      (int)result.status);
+        ++failures;
+    }
+    CHECK(result.bytes == NULL);
+    CHECK(result.size == 0u);
+    gn_mvs_archive_result_dispose(&result);
+}
+
 /* A synthetic protected set proves the region-transform pipeline end to end:
  * a copy placement fills the sprite region, one sfix_generate descriptor
  * generates the fixed layer from the sprite tail, and the bundle carries the
@@ -897,7 +954,7 @@ static void check_region_transforms(void) {
                              REGION_SPRITE_BYTES};
     gn_mvs_catalog_placement placements[1] = {
         {0u, 0u, REGION_SPRITE_BYTES, 0u, GN_MVS_TRANSFORM_COPY}};
-    gn_mvs_catalog_region_transform transforms[1];
+    gn_mvs_catalog_region_transform transforms[2];
     gn_mvs_catalog_set sets[2];
     gn_mvs_catalog_index index[4];
     gn_mvs_set_catalog catalog;
@@ -995,6 +1052,100 @@ static void check_region_transforms(void) {
         }
     }
     gn_mvs_archive_result_dispose(&short_size);
+
+    /* Fail-closed and geometry controls. Each rejected list publishes no
+     * bundle, so a later defect always prevents an earlier transform. */
+    const gn_mvs_catalog_region_transform valid = {
+        0u, 3u, 6u, GN_MVS_REGION_TRANSFORM_SFIX_GENERATE, 0u,
+        REGION_FIXED_TAIL};
+    transforms[0] = valid;
+
+    /* A recognized-unimplemented id has its own classified outcome. */
+    transforms[0].transform = GN_MVS_REGION_TRANSFORM_CMC42_GFX;
+    expect_region_rejection(&game_member, &game_entry, bios_members, bios_ptrs,
+                            bios_entries, transforms, 1u,
+                            GN_MVS_ARCHIVE_TRANSFORM_UNSUPPORTED,
+                            "unimplemented");
+
+    /* An id outside the region table is malformed, never unsupported. */
+    transforms[0] = valid;
+    transforms[0].transform = 999u;
+    expect_region_rejection(&game_member, &game_entry, bios_members, bios_ptrs,
+                            bios_entries, transforms, 1u,
+                            GN_MVS_ARCHIVE_MALFORMED, "unknown-id");
+
+    /* A duplicate target role is malformed. */
+    transforms[0] = valid;
+    transforms[1] = valid;
+    expect_region_rejection(&game_member, &game_entry, bios_members, bios_ptrs,
+                            bios_entries, transforms, 2u,
+                            GN_MVS_ARCHIVE_MALFORMED, "duplicate-target");
+
+    /* An absent target role (role 4 audio_program has no region). */
+    transforms[0] = valid;
+    transforms[0].role = 4u;
+    expect_region_rejection(&game_member, &game_entry, bios_members, bios_ptrs,
+                            bios_entries, transforms, 1u,
+                            GN_MVS_ARCHIVE_MALFORMED, "absent-target");
+
+    /* An absent source role (role 5 samples has no region). */
+    transforms[0] = valid;
+    transforms[0].source_role = 5u;
+    expect_region_rejection(&game_member, &game_entry, bios_members, bios_ptrs,
+                            bios_entries, transforms, 1u,
+                            GN_MVS_ARCHIVE_MALFORMED, "absent-source");
+
+    /* The source role must differ from the target role. */
+    transforms[0] = valid;
+    transforms[0].source_role = transforms[0].role;
+    expect_region_rejection(&game_member, &game_entry, bios_members, bios_ptrs,
+                            bios_entries, transforms, 1u,
+                            GN_MVS_ARCHIVE_MALFORMED, "same-role");
+
+    /* A nonzero key on sfix_generate is malformed. */
+    transforms[0] = valid;
+    transforms[0].key = 1u;
+    expect_region_rejection(&game_member, &game_entry, bios_members, bios_ptrs,
+                            bios_entries, transforms, 1u,
+                            GN_MVS_ARCHIVE_MALFORMED, "nonzero-key");
+
+    /* A size that is not a multiple of 32 is malformed. */
+    transforms[0] = valid;
+    transforms[0].size = 100u;
+    expect_region_rejection(&game_member, &game_entry, bios_members, bios_ptrs,
+                            bios_entries, transforms, 1u,
+                            GN_MVS_ARCHIVE_MALFORMED, "odd-size");
+
+    /* A size larger than the source region is malformed. */
+    transforms[0] = valid;
+    transforms[0].size = REGION_SPRITE_BYTES * 2u;
+    expect_region_rejection(&game_member, &game_entry, bios_members, bios_ptrs,
+                            bios_entries, transforms, 1u,
+                            GN_MVS_ARCHIVE_MALFORMED, "oversized");
+
+    /* A zero-size descriptor is malformed. */
+    transforms[0] = valid;
+    transforms[0].size = 0u;
+    expect_region_rejection(&game_member, &game_entry, bios_members, bios_ptrs,
+                            bios_entries, transforms, 1u,
+                            GN_MVS_ARCHIVE_MALFORMED, "zero-size");
+
+    /* A recognized-unimplemented id later in the list prevents the earlier
+     * implemented transform from running: validation precedes application. */
+    transforms[0] = valid;
+    transforms[1] = (gn_mvs_catalog_region_transform){
+        0u, 1u, 6u, GN_MVS_REGION_TRANSFORM_CMC42_GFX, 0u,
+        REGION_FIXED_TAIL};
+    expect_region_rejection(&game_member, &game_entry, bios_members, bios_ptrs,
+                            bios_entries, transforms, 2u,
+                            GN_MVS_ARCHIVE_TRANSFORM_UNSUPPORTED,
+                            "later-unimplemented");
+
+    /* The transform-unsupported message stays one fixed, input-free string. */
+    CHECK(strcmp(gn_mvs_archive_error_message(
+                     GN_MVS_ARCHIVE_TRANSFORM_UNSUPPORTED,
+                     GN_MVS_ARCHIVE_ROLE_NONE),
+                 "media requires an unimplemented load-time transform") == 0);
 }
 #endif
 

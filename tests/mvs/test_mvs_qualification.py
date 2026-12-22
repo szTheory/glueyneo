@@ -1643,7 +1643,8 @@ def test_identity_importer(importer: str) -> tuple[str, tempfile.TemporaryDirect
                    f"/I{root / 'third_party/zlib'}", str(root / "tools/mvs/mvs_import.c"),
                    str(root / "src/host/mvs_archive.c"),
                    str(root / "src/host/mvs_set_catalog.c"),
-                   str(root / "src/host/mvs_set_catalog_file.c"), str(library),
+                   str(root / "src/host/mvs_set_catalog_file.c"),
+                   str(root / "src/host/neogeo_cmc.c"), str(library),
                    f"/Fo:{temporary.name}\\", f"/Fe:{binary}"]
     else:
         library = build_dir / "libglueyneo_mvs_zlib.a"
@@ -1662,7 +1663,8 @@ def test_identity_importer(importer: str) -> tuple[str, tempfile.TemporaryDirect
                    "-I", str(root / "third_party/zlib"), str(root / "tools/mvs/mvs_import.c"),
                    str(root / "src/host/mvs_archive.c"),
                    str(root / "src/host/mvs_set_catalog.c"),
-                   str(root / "src/host/mvs_set_catalog_file.c"), str(library),
+                   str(root / "src/host/mvs_set_catalog_file.c"),
+                   str(root / "src/host/neogeo_cmc.c"), str(library),
                    *sanitizer_flags, "-o", str(binary)]
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     if result.returncode != 0:
