@@ -404,6 +404,13 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
                 shared->region_size[role])
                 goto malformed;
         }
+        /* The normalized bundle has no zero-length region representation and
+         * gn_mvs_bundle_parse rejects one. A game set with an absent role 2-6
+         * can therefore never produce a loadable bundle, so reject the catalog
+         * here instead of admitting it and failing during normalization. */
+        for (size_t role = 1u; role < 6u; ++role) {
+            if (file->sets[index].region_size[role] == 0u) goto malformed;
+        }
     }
     for (size_t index = 0u; index < 3u; ++index) {
         file->bios_members[index] = &file->members[shared->first_member + index];

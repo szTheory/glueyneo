@@ -910,6 +910,10 @@ static void check_loader(const char *path) {
         MUTATE("probe-zero", put16le(copy + 30u, 0u), 0);
         MUTATE("body-digest", copy[64] ^= 0x01u, 0);
         MUTATE("set-id-overflow", put16le(copy + set_records, 0xffffu), 1);
+        /* WR-03: a game set with an absent role 2-6 cannot produce a loadable
+         * bundle, so the loader must reject the catalog. */
+        MUTATE("set-region-zero",
+               put32le(copy + set_records + 8u + 4u, 0u), 1);
         MUTATE("member-name-overflow",
                put16le(copy + member_records, 0xffffu), 1);
         MUTATE("member-destination",
@@ -980,6 +984,9 @@ static void check_loader(const char *path) {
                copy[placement_records + 14u] = 0xffu, 1);
         MUTATE("v2-member-transform-unknown",
                copy[member_records + 33u] = 10u, 1);
+        /* WR-03: an absent role 2-6 on a game set is rejected at load. */
+        MUTATE("v2-set-region-zero",
+               put32le(copy + set_records + 8u + 4u, 0u), 1);
         /* A recognized-but-unimplemented id stays loadable: the loader only
          * requires a named table entry, and the importer reports exit 15. */
         {
