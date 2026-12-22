@@ -39,6 +39,19 @@ and selected file set are in `third_party/singlestep-m68000/PROVENANCE.md`; the
 harness and exclusions are documented in `docs/testing.md`. The comparison is
 MAME-derived: agreement locates disagreements with that model and is not
 physical hardware truth.
+
+The pinned Musashi candidate at
+`313ebf1bd9f4d0d93341eb5ce21fd8a119e9dbdd` is also a test-only comparison
+input. `tests/owned_cpu/musashi_differential.c` builds a separate
+non-sanitized executable with its own copies of the owned core, the adapter and
+the Musashi core, compares one instruction at a time, and is never linked into
+`libglueyneo`, the installed SDK or a release artifact. Its closure, expected
+symbols, sanitizer absence and runtime independence are checked by
+`tools/owned_cpu/differential_audit.py`. The evidence class is the same:
+Musashi-derived comparison; agreement locates a disagreement with that
+implementation and is not physical hardware truth. Its pin, compared fields,
+explicit exclusions and measured run are documented in `docs/testing.md`.
+
 No physical silicon capture, full instruction-set, board timing, public ABI,
 durable-save, gameplay-performance or additional-platform claim is made.
 

@@ -817,3 +817,14 @@ this file remain the controlling expectations. The comparison's selected files,
 compared and excluded fields, explicit exclusion reasons and measured counts
 are documented in `docs/testing.md`; it never enters the runtime, installed SDK
 or release source archive.
+
+The pinned Musashi candidate at
+`313ebf1bd9f4d0d93341eb5ce21fd8a119e9dbdd` is a second test-only secondary
+comparison. `tests/owned_cpu/musashi_differential.c` runs it as a separate
+non-sanitized executable and compares one instruction at a time against the
+owned core; `tools/owned_cpu/differential_audit.py` proves the closure and
+runtime independence. It is not an oracle and not a runtime dependency. The
+manual citations in this file remain controlling; agreement or disagreement
+with Musashi is comparison evidence, not hardware truth. The pin, compared and
+excluded fields, explicit cycle and undefined-flag exclusions, and the measured
+run are documented in `docs/testing.md`.

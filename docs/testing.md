@@ -2022,6 +2022,60 @@ ctest --preset owned-debug-isolated --no-tests=error \
 The audit proves closure and non-instrumentation only. It does not establish
 hardware truth and does not admit Musashi as a runtime backend.
 
+### Musashi one-instruction differential (test-only, evidence-class labelled)
+
+The pinned Musashi candidate at
+`313ebf1bd9f4d0d93341eb5ce21fd8a119e9dbdd` (provenance and per-file hashes in
+`third_party/musashi/PROVENANCE.md`) is compared one instruction at a time by
+`tests/owned_cpu/musashi_differential.c`. The harness compiles its own
+non-sanitized copies of the owned core, the adapter and the Musashi core; it
+never links `libglueyneo`, Unity or the owned runtime archive, and no Musashi
+object or header enters the runtime, installed SDK or release artifact.
+
+Run the bounded comparison with:
+
+```sh
+cmake --build --preset owned-debug-isolated --target owned_cpu_musashi_differential
+ctest --preset owned-debug-isolated --no-tests=error \
+  -R '^owned_cpu_musashi_differential$' --output-on-failure
+```
+
+The harness seeds both CPUs from the same D0-D7, A0-A6, A7/stack banks, SR and
+PC after each side's 40-clock reset debt is consumed, executes exactly one
+instruction over identical sparse RAM, and compares D0-D7, A0-A7, PC, SR and
+every RAM word. It covers the five Phase 25 families
+(`move_pc_indexed_to_displacement`, `test_byte_data_alterable_memory`,
+`clear_byte_data_alterable_memory`, `bit_static_to_data_register`,
+`move_word_address_register_to_memory`) with their widths, addressing modes and
+the fixed operand seeds, plus a legacy sample of MOVE, ADD, SUB, logic, shift,
+control-flow, BCD and multiply/divide forms. A family with no compared case
+fails the run, and zero compared cases is an error.
+
+Cycle comparison is exclusion-driven. `tests/owned_cpu/musashi_differential_exclusions.json`
+is a sorted allowlist of opcode, field and reason; each entry must fire at least
+once. The current entries record the owned model's documented Table 8-2
+`MOVE.W An,-(An)` total, the Table 8-4 long register-direct footnote maximum,
+the Table 8-10 MULS/DIVU/DIVS timing-report values, and the undefined N/Z/V
+flags of ABCD/SBCD (X and C are still compared). Architectural fields are not
+excluded for any measured form. A stale entry prints `EXCLUSION_UNUSED` and
+fails; removing a required cycle entry surfaces a named `MISMATCH ... cycles`
+line. `tests/owned_cpu/test_differential.py` proves those paths, including a
+deliberately mutated owned SR.
+
+The evidence class is explicit: this is a **Musashi-derived comparison**.
+Agreement locates a disagreement with that implementation and is not physical
+hardware truth. The manual citations in `tests/owned_cpu/ORACLE.md` remain the
+controlling expectations. The differential is not a runtime dependency, is not
+an installed-SDK input, is not a release source, and no CI job fetches it over
+the network.
+
+Local observation, 2026-12-22, on this host: the comparison covered 322 cases,
+compared all 322, admitted all 322, counted zero exceptions, reported zero
+architectural and cycle mismatches outside the 40 explicit exclusions, and
+reported every exclusion used. The executable completed in about 0.29 s and the
+CTest case in about 0.30 s. These are measurements of this pinned source and
+build revision, not acceptance thresholds.
+
 The corpus-ownership `mvs` inventory is the final 44 names: the 37 names before
 Phase 23 plus the seven corpus and catalog cases registered by plans 23-01
 through 23-05. Both exact-inventory consumers (`tests/sdk/test_matrix_evidence.py`
