@@ -800,8 +800,8 @@ tables only; no Section 9, Table 7-15 or 68010 column is used.
 | `not` | NOT byte/word/long data-register and memory forms | Table 8-6 p. 8-6 | 0x4608 stays unsupported outside the admitted forms |
 | `clr` | CLR byte/word/long data-register and memory forms | Table 8-6 p. 8-6 | 0x4208 stays unsupported outside the admitted forms |
 | `tst` | TST byte/word/long data-register and memory forms | Table 8-6 p. 8-6 | 0x4A08 stays unsupported outside the admitted forms |
-| `control_flow` | Bcc/BSR/BRA/DBcc/Scc/JMP/JSR/RTS/RTE/TRAP and related control forms | Table 8-12 p. 8-10 | 0x4C00 stays unsupported outside the admitted forms |
-| `system` | NOP/STOP/RESET/MOVE USP/LINK/UNLK and related system forms | Table 8-12 p. 8-10 | 0x0E00 stays unsupported outside the admitted forms |
+| `control_flow` | Bcc/BSR/BRA/DBcc/Scc branch forms: the 0x4Cxx range plus the 0x5xxx/0x6xxx branch halves | Table 8-12 p. 8-10 | 0x4C00 stays unsupported outside the admitted forms |
+| `system` | MOVES in 0x0E00–0x0FFF, LEA/CHK in the odd 0x41xx–0x4Bxx ranges, and JMP/JSR/RTS/RTE/TRAP/NOP/STOP/RESET/MOVE USP/LINK/UNLK in 0x4D00–0x4FFF | Table 8-12 p. 8-10 | 0x0E00 stays unsupported outside the admitted forms |
 | `exception` | Exception entry and the line A/F dispatch boundary | Table 8-14 p. 8-11 | 0xF000 stays unsupported outside the admitted forms |
 | `unimplemented_line_a` | Line A unimplemented dispatch (vector ten) | Table 8-14 p. 8-11 | 0xF000 stays unsupported outside the admitted forms |
 | `unimplemented_line_f` | Line F unimplemented dispatch (stays unsupported) | Table 8-14 p. 8-11 | 0xF000 stays unsupported outside the admitted forms |
