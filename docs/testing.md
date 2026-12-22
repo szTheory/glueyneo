@@ -1920,6 +1920,60 @@ were unchanged at 4 `board_fault`, 3 `budget_exhausted`, 7 `pass` and 5
 fault-count delta, not a title-pass claim, and the private matrix behind this
 observation stays outside Git and CI.
 
+### SingleStepTests/m68000 comparison (test-only, MAME-derived)
+
+The pinned MIT `SingleStepTests/m68000` subset under
+`third_party/singlestep-m68000/` is a test-only comparison input. It is pinned
+at `64b253116a3de04aaac4346c43680960dc9b67e5` and vendors exactly nine `v1`
+files (`MOVE.b`, `MOVE.w`, `MOVE.l`, `TST.b`, `CLR.b`, `BCHG`, `BTST`, `BCLR`,
+`BSET`), the upstream `decode.py` format reference and the MIT notice;
+per-file SHA-256 and byte counts are in
+`third_party/singlestep-m68000/PROVENANCE.md`. No test or CI job fetches it
+over the network. The fixture is publication-scanned, but it is not a release
+source-archive input, an installed-SDK input or a runtime dependency.
+
+Run the bounded comparison with:
+
+```sh
+cmake --build --preset owned-debug-isolated --target owned_cpu_singlestep
+ctest --preset owned-debug-isolated --no-tests=error \
+  -R '^(owned_cpu_singlestep|owned_cpu_singlestep_controls)$' --output-on-failure
+```
+
+`tools/owned_cpu/singlestep.py` decodes one fixture file at a time into a
+compact vector in a per-task temporary directory; it never materializes the
+decoded JSON corpus in memory or in the tree. The vendored `decode.py` is kept
+as the pinned format reference and is not executed.
+`tests/owned_cpu/singlestep_runner.c` creates a fresh owned CPU over a sparse
+RAM bus, consumes reset debt, seeds the architectural state, runs exactly one
+instruction and compares the final D0-D7, A0-A6, USP, SSP, SR, PC and RAM. The
+fixture PC points four bytes past the opcode because two words are prefetched;
+the runner starts at the opcode address and re-adds that offset when comparing
+PC.
+
+Compared fields are registers, SR, PC, RAM and total instruction clocks.
+Excluded fields are recorded with reasons in
+`tests/owned_cpu/singlestep_exclusions.json`: prefetch, UDS/LDS, function code
+and bus-transaction sequence (the owned core models callbacks, not pins), and
+the address-error/privilege frame (the owned SSW/IR encoding and Table 8-14
+clock are the owned-core contract, not the fixture's MAME frame encoding). The
+file also lists each opcode whose clock differs from the MAME-derived fixture
+because the owned model charges a documented Table 8-8 maximum or Table 8-2
+total; every listed exclusion must fire at least once or the driver fails.
+Cases the owned CPU rejects as `OWNED_CPU_UNSUPPORTED_OPCODE` are counted as
+not-admitted; cases that enter an address-error or privilege exception are
+counted separately and their frame fields are not compared.
+
+The harness labels the evidence class explicitly: this is a MAME-derived
+comparison; agreement locates disagreements and is not hardware truth.
+
+Local observation, 2026-12-22, on this host: the comparison covered 22,500
+cases across the nine files, admitted 18,180, compared 15,996, counted 4,320
+not-admitted and 2,184 exception-entry cases, and reported zero mismatches.
+The `owned_cpu_singlestep` CTest case completed in about 1.0 s. These are
+measurements of this pinned fixture and source revision, not acceptance
+thresholds.
+
 The sanitizer lanes select an explicit `sdk_*` regex and do not collect any
 corpus case, so `SANITIZER_EXPECTED_TESTS` stays at its current 13/3. The generator
 itself (`python3 tools/mvs/make_corpus.py verify`) is offline and reads only the

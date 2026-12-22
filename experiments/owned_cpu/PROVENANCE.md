@@ -30,6 +30,15 @@ use the existing manual-derived semantics boundaries under UBSan.
 Musashi and MAME comparison receipts remain historical. SingleStepTests m68000
 is generated from MAME; Rocket68 describes Musashi and that corpus as test inputs.
 Agreement within this ancestry cannot establish independent hardware truth.
+The pinned MIT `SingleStepTests/m68000` subset under
+`third_party/singlestep-m68000/` (commit
+`64b253116a3de04aaac4346c43680960dc9b67e5`) is a test-only comparison input.
+It is not a runtime dependency, an installed-SDK input or a release-archive
+input, and no test or CI job fetches it over the network. Its per-file hashes
+and selected file set are in `third_party/singlestep-m68000/PROVENANCE.md`; the
+harness and exclusions are documented in `docs/testing.md`. The comparison is
+MAME-derived: agreement locates disagreements with that model and is not
+physical hardware truth.
 No physical silicon capture, full instruction-set, board timing, public ABI,
 durable-save, gameplay-performance or additional-platform claim is made.
 

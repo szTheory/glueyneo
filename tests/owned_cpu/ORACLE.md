@@ -806,3 +806,14 @@ tables only; no Section 9, Table 7-15 or 68010 column is used.
 | `unimplemented_line_a` | Line A unimplemented dispatch (vector ten) | Table 8-14 p. 8-11 | 0xF000 stays unsupported outside the admitted forms |
 | `unimplemented_line_f` | Line F unimplemented dispatch (stays unsupported) | Table 8-14 p. 8-11 | 0xF000 stays unsupported outside the admitted forms |
 
+
+## Secondary comparison evidence (not an oracle)
+
+The pinned MIT `SingleStepTests/m68000` subset under
+`third_party/singlestep-m68000/` is a test-only, MAME-derived secondary
+comparison. It is not an oracle: agreement locates a disagreement with that
+model and cannot establish physical hardware behavior. The manual citations in
+this file remain the controlling expectations. The comparison's selected files,
+compared and excluded fields, explicit exclusion reasons and measured counts
+are documented in `docs/testing.md`; it never enters the runtime, installed SDK
+or release source archive.
