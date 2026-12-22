@@ -14,6 +14,31 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Return codes. `0` is success; every failure is negative and distinct so a
+ * caller can map unsupported geometry to its own media outcome. */
+#define GN_NEOGEO_CMC_OK 0
+#define GN_NEOGEO_CMC_INVALID (-1)
+#define GN_NEOGEO_CMC_UNSUPPORTED_SIZE (-2)
+
+/* Decrypt one CMC42 or CMC50 graphics region in place.
+ *
+ * `region` holds `region_size` encrypted bytes; `scratch` must hold at least
+ * `region_size` bytes and is overwritten. The pinned two-pass algorithm first
+ * fills `scratch` with the data-XOR result, then writes `region` from
+ * `scratch` using the address permutation. `key` is the board's extra XOR
+ * byte. The caller owns both buffers; this function allocates nothing and
+ * never permutes `region` in place.
+ *
+ * Returns GN_NEOGEO_CMC_OK, GN_NEOGEO_CMC_INVALID for a null pointer, a zero
+ * size, a size that is not a multiple of 4 or a word count that is not a
+ * power of two, or GN_NEOGEO_CMC_UNSUPPORTED_SIZE for the two special sizes
+ * 0x3000000 and 0x6000000, whose branch geometry is not implemented. No byte
+ * is written on failure. */
+int gn_neogeo_cmc42_gfx_decrypt(uint8_t *region, uint32_t region_size,
+                                uint8_t key, uint8_t *scratch);
+int gn_neogeo_cmc50_gfx_decrypt(uint8_t *region, uint32_t region_size,
+                                uint8_t key, uint8_t *scratch);
+
 /* Generate a fixed layer from the last `fixed_size` bytes of `source`.
  *
  * `source` is the already-decrypted source role region of `source_size`

@@ -99,10 +99,11 @@ uint32_t gn_mvs_transform_span(uint32_t id) {
     return transform == NULL ? 0u : transform->span;
 }
 
-/* The region-transform table is separate from the placement table. Only
- * `sfix_generate` is implemented here; every other named id is recognized so
- * the importer can fail closed with its distinct transform-unsupported
- * outcome instead of treating it as an unknown id. */
+/* The region-transform table is separate from the placement table. The
+ * CMC42/CMC50 graphics decrypts and `sfix_generate` are implemented here;
+ * every other named id is recognized so the importer can fail closed with its
+ * distinct transform-unsupported outcome instead of treating it as an unknown
+ * id. */
 typedef struct {
     const char *name;
     uint32_t id;
@@ -110,8 +111,8 @@ typedef struct {
 } named_region_transform;
 
 static const named_region_transform named_region_transforms[] = {
-    {"cmc42_gfx", GN_MVS_REGION_TRANSFORM_CMC42_GFX, 0},
-    {"cmc50_gfx", GN_MVS_REGION_TRANSFORM_CMC50_GFX, 0},
+    {"cmc42_gfx", GN_MVS_REGION_TRANSFORM_CMC42_GFX, 1},
+    {"cmc50_gfx", GN_MVS_REGION_TRANSFORM_CMC50_GFX, 1},
     {"sfix_generate", GN_MVS_REGION_TRANSFORM_SFIX_GENERATE, 1},
     {"sfix_generate_512k", GN_MVS_REGION_TRANSFORM_SFIX_GENERATE_512K, 0},
     {"kof98_prot", GN_MVS_REGION_TRANSFORM_KOF98_PROT, 0},

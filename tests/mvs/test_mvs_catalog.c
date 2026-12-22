@@ -11,6 +11,7 @@
 
 #include "mvs_archive.h"
 #include "mvs_set_catalog.h"
+#include "neogeo_cmc.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -35,6 +36,7 @@ enum {
 };
 #define CATALOG_COUNT(table) (sizeof(table) / sizeof((table)[0]))
 #include "mvs_set_catalog_v3.inc"
+#include "cmc_vectors.h"
 #endif
 
 static int failures;
@@ -415,11 +417,15 @@ static void check_transforms(void) {
     CHECK(!gn_mvs_region_transform_known(GN_MVS_REGION_TRANSFORM_UNKNOWN));
     CHECK(gn_mvs_region_transform_implemented(
         GN_MVS_REGION_TRANSFORM_SFIX_GENERATE));
+    CHECK(gn_mvs_region_transform_implemented(
+        GN_MVS_REGION_TRANSFORM_CMC42_GFX));
+    CHECK(gn_mvs_region_transform_implemented(
+        GN_MVS_REGION_TRANSFORM_CMC50_GFX));
     /* Recognized but unimplemented: fail closed, never a silent copy. */
     CHECK(!gn_mvs_region_transform_implemented(
-        GN_MVS_REGION_TRANSFORM_CMC42_GFX));
-    CHECK(!gn_mvs_region_transform_implemented(
         GN_MVS_REGION_TRANSFORM_SFIX_GENERATE_512K));
+    CHECK(!gn_mvs_region_transform_implemented(
+        GN_MVS_REGION_TRANSFORM_KOF98_PROT));
     CHECK(!gn_mvs_region_transform_implemented(
         GN_MVS_REGION_TRANSFORM_UNKNOWN));
     /* A region id is never a placement id, and vice versa. */
@@ -429,6 +435,7 @@ static void check_transforms(void) {
 }
 
 static void check_region_transforms(void);
+static void check_cmc_vectors(void);
 
 static void check_contract(void) {
     static const struct {
@@ -511,6 +518,7 @@ static void check_contract(void) {
     for (size_t index = 0u; index < 9u; ++index) free(game_payloads[index]);
     for (size_t index = 0u; index < 3u; ++index) free(bios_payloads[index]);
     check_region_transforms();
+    check_cmc_vectors();
 }
 
 static uint32_t get32be(const uint8_t *p) {
@@ -1087,7 +1095,7 @@ static void check_region_transforms(void) {
     transforms[0] = valid;
 
     /* A recognized-unimplemented id has its own classified outcome. */
-    transforms[0].transform = GN_MVS_REGION_TRANSFORM_CMC42_GFX;
+    transforms[0].transform = GN_MVS_REGION_TRANSFORM_KOF98_PROT;
     expect_region_rejection(&game_member, &game_entry, bios_members, bios_ptrs,
                             bios_entries, transforms, 1u,
                             GN_MVS_ARCHIVE_TRANSFORM_UNSUPPORTED,
@@ -1160,18 +1168,161 @@ static void check_region_transforms(void) {
      * implemented transform from running: validation precedes application. */
     transforms[0] = valid;
     transforms[1] = (gn_mvs_catalog_region_transform){
-        0u, 1u, 6u, GN_MVS_REGION_TRANSFORM_CMC42_GFX, 0u,
+        0u, 1u, 6u, GN_MVS_REGION_TRANSFORM_KOF98_PROT, 0u,
         REGION_FIXED_TAIL};
     expect_region_rejection(&game_member, &game_entry, bios_members, bios_ptrs,
                             bios_entries, transforms, 2u,
                             GN_MVS_ARCHIVE_TRANSFORM_UNSUPPORTED,
                             "later-unimplemented");
 
+    /* Case 4: cmc42_gfx then sfix_generate in declared order. The sprite
+     * payload is the synthetic CMC42 vector, so the sprite region and the
+     * chained fixed layer must equal the independent Python expectations. */
+    {
+        char vector_sha1[41];
+        sha1_of(gn_cmc42_input, GN_CMC_VECTOR_BYTES, vector_sha1);
+        gn_mvs_catalog_member vector_member = {
+            "sprites.bin", GN_CMC_VECTOR_BYTES, 6u, 0u, GN_MVS_TRANSFORM_COPY,
+            crc_of(gn_cmc42_input, GN_CMC_VECTOR_BYTES), vector_sha1};
+        zip_member vector_entry = {"sprites.bin", gn_cmc42_input,
+                                   GN_CMC_VECTOR_BYTES};
+        transforms[0] = (gn_mvs_catalog_region_transform){
+            0u, 6u, 6u, GN_MVS_REGION_TRANSFORM_CMC42_GFX,
+            GN_CMC_VECTOR_CMC42_KEY, GN_CMC_VECTOR_BYTES};
+        transforms[1] = (gn_mvs_catalog_region_transform){
+            0u, 3u, 6u, GN_MVS_REGION_TRANSFORM_SFIX_GENERATE, 0u,
+            GN_CMC_VECTOR_SFIX_BYTES};
+        make_region_catalog(&vector_member, placements, 1u,
+                            GN_CMC_VECTOR_BYTES, transforms, 2u, bios_members,
+                            bios_ptrs, sets, index, &catalog);
+        gn_mvs_archive_result chained = normalize_one(&catalog, &vector_entry,
+                                                      bios_entries);
+        CHECK(chained.status == GN_MVS_ARCHIVE_OK);
+        if (chained.status == GN_MVS_ARCHIVE_OK) {
+            size_t sprite_size = 0u;
+            const uint8_t *sprites = bundle_region(chained.bytes, chained.size,
+                                                   6u, &sprite_size);
+            CHECK(sprites != NULL && sprite_size == GN_CMC_VECTOR_BYTES);
+            if (sprites != NULL)
+                CHECK(memcmp(sprites, gn_cmc42_expected,
+                             GN_CMC_VECTOR_BYTES) == 0);
+            size_t fixed_size = 0u;
+            const uint8_t *fixed = bundle_region(chained.bytes, chained.size,
+                                                 3u, &fixed_size);
+            CHECK(fixed != NULL && fixed_size == REGION_FIXED_BYTES);
+            if (fixed != NULL) {
+                CHECK(memcmp(fixed, gn_cmc_sfix_expected,
+                             GN_CMC_VECTOR_SFIX_BYTES) == 0);
+                int remainder_zero = 1;
+                for (size_t byte = GN_CMC_VECTOR_SFIX_BYTES;
+                     byte < REGION_FIXED_BYTES; ++byte) {
+                    if (fixed[byte] != 0u) {
+                        remainder_zero = 0;
+                        break;
+                    }
+                }
+                CHECK(remainder_zero);
+            }
+        }
+        gn_mvs_archive_result_dispose(&chained);
+
+        /* The CMC scratch is allocated after every other allocation on the
+         * success path, so failing exactly the last attempt must publish no
+         * bundle. */
+        gn_mvs_archive_test_stats_reset();
+        gn_mvs_archive_result counted = normalize_one(&catalog, &vector_entry,
+                                                      bios_entries);
+        CHECK(counted.status == GN_MVS_ARCHIVE_OK);
+        gn_mvs_archive_result_dispose(&counted);
+        gn_mvs_archive_test_stats counted_stats;
+        gn_mvs_archive_test_stats_read(&counted_stats);
+        CHECK(counted_stats.allocation_attempts > 0u);
+        gn_mvs_archive_test_fail_allocation_after(
+            counted_stats.allocation_attempts);
+        gn_mvs_archive_result starved = normalize_one(&catalog, &vector_entry,
+                                                      bios_entries);
+        CHECK(starved.status == GN_MVS_ARCHIVE_MEMORY);
+        CHECK(starved.bytes == NULL);
+        CHECK(starved.size == 0u);
+        gn_mvs_archive_result_dispose(&starved);
+        gn_mvs_archive_test_fail_allocation_after(0u);
+    }
+
     /* The transform-unsupported message stays one fixed, input-free string. */
     CHECK(strcmp(gn_mvs_archive_error_message(
                      GN_MVS_ARCHIVE_TRANSFORM_UNSUPPORTED,
                      GN_MVS_ARCHIVE_ROLE_NONE),
                  "media requires an unimplemented load-time transform") == 0);
+}
+
+/* The generated vectors are computed by tools/mvs/cmc_reference.py, an
+ * independent Python implementation. The module must reproduce them exactly,
+ * the mutations must not, and every invalid geometry must fail closed before
+ * a byte is written. */
+static void check_cmc_vectors(void) {
+    static uint8_t cmc42[GN_CMC_VECTOR_BYTES];
+    static uint8_t cmc50[GN_CMC_VECTOR_BYTES];
+    static uint8_t scratch[GN_CMC_VECTOR_BYTES];
+    uint8_t fixed[GN_CMC_VECTOR_SFIX_BYTES];
+
+    memcpy(cmc42, gn_cmc42_input, sizeof(cmc42));
+    CHECK(gn_neogeo_cmc42_gfx_decrypt(cmc42, GN_CMC_VECTOR_BYTES,
+                                      GN_CMC_VECTOR_CMC42_KEY, scratch) ==
+          GN_NEOGEO_CMC_OK);
+    CHECK(memcmp(cmc42, gn_cmc42_expected, sizeof(cmc42)) == 0);
+
+    memcpy(cmc50, gn_cmc50_input, sizeof(cmc50));
+    CHECK(gn_neogeo_cmc50_gfx_decrypt(cmc50, GN_CMC_VECTOR_BYTES,
+                                      GN_CMC_VECTOR_CMC50_KEY, scratch) ==
+          GN_NEOGEO_CMC_OK);
+    CHECK(memcmp(cmc50, gn_cmc50_expected, sizeof(cmc50)) == 0);
+
+    /* The fixed layer is generated from the decrypted CMC42 tail. */
+    CHECK(gn_neogeo_sfix_generate(cmc42, GN_CMC_VECTOR_BYTES, fixed,
+                                  GN_CMC_VECTOR_SFIX_BYTES) == 0);
+    CHECK(memcmp(fixed, gn_cmc_sfix_expected, sizeof(fixed)) == 0);
+
+    /* Mutation: the CMC50 tables applied to the CMC42 input differ. */
+    memcpy(cmc42, gn_cmc42_input, sizeof(cmc42));
+    CHECK(gn_neogeo_cmc50_gfx_decrypt(cmc42, GN_CMC_VECTOR_BYTES,
+                                      GN_CMC_VECTOR_CMC42_KEY, scratch) ==
+          GN_NEOGEO_CMC_OK);
+    CHECK(memcmp(cmc42, gn_cmc42_expected, sizeof(cmc42)) != 0);
+
+    /* Mutation: sfix applied before the decrypt differs. */
+    CHECK(gn_neogeo_sfix_generate(gn_cmc42_input, GN_CMC_VECTOR_BYTES, fixed,
+                                  GN_CMC_VECTOR_SFIX_BYTES) == 0);
+    CHECK(memcmp(fixed, gn_cmc_sfix_expected, sizeof(fixed)) != 0);
+
+    /* Geometry controls fail closed before any buffer is written. */
+    {
+        static uint8_t region[64];
+        static uint8_t guard[64];
+        memset(region, 0xa5, sizeof(region));
+        memset(guard, 0xa5, sizeof(guard));
+        CHECK(gn_neogeo_cmc42_gfx_decrypt(NULL, 64u, 0u, guard) ==
+              GN_NEOGEO_CMC_INVALID);
+        CHECK(gn_neogeo_cmc42_gfx_decrypt(region, 64u, 0u, NULL) ==
+              GN_NEOGEO_CMC_INVALID);
+        CHECK(gn_neogeo_cmc42_gfx_decrypt(region, 0u, 0u, guard) ==
+              GN_NEOGEO_CMC_INVALID);
+        CHECK(gn_neogeo_cmc42_gfx_decrypt(region, 62u, 0u, guard) ==
+              GN_NEOGEO_CMC_INVALID);
+        CHECK(gn_neogeo_cmc42_gfx_decrypt(region, 12u, 0u, guard) ==
+              GN_NEOGEO_CMC_INVALID);
+        CHECK(gn_neogeo_cmc50_gfx_decrypt(region, UINT32_C(0x3000000), 0u,
+                                          guard) ==
+              GN_NEOGEO_CMC_UNSUPPORTED_SIZE);
+        CHECK(gn_neogeo_cmc50_gfx_decrypt(region, UINT32_C(0x6000000), 0u,
+                                          guard) ==
+              GN_NEOGEO_CMC_UNSUPPORTED_SIZE);
+        int untouched = 1;
+        for (size_t byte = 0u; byte < sizeof(region); ++byte) {
+            if (region[byte] != 0xa5u || guard[byte] != 0xa5u)
+                untouched = 0;
+        }
+        CHECK(untouched);
+    }
 }
 #endif
 

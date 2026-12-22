@@ -1173,8 +1173,7 @@ static int region_transforms_validate(const gn_mvs_catalog_set *set,
         const uint32_t source_role = transform->source_role;
         if (failure_role != NULL) *failure_role = (gn_mvs_archive_role)role;
         if (role == 0u || role > SELECTED_ROLE_MAX ||
-            source_role == 0u || source_role > SELECTED_ROLE_MAX ||
-            role == source_role)
+            source_role == 0u || source_role > SELECTED_ROLE_MAX)
             return IMPORT_MALFORMED;
         if (set->region_size[role - 1u] == 0u ||
             set->region_size[source_role - 1u] == 0u)
@@ -1187,21 +1186,36 @@ static int region_transforms_validate(const gn_mvs_catalog_set *set,
             return IMPORT_MALFORMED;
         if (!gn_mvs_region_transform_implemented(transform->transform))
             return IMPORT_TRANSFORM_UNSUPPORTED;
-        if (transform->size == 0u ||
-            (transform->size & UINT32_C(0x1f)) != 0u ||
-            transform->size > set->region_size[source_role - 1u] ||
-            transform->size > set->region_size[role - 1u])
+        if (transform->transform == GN_MVS_REGION_TRANSFORM_SFIX_GENERATE) {
+            /* The fixed layer is generated from a distinct source role. */
+            if (role == source_role) return IMPORT_MALFORMED;
+            if (transform->size == 0u ||
+                (transform->size & UINT32_C(0x1f)) != 0u ||
+                transform->size > set->region_size[source_role - 1u] ||
+                transform->size > set->region_size[role - 1u])
+                return IMPORT_MALFORMED;
+            if (transform->key != 0u) return IMPORT_MALFORMED;
+        } else if (transform->transform == GN_MVS_REGION_TRANSFORM_CMC42_GFX ||
+                   transform->transform == GN_MVS_REGION_TRANSFORM_CMC50_GFX) {
+            /* The CMC decrypts its target region in place, so the descriptor
+             * size is exactly that region. The module classifies the word
+             * count and the two special sizes. */
+            if (transform->size != set->region_size[role - 1u] ||
+                (transform->size & UINT32_C(0x3)) != 0u)
+                return IMPORT_MALFORMED;
+        } else {
+            /* Validation rejected every other id above. */
             return IMPORT_MALFORMED;
-        if (transform->transform == GN_MVS_REGION_TRANSFORM_SFIX_GENERATE &&
-            transform->key != 0u)
-            return IMPORT_MALFORMED;
+        }
     }
     return IMPORT_OK;
 }
 
 /* Apply every validated descriptor once, in declared order. The source is
  * read-only; the transform writes the target region in place. No member
- * placement can express or trigger these writes. */
+ * placement can express or trigger these writes. One scratch buffer sized to
+ * the largest CMC target region serves every CMC descriptor; it is allocated
+ * after every other allocation and freed on every path. */
 static int region_transforms_apply(
     const gn_mvs_catalog_set *set,
     uint8_t *const regions[SELECTED_ROLE_MAX + 1u],
@@ -1209,6 +1223,20 @@ static int region_transforms_apply(
     if (set == NULL) return IMPORT_MALFORMED;
     const int validation = region_transforms_validate(set, failure_role);
     if (validation != IMPORT_OK) return validation;
+    uint32_t scratch_size = 0u;
+    for (size_t index = 0u; index < set->region_transform_count; ++index) {
+        const gn_mvs_catalog_region_transform *transform =
+            &set->region_transforms[index];
+        if (transform->transform == GN_MVS_REGION_TRANSFORM_CMC42_GFX ||
+            transform->transform == GN_MVS_REGION_TRANSFORM_CMC50_GFX) {
+            const uint32_t target = set->region_size[transform->role - 1u];
+            if (target > scratch_size) scratch_size = target;
+        }
+    }
+    uint8_t *scratch = scratch_size == 0u
+        ? NULL : (uint8_t *)archive_malloc((size_t)scratch_size);
+    if (scratch_size != 0u && scratch == NULL) return IMPORT_MEMORY;
+    int status = IMPORT_OK;
     for (size_t index = 0u; index < set->region_transform_count; ++index) {
         const gn_mvs_catalog_region_transform *transform =
             &set->region_transforms[index];
@@ -1216,18 +1244,43 @@ static int region_transforms_apply(
         const uint8_t *source = regions[transform->source_role];
         if (failure_role != NULL)
             *failure_role = (gn_mvs_archive_role)transform->role;
-        if (target == NULL || source == NULL) return IMPORT_MALFORMED;
+        if (target == NULL || source == NULL) {
+            status = IMPORT_MALFORMED;
+            break;
+        }
         if (transform->transform == GN_MVS_REGION_TRANSFORM_SFIX_GENERATE) {
             if (gn_neogeo_sfix_generate(
                     source, set->region_size[transform->source_role - 1u],
-                    target, transform->size) != 0)
-                return IMPORT_MALFORMED;
+                    target, transform->size) != 0) {
+                status = IMPORT_MALFORMED;
+                break;
+            }
+        } else if (transform->transform == GN_MVS_REGION_TRANSFORM_CMC42_GFX ||
+                   transform->transform ==
+                       GN_MVS_REGION_TRANSFORM_CMC50_GFX) {
+            const uint32_t region_size = set->region_size[transform->role - 1u];
+            const int result = transform->transform ==
+                    GN_MVS_REGION_TRANSFORM_CMC42_GFX
+                ? gn_neogeo_cmc42_gfx_decrypt(target, region_size,
+                                              (uint8_t)transform->key, scratch)
+                : gn_neogeo_cmc50_gfx_decrypt(target, region_size,
+                                              (uint8_t)transform->key, scratch);
+            if (result == GN_NEOGEO_CMC_UNSUPPORTED_SIZE) {
+                status = IMPORT_TRANSFORM_UNSUPPORTED;
+                break;
+            }
+            if (result != GN_NEOGEO_CMC_OK) {
+                status = IMPORT_MALFORMED;
+                break;
+            }
         } else {
             /* Validation rejects every other id, so this is unreachable. */
-            return IMPORT_MALFORMED;
+            status = IMPORT_MALFORMED;
+            break;
         }
     }
-    return IMPORT_OK;
+    archive_free(scratch);
+    return status;
 }
 
 static int source_image_matches(const gn_mvs_catalog_set *set,
