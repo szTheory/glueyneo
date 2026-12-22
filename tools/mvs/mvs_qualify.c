@@ -851,7 +851,11 @@ static int run_active_frames(gn_instance *instance,
                                                     sizeof(path));
             gn_status capture_status = GN_STATUS_OK;
             if (path_ok) {
-                if (pixels != NULL) {
+                /* `pixels` is only populated on a frame that advanced inside a
+                 * sound window. A capture outside every window must render the
+                 * live frame instead of reusing a stale or uninitialized
+                 * buffer. */
+                if (selected_window != NULL) {
                     capture_status = write_private_ppm(path, pixels, pixel_count)
                         ? GN_STATUS_OK : GN_STATUS_INVALID_STATE;
                 } else {

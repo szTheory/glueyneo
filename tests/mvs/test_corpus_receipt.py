@@ -760,6 +760,44 @@ class EndToEndReceiptTests(unittest.TestCase):
         self.assertEqual(report["capture_frames"], [])
         self._assert_video_gap_receipt("native_video_unsupported")
 
+    def test_active_capture_outside_a_sound_window_renders_the_live_frame(self) -> None:
+        """CR-01: a capture frame outside every sound window renders the live
+        frame instead of reusing the sound-window pixel buffer (stale before the
+        first window, uninitialized otherwise).
+
+        The synthetic active guest draws a fixed tile while P1 RIGHT is held and
+        clears it on release, so frame 0 (inside ``music:0-0``) and frame 1
+        (the capture, outside the window) render differently. The capture must
+        equal the no-window run's frame 1; the pre-fix code re-wrote frame 0's
+        pixel buffer and differed."""
+        with tempfile.TemporaryDirectory(
+                prefix="corpus-capture-outside-window-") as temp:
+            directory = Path(temp)
+            bundle_path = directory / "selected.gnmv"
+            bundle_path.write_bytes(self._import_bundle(
+                directory, attract_guest=True, attract_loop=True,
+                active_input_guest=True))
+            windowed_capture = self._capture_directory(directory, "d" * 32)
+            plain_capture = self._capture_directory(directory, "e" * 32)
+            common = ["--input-script", "coin@1,start@2", "--active-frames", "2",
+                      "--frame-inputs", "0:0x20,1:0x0", "--capture-frames", "1"]
+            windowed_code, windowed_report = self._run_qualifier(
+                bundle_path, directory,
+                [*common, "--sound-windows", "music:0-0",
+                 "--capture-directory", windowed_capture])
+            plain_code, plain_report = self._run_qualifier(
+                bundle_path, directory,
+                [*common, "--capture-directory", plain_capture])
+            windowed_frame = (directory / windowed_capture /
+                              "frame-0001.ppm").read_bytes()
+            plain_frame = (directory / plain_capture /
+                           "frame-0001.ppm").read_bytes()
+        self.assertEqual(windowed_code, 0, windowed_report)
+        self.assertEqual(plain_code, 0, plain_report)
+        self.assertEqual(windowed_report["status"], "active_frames_completed")
+        self.assertEqual(windowed_report["capture_frames"], [1])
+        self.assertEqual(windowed_frame, plain_frame)
+
     def test_non_profile_render_failure_keeps_native_video_unavailable(self) -> None:
         with tempfile.TemporaryDirectory(prefix="corpus-video-control-") as temp:
             directory = Path(temp)
