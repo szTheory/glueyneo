@@ -690,24 +690,24 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/mvs/test_mvs_catalog.c",
-      "sha256": "924d77196c8e0474103e5cda23af50e038c05fe047086a380b4402c16b9ba51c",
-      "bytes": 56945,
+      "sha256": "0e5a3d0ea0ccdd407876054448a867310e95e257ff0becefc020a5457a7f9460",
+      "bytes": 73053,
       "kind": "test-source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "867f3f8640a27af4820e250abec61f7801859c2c",
-      "provenance": "Original Glueyneo catalog contract and bounded GNSET loader tests; synthetic public fixtures only, no game or production BIOS bytes.",
+      "source_revision": "21f1fa3dec21929de8953beddac389c7fb21896e",
+      "provenance": "Original Glueyneo catalog contract, bounded GNSET loader and whole-region transform controls; synthetic public fixtures only, no game or production BIOS bytes.",
       "notice": "LICENSE"
     },
     {
       "path": "tests/mvs/test_mvs_qualification.py",
-      "sha256": "18e4a489f02f403ffd1c917f8c44193d6fc79071e22c1a5d0efd856fca824234",
-      "bytes": 593816,
+      "sha256": "be3aadf06ce79a39b58fe22568f32232b657b13699b5dc06a86a6883517b2522",
+      "bytes": 593928,
       "kind": "test-source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "0fd852d650e571409d981a71a88bf323e757da92",
-      "provenance": "Original Glueyneo public synthetic MVS archive qualification tests, including catalog equivalence, set filtering, descriptor rejection and probe-budget contracts.",
+      "source_revision": "21f1fa3dec21929de8953beddac389c7fb21896e",
+      "provenance": "Original Glueyneo public synthetic MVS archive qualification tests, including catalog equivalence, set filtering, descriptor rejection, probe-budget contracts and the synthetic importer's CMC module source.",
       "notice": "LICENSE"
     },
     {
