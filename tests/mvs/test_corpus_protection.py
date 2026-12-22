@@ -521,6 +521,23 @@ class CmcTableTests(unittest.TestCase):
                               str(CMC_TABLES))
         self.assertEqual(completed.returncode, 0, completed.stderr)
 
+    def test_bare_invocation_does_not_rewrite_the_header(self) -> None:
+        before = CMC_TABLES.read_bytes()
+        completed = _run_tool("tools/mvs/make_cmc_tables.py")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertNotIn("Traceback", completed.stderr)
+        self.assertEqual(CMC_TABLES.read_bytes(), before)
+
+    def test_out_of_tree_target_is_reported_without_a_traceback(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "neogeo_cmc_tables.h"
+            for arguments in (("--write", str(target)),
+                              ("--check", str(target))):
+                completed = _run_tool("tools/mvs/make_cmc_tables.py", *arguments)
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+                self.assertNotIn("Traceback", completed.stderr)
+                self.assertIn(str(target), completed.stdout)
+
     def test_generated_header_identity(self) -> None:
         data = CMC_TABLES.read_bytes()
         self.assertEqual(len(data), CMC_TABLES_BYTES)
@@ -551,6 +568,23 @@ class CmcVectorTests(unittest.TestCase):
         completed = _run_tool("tools/mvs/cmc_reference.py", "--check",
                               str(CMC_VECTORS))
         self.assertEqual(completed.returncode, 0, completed.stderr)
+
+    def test_bare_invocation_does_not_rewrite_the_vectors(self) -> None:
+        before = CMC_VECTORS.read_bytes()
+        completed = _run_tool("tools/mvs/cmc_reference.py")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertNotIn("Traceback", completed.stderr)
+        self.assertEqual(CMC_VECTORS.read_bytes(), before)
+
+    def test_out_of_tree_target_is_reported_without_a_traceback(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "cmc_vectors.h"
+            for arguments in (("--write-vectors", str(target)),
+                              ("--check", str(target))):
+                completed = _run_tool("tools/mvs/cmc_reference.py", *arguments)
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+                self.assertNotIn("Traceback", completed.stderr)
+                self.assertIn(str(target), completed.stdout)
 
     def test_reference_self_test_passes(self) -> None:
         completed = _run_tool("tools/mvs/cmc_reference.py", "--self-test")
