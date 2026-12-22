@@ -49,6 +49,10 @@ RECEIPT_SCOPE = (
     "Binds the existing fresh-process continuation, two-instance isolation, "
     "GNST snapshot and GNSV save suites at this head; adds no new state contract."
 )
+# The Phase 25 close revision whose cpu.c digest the receipt records. Pinning it
+# here means a receipt cannot claim Phase 25 preservation by pointing the base
+# at an arbitrary revision such as HEAD.
+PHASE_25_CLOSE_REVISION = "5cb2aaa3ac8e31ec3e58351963c31515ed6c668a"
 
 # The four TIME-03 channels and the exact suites that already prove them. The
 # binding is fixed so a channel cannot be emptied or a suite moved to a
@@ -94,8 +98,8 @@ OUTCOMES = (OUTCOME_PASS, OUTCOME_UNSUPPORTED)
 
 TOP_FIELDS = frozenset((
     "schema", "phase", "requirement", "scope", "core_sha256",
-    "phase25_core_sha256", "sdk_source_identity_sha256", "source_revision",
-    "suites", "unsupported",
+    "phase25_core_sha256", "phase_base_revision", "sdk_source_identity_sha256",
+    "source_revision", "suites", "unsupported",
 ))
 SUITE_FIELDS = frozenset(("name", "channel", "outcome"))
 UNSUPPORTED_FIELDS = frozenset(("suite", "reason"))
@@ -180,6 +184,9 @@ def validate_receipt(document: Any) -> dict[str, Any]:
     if not isinstance(document["source_revision"], str) \
             or REVISION.fullmatch(document["source_revision"]) is None:
         raise GateError("receipt field source_revision is not a full commit revision")
+    if not isinstance(document["phase_base_revision"], str) \
+            or REVISION.fullmatch(document["phase_base_revision"]) is None:
+        raise GateError("receipt field phase_base_revision is not a full commit revision")
 
     suites = document["suites"]
     if not isinstance(suites, list) or not suites:
@@ -476,13 +483,25 @@ def evaluate(document: dict[str, Any], observed: dict[str, Any]) -> list[str]:
                 f"unsupported.{suite}: reason recorded for an outcome "
                 f"{bound.get(suite)!r}")
 
-    for field in ("core_sha256", "phase25_core_sha256",
-                  "sdk_source_identity_sha256"):
-        recorded = document[field]
-        expected = observed["core_sha256"] if field != "sdk_source_identity_sha256" \
-            else observed["sdk_source_identity_sha256"]
-        if recorded != expected:
-            failures.append(f"{field}: observed {expected} recorded {recorded}")
+    recorded_core = document["core_sha256"]
+    if recorded_core != observed["core_sha256"]:
+        failures.append(
+            f"core_sha256: observed {observed['core_sha256']} recorded {recorded_core}")
+    if document["phase_base_revision"] != PHASE_25_CLOSE_REVISION:
+        failures.append(
+            f"phase_base_revision: observed {PHASE_25_CLOSE_REVISION} "
+            f"recorded {document['phase_base_revision']}")
+    else:
+        expected_phase = observed["phase_core_sha256"](PHASE_25_CLOSE_REVISION)
+        if document["phase25_core_sha256"] != expected_phase:
+            failures.append(
+                f"phase25_core_sha256: observed {expected_phase} "
+                f"recorded {document['phase25_core_sha256']}")
+    if document["sdk_source_identity_sha256"] != observed["sdk_source_identity_sha256"]:
+        failures.append(
+            f"sdk_source_identity_sha256: observed "
+            f"{observed['sdk_source_identity_sha256']} recorded "
+            f"{document['sdk_source_identity_sha256']}")
 
     if not observed["is_ancestor"](document["source_revision"],
                                    observed["head_revision"]):
@@ -500,6 +519,7 @@ def build_receipt(derived: dict[str, Any]) -> dict[str, Any]:
         "scope": RECEIPT_SCOPE,
         "core_sha256": derived["core_sha256"],
         "phase25_core_sha256": derived["phase25_core_sha256"],
+        "phase_base_revision": derived["phase_base_revision"],
         "sdk_source_identity_sha256": derived["sdk_source_identity_sha256"],
         "source_revision": derived["source_revision"],
         "suites": derived["suites"],
@@ -513,6 +533,11 @@ def build_receipt(derived: dict[str, Any]) -> dict[str, Any]:
 
 def command_write(options: argparse.Namespace) -> int:
     build_dir = Path(options.build_dir)
+    phase_base = options.phase_base or PHASE_25_CLOSE_REVISION
+    if phase_base != PHASE_25_CLOSE_REVISION:
+        raise GateError(
+            f"--phase-base must be the Phase 25 close revision "
+            f"{PHASE_25_CLOSE_REVISION}, not {phase_base}")
     names = sorted(REQUIRED_BINDING)
     inventory = ctest_inventory(build_dir)
     missing = [name for name in names if name not in inventory]
@@ -540,7 +565,8 @@ def command_write(options: argparse.Namespace) -> int:
 
     derived = {
         "core_sha256": core_digest(),
-        "phase25_core_sha256": phase_core_digest(options.phase_base),
+        "phase25_core_sha256": phase_core_digest(PHASE_25_CLOSE_REVISION),
+        "phase_base_revision": PHASE_25_CLOSE_REVISION,
         "sdk_source_identity_sha256": sdk_source_identity(),
         "source_revision": identity_source_revision(),
         "suites": suites,
@@ -616,6 +642,7 @@ def _synthetic_receipt() -> dict[str, Any]:
         "scope": RECEIPT_SCOPE,
         "core_sha256": "1" * 64,
         "phase25_core_sha256": "1" * 64,
+        "phase_base_revision": PHASE_25_CLOSE_REVISION,
         "sdk_source_identity_sha256": "2" * 64,
         "source_revision": "0" * 40,
         "suites": [{"name": name, "channel": REQUIRED_BINDING[name],
@@ -628,13 +655,14 @@ def _synthetic_observed(*, inventory: set[str] | None = None,
                         core: str = "1" * 64, sdk: str = "2" * 64,
                         head: str = "0" * 40,
                         ancestor: bool = True,
-                        outcomes: dict[str, tuple[str, str | None]] | None = None
-                        ) -> dict[str, Any]:
+                        outcomes: dict[str, tuple[str, str | None]] | None = None,
+                        phase: str = "1" * 64) -> dict[str, Any]:
     return {
         "inventory": set(REQUIRED_BINDING) if inventory is None else inventory,
         "outcomes": ({name: (OUTCOME_PASS, None) for name in REQUIRED_BINDING}
                      if outcomes is None else outcomes),
         "core_sha256": core,
+        "phase_core_sha256": lambda revision: phase,
         "sdk_source_identity_sha256": sdk,
         "head_revision": head,
         "is_ancestor": lambda revision, head_revision: ancestor,
@@ -729,15 +757,31 @@ def self_test() -> dict[str, Any]:
         "suites.owned_cpu_state.outcome: the bound suite produced no observed result",
         "a suite with no rerun result fails", controls)
 
-    # Both identity fields are recomputed, not trusted.
+    # The core digest and the SDK identity are recomputed, not trusted.
     failures = evaluate(record, _synthetic_observed(core="3" * 64))
     _expect_failure(failures, "core_sha256: observed " + "3" * 64,
                     "a changed core digest fails", controls)
-    _expect_failure(failures, "phase25_core_sha256: observed " + "3" * 64,
-                    "a changed Phase 25 core digest fails", controls)
     failures = evaluate(record, _synthetic_observed(sdk="4" * 64))
     _expect_failure(failures, "sdk_source_identity_sha256: observed " + "4" * 64,
                     "a changed SDK source identity fails", controls)
+
+    # The Phase 25 digest is recomputed from the recorded base revision, not
+    # compared with the current core.
+    failures = evaluate(record, _synthetic_observed(phase="5" * 64))
+    _expect_failure(failures, "phase25_core_sha256: observed " + "5" * 64,
+                    "a changed Phase 25 core digest fails", controls)
+    changed_phase = _clone(record)
+    changed_phase["phase25_core_sha256"] = "6" * 64
+    failures = evaluate(validate_receipt(changed_phase), observed)
+    _expect_failure(failures, "phase25_core_sha256: observed " + "1" * 64,
+                    "a changed recorded Phase 25 digest fails", controls)
+
+    # A receipt that points its phase base at another revision fails.
+    wrong_base = _clone(record)
+    wrong_base["phase_base_revision"] = "9" * 40
+    failures = evaluate(validate_receipt(wrong_base), observed)
+    _expect_failure(failures, "phase_base_revision: observed " + PHASE_25_CLOSE_REVISION,
+                    "a different phase base revision fails", controls)
 
     # The revision must be an ancestor of the checked head.
     failures = evaluate(record, _synthetic_observed(ancestor=False))
@@ -787,7 +831,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--build-dir", default=str(ROOT / "build/owned-debug-isolated"))
     parser.add_argument("--receipt", default=str(RECEIPT_PATH))
     parser.add_argument("--phase-base", default=None,
-                        help="Phase 25 close revision whose cpu.c digest is recorded")
+                        help="Phase 25 close revision whose cpu.c digest is recorded "
+                             "(fixed; validated when provided)")
     parser.add_argument("--list", action="store_true", dest="list_mode")
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("command", nargs="?", default="check", choices=("write", "check"))
@@ -800,8 +845,6 @@ def main(argv: list[str] | None = None) -> int:
         if options.list_mode:
             return command_list(options)
         if options.command == "write":
-            if options.phase_base is None:
-                raise GateError("write requires --phase-base")
             return command_write(options)
         return command_check(options)
     except FileNotFoundError as error:
