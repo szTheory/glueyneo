@@ -34,8 +34,8 @@
     {
       "key": "tests/fixture/rights-manifest.json",
       "kind": "rights",
-      "pin": "3d218d2c0159e92f9cf67a00f3f9ac3fdc99f0438e19ab01e788edd01af1b2d3",
-      "revision": "ab75bc3f8cfb5c243d8119d30c0eb4b79fee79f6"
+      "pin": "a8f874bed6cda60fe810cb7d234307e575bcfc045c3cb201404a79bd3550504f",
+      "revision": "988a9fcd74c3b532c2c02fc178ca8ec4bc38db83"
     },
     {
       "key": "tests/fixture/synthetic_zip.c",
