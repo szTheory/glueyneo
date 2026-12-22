@@ -72,6 +72,10 @@ class Case:
     final: dict[str, int]
     final_ram: dict[int, int]
     cycles: int
+    # True when the fixture records a read/write address-error transaction
+    # (kinds 4/5). The owned core must raise its own exception for exactly
+    # these admitted cases; any other exception is a spurious regression.
+    expects_exception: bool
 
     def opcode(self) -> int:
         address = self.initial["pc"] - 4 if self.initial["pc"] >= 4 else self.initial["pc"]
@@ -150,19 +154,25 @@ def _read_state(reader: _Reader) -> tuple[dict[str, int], dict[int, int]]:
     return state, ram
 
 
-def _read_transactions(reader: _Reader) -> int:
+def _read_transactions(reader: _Reader) -> tuple[int, bool]:
     _numbytes = reader.u32()
     reader.expect(0x456789AB)
     cycles = reader.u32()
     count = reader.u32()
     if count > 1_000_000:
         raise SinglestepError(f"oversized transaction list: {reader.label}")
+    address_error = False
     for _ in range(count):
         kind = reader.take(1)[0]
         _cycles = reader.u32()
         if kind != 0:
             reader.take(20)
-    return cycles
+        if kind in (4, 5):
+            # Kinds 4/5 are the fixture's read/write address errors (no AS
+            # assert). These are the only cases whose frame the owned core
+            # models with its own exception, so pin the expectation per case.
+            address_error = True
+    return cycles, address_error
 
 
 def decode_bytes(content: bytes, label: str) -> list[Case]:
@@ -180,7 +190,7 @@ def decode_bytes(content: bytes, label: str) -> list[Case]:
         name = _read_name(reader)
         initial, initial_ram = _read_state(reader)
         final, final_ram = _read_state(reader)
-        cycles = _read_transactions(reader)
+        cycles, expects_exception = _read_transactions(reader)
         if initial["pc"] >= 4:
             if initial_ram.get(initial["pc"] - 4) != initial["prefetch0"]:
                 raise SinglestepError(
@@ -189,7 +199,7 @@ def decode_bytes(content: bytes, label: str) -> list[Case]:
                 raise SinglestepError(
                     f"prefetched second word disagrees with RAM: {label} case {index}")
         cases.append(Case(index, name, initial, initial_ram, final, final_ram,
-                          cycles))
+                          cycles, expects_exception))
     if reader.offset != len(content):
         raise SinglestepError(f"trailing bytes in fixture: {label}")
     return cases
@@ -222,15 +232,17 @@ def vector_text(cases: Sequence[Case],
                mutate: dict[int, dict[str, object]] | None = None) -> str:
     """Render a compact vector. ``mutate`` maps case index to field overrides.
 
-    Supported overrides: ``final`` (a partial register/ram dict), ``cycles``
-    and ``initial_ram`` (a partial word dict).
+    Supported overrides: ``final`` (a partial register/ram dict), ``cycles``,
+    ``initial_ram`` (a partial word dict) and ``expects_exception``.
     """
     overrides = mutate or {}
     lines = ["SINGLESTEP-VECTOR 1", f"CASES {len(cases):x}"]
     for case in cases:
         override = overrides.get(case.index, {})
         cycles = int(override.get("cycles", case.cycles))
-        lines.append(f"CASE {_hex(case.index)} {_hex(cycles)}")
+        expected = int(override.get("expects_exception",
+                                    case.expects_exception))
+        lines.append(f"CASE {_hex(case.index)} {_hex(cycles)} {expected}")
         initial_ram = dict(case.initial_ram)
         initial_ram.update(override.get("initial_ram", {}))  # type: ignore[arg-type]
         lines.append(_register_line("I", case.initial))
@@ -372,7 +384,8 @@ def compare(runner: Path, fixture_dir: Path = FIXTURE_DIR,
     errors: list[str] = []
     used_union: set[tuple[str, str]] = set()
     totals = {"cases": 0, "admitted": 0, "not_admitted": 0, "exceptions": 0,
-              "compared": 0, "mismatches": 0, "files": 0}
+              "expected_exceptions": 0, "compared": 0, "mismatches": 0,
+              "files": 0}
     per_file: list[str] = []
     for name in files:
         path = fixture_dir / name
@@ -381,15 +394,29 @@ def compare(runner: Path, fixture_dir: Path = FIXTURE_DIR,
         cases = decode_file(path)
         if not cases:
             raise SinglestepError(f"fixture has no cases: {path}")
-        result = run_vector(runner, vector_text(cases), table, timeout=timeout)
+        result = run_vector(runner, vector_text(cases), table, timeout=timeout,
+                            admitted=True)
         used_union.update((opcode, field_name)
                           for opcode, field_name, _count in result.used)
         errors.extend(_describe(result, cases, name))
+        # Pin the expected address-error population for the admitted cases of
+        # this file. A regression that raises an exception for an admitted
+        # instruction, or that silently drops a fixture address error, moves
+        # this count and fails closed.
+        expected_exceptions = sum(
+            1 for index in result.admitted_indices
+            if 0 <= index < len(cases) and cases[index].expects_exception)
+        actual_exceptions = result.summary.get("exceptions", 0)
+        if actual_exceptions != expected_exceptions:
+            errors.append(
+                f"{name}: {actual_exceptions} admitted address-error exceptions "
+                f"differ from the pinned expectation of {expected_exceptions}")
         totals["files"] += 1
         totals["cases"] += result.summary.get("cases", 0)
         totals["admitted"] += result.summary.get("admitted", 0)
         totals["not_admitted"] += result.summary.get("not_admitted", 0)
         totals["exceptions"] += result.summary.get("exceptions", 0)
+        totals["expected_exceptions"] += expected_exceptions
         totals["compared"] += result.summary.get("compared", 0)
         totals["mismatches"] += result.summary.get("mismatches", 0)
         per_file.append(
@@ -397,6 +424,7 @@ def compare(runner: Path, fixture_dir: Path = FIXTURE_DIR,
             f"admitted={result.summary.get('admitted', 0)} "
             f"not_admitted={result.summary.get('not_admitted', 0)} "
             f"exceptions={result.summary.get('exceptions', 0)} "
+            f"expected_exceptions={expected_exceptions} "
             f"compared={result.summary.get('compared', 0)} "
             f"mismatches={result.summary.get('mismatches', 0)}")
     if totals["compared"] == 0:

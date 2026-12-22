@@ -404,7 +404,9 @@ int main(int argc, char **argv) {
         }
         unsigned int index = 0u;
         unsigned int fixture_cycles = 0u;
-        if (sscanf(line, "CASE %x %x", &index, &fixture_cycles) != 2) {
+        unsigned int fixture_exception = 0u;
+        if (sscanf(line, "CASE %x %x %x", &index, &fixture_cycles,
+                   &fixture_exception) != 3) {
             fprintf(stderr, "bad case header\n");
             fclose(file);
             return 2;
@@ -585,12 +587,35 @@ int main(int argc, char **argv) {
             return 2;
         }
         if (observation.exception_cycles > 0u) {
+            if (fixture_exception == 0u) {
+                /* The fixture records no address-error transaction, so this
+                 * admitted instruction must not raise. Reclassifying it as an
+                 * "exception" would hide a spurious owned-core regression. */
+                printf("MISMATCH %u exception expected=0 actual=1\n", index);
+                mismatches += 1u;
+                owned_cpu_destroy(cpu);
+                free(bus.words);
+                free_case(&state);
+                free_case(&final_state);
+                continue;
+            }
             /* The owned address-error/privilege frame (SSW/IR encoding) and its
              * Table 8-14 clock are its own contract, not the fixture's MAME
              * frame encoding. Count these cases explicitly and do not compare
              * their frame fields or clocks. */
             exceptions += 1u;
             (void)excluded(entries, exclusion_count, opcode, "exception_frame");
+            owned_cpu_destroy(cpu);
+            free(bus.words);
+            free_case(&state);
+            free_case(&final_state);
+            continue;
+        }
+        if (fixture_exception != 0u) {
+            /* The fixture records an address-error transaction that the owned
+             * core did not raise; that is a named failure, not a pass. */
+            printf("MISMATCH %u exception expected=1 actual=0\n", index);
+            mismatches += 1u;
             owned_cpu_destroy(cpu);
             free(bus.words);
             free_case(&state);

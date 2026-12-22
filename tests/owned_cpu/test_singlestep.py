@@ -2,17 +2,22 @@
 """Named controls for the test-only SingleStepTests comparison.
 
 These controls prove that the harness fails closed: a mutated expected
-architectural field, an unlisted clock mismatch and a stale exclusion that
-never fires each produce a named failure. The corpus is MAME-derived; agreement
-locates disagreements and is not hardware truth.
+architectural field, an unlisted clock mismatch, a mutated or cleared
+address-error expectation, and a stale exclusion that never fires each produce
+a named failure. The corpus is MAME-derived; agreement locates disagreements
+and is not hardware truth.
 """
 
 from __future__ import annotations
 
+import dataclasses
+import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,6 +30,7 @@ from tools.owned_cpu import singlestep  # noqa: E402
 RUNNER = Path(os.environ.get("OWNED_CPU_SINGLESTEP_RUNNER",
                              str(singlestep.DEFAULT_RUNNER)))
 CONTROL_FILE = "CLR.b.json.bin"
+ADDRESS_ERROR_FILE = "MOVE.w.json.bin"
 
 
 class SinglestepControls(unittest.TestCase):
@@ -65,6 +71,25 @@ class SinglestepControls(unittest.TestCase):
             RUNNER, singlestep.vector_text([self.case], mutate),
             self.table if table is None else table)
 
+    def _admitted_address_error_case(self):
+        """Return an admitted case whose fixture records an address error."""
+        cases = singlestep.decode_file(singlestep.FIXTURE_DIR / ADDRESS_ERROR_FILE)
+        baseline = singlestep.run_vector(
+            RUNNER, singlestep.vector_text(cases),
+            singlestep.exclusion_table(self.entries), admitted=True)
+        # The full table covers every selected file, so exclusions that only
+        # fire in other files are legitimately unused here; require only that
+        # this file compared cleanly.
+        if baseline.mismatches or baseline.summary.get("compared", 0) == 0:
+            raise RuntimeError(
+                "address-error baseline comparison failed: "
+                + "; ".join(singlestep._describe(baseline, cases,
+                                                 ADDRESS_ERROR_FILE)))
+        for index in baseline.admitted_indices:
+            if cases[index].expects_exception:
+                return cases[index]
+        raise RuntimeError("pinned fixture has no admitted address-error case")
+
     def test_unmutated_case_passes(self) -> None:
         result = self._single()
         self.assertTrue(result.ok, result.stdout)
@@ -90,6 +115,31 @@ class SinglestepControls(unittest.TestCase):
         result = self._single(table=table)
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertIn(("0xffff", "cycles"), result.unused)
+
+    def test_mutated_expected_exception_fails_a_named_case(self) -> None:
+        # Pinning an address-error expectation on a case whose fixture records
+        # none must fail; otherwise the expectation is not load-bearing.
+        index = self.case.index
+        result = self._single({index: {"expects_exception": 1}})
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertTrue(any(record["index"] == index
+                            and record["field"] == "exception"
+                            for record in result.mismatches), result.stdout)
+
+    def test_spurious_exception_is_not_silently_reclassified(self) -> None:
+        # Clearing a fixture address-error expectation models an admitted
+        # instruction that raises spuriously: it must be a named mismatch, not
+        # a skipped "exception" case.
+        case = self._admitted_address_error_case()
+        result = singlestep.run_vector(
+            RUNNER,
+            singlestep.vector_text(
+                [case], {case.index: {"expects_exception": 0}}),
+            singlestep.exclusion_table(self.entries))
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertTrue(any(record["index"] == case.index
+                            and record["field"] == "exception"
+                            for record in result.mismatches), result.stdout)
 
     def test_exclusion_loader_rejects_unsorted_unknown_and_duplicate_rows(self) -> None:
         with self.assertRaises(singlestep.SinglestepError):
@@ -122,9 +172,35 @@ class SinglestepControls(unittest.TestCase):
         with self.assertRaises(singlestep.SinglestepError):
             singlestep.decode_bytes(b"", "truncated.json.bin")
 
+    def test_mutated_expected_exception_count_fails_the_file_pin(self) -> None:
+        # compare() pins the admitted address-error population per file. A
+        # mutated per-case expectation must move that count and fail closed.
+        target = self.case.index
+        original = singlestep.decode_file
+
+        def mutated(path):
+            cases = original(path)
+            if path.name != CONTROL_FILE:
+                return cases
+            return [dataclasses.replace(case, expects_exception=True)
+                    if case.index == target else case for case in cases]
+
+        with tempfile.TemporaryDirectory() as directory:
+            exclusions = Path(directory) / "exclusions.json"
+            exclusions.write_text(json.dumps(
+                {"schema": 1, "exclusions": self.control_entries}),
+                encoding="utf-8")
+            with mock.patch.object(singlestep, "decode_file",
+                                   side_effect=mutated):
+                report = singlestep.compare(
+                    RUNNER, files=(CONTROL_FILE,),
+                    exclusions_path=exclusions)
+        self.assertFalse(report["ok"], report["errors"])
+        self.assertTrue(
+            any("pinned expectation" in error for error in report["errors"]),
+            report["errors"])
+
     def test_selected_file_set_is_reported(self) -> None:
-        import json
-        import tempfile
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "exclusions.json"
             path.write_text(json.dumps(
