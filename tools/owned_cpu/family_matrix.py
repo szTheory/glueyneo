@@ -280,6 +280,14 @@ def families_executable(build_dir: Path, explicit: Path | None) -> Path:
 def command_check(options: argparse.Namespace) -> int:
     baseline = load_matrix(Path(options.baseline), label="baseline")
     deltas = discover_deltas(Path(options.delta_dir))
+    stop_batch = None
+    if options.batch is not None:
+        batch_text = str(options.batch).strip()
+        if batch_text.startswith("25-"):
+            batch_text = batch_text[3:]
+        if not batch_text.isdigit():
+            raise MatrixError(f"invalid batch: {options.batch}")
+        stop_batch = int(batch_text)
     family_map = None
     if deltas:
         family_map = FamilyMap.load(Path(options.family_map))
@@ -288,7 +296,8 @@ def command_check(options: argparse.Namespace) -> int:
             family_map = FamilyMap.load(Path(options.family_map))
         if options.family not in family_map.measured:
             raise MatrixError(f"--family {options.family} is not a registered measured family")
-    applied = apply_deltas(baseline, deltas, family_map, options.family)
+    applied = apply_deltas(baseline, deltas, family_map, options.family,
+                           stop_batch=stop_batch)
     executable = families_executable(Path(options.build_dir),
                                      Path(options.families) if options.families else None)
     with tempfile.TemporaryDirectory(prefix="glueyneo-family-matrix-") as scratch:
@@ -331,6 +340,8 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("--delta-dir", default=str(DEFAULT_DELTA_DIR))
     check.add_argument("--family-map", default=str(DEFAULT_FAMILY_MAP))
     check.add_argument("--family", default=None)
+    check.add_argument("--batch", default=None,
+                       help="apply committed deltas only through this batch (e.g. 25-02)")
     check.set_defaults(handler=command_check)
     expectation = sub.add_parser("expectation", help="write a batch's applied expectation")
     expectation.add_argument("--baseline", default=str(DEFAULT_BASELINE))

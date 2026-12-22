@@ -474,6 +474,17 @@ add_test(NAME owned_cpu_families COMMAND owned_cpu_families)
 set_tests_properties(owned_cpu_families PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 120)
+add_test(NAME owned_cpu_family_move_pc_indexed
+  COMMAND owned_cpu_families --family-move-pc-indexed)
+set_tests_properties(owned_cpu_family_move_pc_indexed PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 120)
+add_test(NAME owned_cpu_family_negative
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/owned_cpu/negative_families.py
+          $<TARGET_FILE:owned_cpu_families>)
+set_tests_properties(owned_cpu_family_negative PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic-control"
+  TIMEOUT 60)
 add_test(NAME owned_cpu_family_matrix
   COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/family_matrix.py
           check --build-dir ${CMAKE_BINARY_DIR}

@@ -466,6 +466,529 @@ static int emit_family_map(FILE *out, const char *source_path) {
     return 0;
 }
 
+/* --- Behavioral harness for the measured family tests ------------------- */
+
+enum { FAMILY_ROM_SIZE = 1024, FAMILY_MAX_WRITES = 16 };
+
+typedef struct {
+    uint8_t rom[FAMILY_ROM_SIZE];
+    uint32_t read_addresses[FAMILY_ROM_SIZE];
+    uint8_t read_widths[FAMILY_ROM_SIZE];
+    size_t reads;
+    uint32_t write_addresses[FAMILY_MAX_WRITES];
+    uint16_t write_values[FAMILY_MAX_WRITES];
+    uint8_t byte_write_values[FAMILY_MAX_WRITES];
+    size_t write_attempts;
+    size_t fail_read_on;
+} family_memory;
+
+static family_memory family_mem;
+static owned_cpu *family_cpu;
+
+static int family_read16(void *userdata, uint32_t address, uint16_t *value) {
+    family_memory *bus = userdata;
+    if (bus == NULL || value == NULL || (address & 1u) != 0u) return 0;
+    const size_t attempt = bus->reads;
+    if (attempt < FAMILY_ROM_SIZE) {
+        bus->read_addresses[attempt] = address;
+        bus->read_widths[attempt] = 2u;
+    }
+    bus->reads++;
+    if (bus->fail_read_on != 0u && bus->reads == bus->fail_read_on) return 0;
+    if (address + 1u >= FAMILY_ROM_SIZE) return 0;
+    *value = (uint16_t)(((uint16_t)bus->rom[address] << 8) |
+                        bus->rom[address + 1u]);
+    return 1;
+}
+
+static int family_read8(void *userdata, uint32_t address, uint8_t *value) {
+    family_memory *bus = userdata;
+    if (bus == NULL || value == NULL || address >= FAMILY_ROM_SIZE) return 0;
+    const size_t attempt = bus->reads;
+    if (attempt < FAMILY_ROM_SIZE) {
+        bus->read_addresses[attempt] = address;
+        bus->read_widths[attempt] = 1u;
+    }
+    bus->reads++;
+    if (bus->fail_read_on != 0u && bus->reads == bus->fail_read_on) return 0;
+    *value = bus->rom[address];
+    return 1;
+}
+
+static int family_write16(void *userdata, uint32_t address, uint16_t value) {
+    family_memory *bus = userdata;
+    if (bus == NULL || (address & 1u) != 0u) return 0;
+    const size_t attempt = bus->write_attempts++;
+    if (attempt < FAMILY_MAX_WRITES) {
+        bus->write_addresses[attempt] = address;
+        bus->write_values[attempt] = value;
+    }
+    return 1;
+}
+
+static int family_write8(void *userdata, uint32_t address, uint8_t value) {
+    family_memory *bus = userdata;
+    if (bus == NULL) return 0;
+    const size_t attempt = bus->write_attempts++;
+    if (attempt < FAMILY_MAX_WRITES) {
+        bus->write_addresses[attempt] = address;
+        bus->byte_write_values[attempt] = value;
+    }
+    if (address < FAMILY_ROM_SIZE) bus->rom[address] = value;
+    return 1;
+}
+
+static void family_set_vector(uint32_t address, uint32_t value) {
+    family_mem.rom[address] = (uint8_t)(value >> 24);
+    family_mem.rom[address + 1u] = (uint8_t)(value >> 16);
+    family_mem.rom[address + 2u] = (uint8_t)(value >> 8);
+    family_mem.rom[address + 3u] = (uint8_t)value;
+}
+
+static void family_create(void) {
+    memset(&family_mem, 0, sizeof(family_mem));
+    family_set_vector(0u, UINT32_C(0x2000)); /* initial SSP */
+    family_set_vector(4u, UINT32_C(0x100));  /* initial PC */
+    owned_cpu_bus bus = {&family_mem, family_read16, family_write16,
+                         family_write8, family_read8};
+    owned_cpu_allocator allocator = {NULL, allocate_memory, release_memory};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_create(OWNED_CPU_MODEL_MC68000, bus, allocator,
+                                       &family_cpu));
+    TEST_ASSERT_NOT_NULL(family_cpu);
+}
+
+static void family_destroy(void) {
+    owned_cpu_destroy(family_cpu);
+    family_cpu = NULL;
+}
+
+static void family_load_program(const uint8_t *program, size_t length) {
+    TEST_ASSERT_LESS_OR_EQUAL_UINT((unsigned)(FAMILY_ROM_SIZE - 0x100u),
+                                   (unsigned)length);
+    memcpy(family_mem.rom + 0x100u, program, length);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_reset(family_cpu));
+    const owned_cpu_run_result reset_event = owned_cpu_run(family_cpu, UINT64_C(1));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, reset_event.reason);
+    TEST_ASSERT_EQUAL_UINT64(UINT64_C(40), reset_event.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, reset_event.instructions);
+}
+
+/* One MOVE.B/W (d8,PC,Xn),d16(An) case. The expected cycle count is a
+ * parameter so the named mutation control can deliberately expect 21. All
+ * assertions run after the CPU is destroyed, so a failed assertion cannot leak
+ * the instance in a sanitizer lane. */
+static void family_move_pc_indexed_case(unsigned width, unsigned destination_reg,
+                                        uint16_t extension, uint32_t index_value,
+                                        int index_is_address, uint16_t source_value,
+                                        uint64_t expected_cycles) {
+    const uint16_t size_bits = width == 1u ? UINT16_C(0x1000)
+                                           : UINT16_C(0x3000);
+    const uint16_t opcode = (uint16_t)(size_bits |
+        (uint16_t)((destination_reg & 7u) << 9) | UINT16_C(0x017b));
+    const uint8_t program[] = {
+        (uint8_t)(opcode >> 8), (uint8_t)opcode,
+        (uint8_t)(extension >> 8), (uint8_t)extension,
+        UINT8_C(0x00), UINT8_C(0x10) /* d16(An) destination displacement */
+    };
+    family_create();
+    family_load_program(program, sizeof(program));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(family_cpu, &before));
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        before.data_registers[reg] = UINT32_C(0x51000000) + reg;
+        before.address_registers[reg] = UINT32_C(0x300) + reg * UINT32_C(0x20);
+    }
+    if (index_is_address != 0)
+        before.address_registers[0] = index_value;
+    else
+        before.data_registers[0] = index_value;
+    before.ssp = before.address_registers[7];
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(family_cpu, &before));
+
+    const uint32_t extension_address = UINT32_C(0x102);
+    uint32_t effective_index = index_value;
+    if ((extension & UINT16_C(0x0800)) == 0u) {
+        effective_index = (index_value & UINT32_C(0x8000)) != 0u
+            ? UINT32_C(0xffff0000) | (index_value & UINT32_C(0xffff))
+            : index_value & UINT32_C(0xffff);
+    }
+    const int32_t displacement = (extension & UINT16_C(0x0080)) != 0u
+        ? (int32_t)(extension & UINT16_C(0x007f)) - 128
+        : (int32_t)(extension & UINT16_C(0x007f));
+    const uint32_t source = extension_address + effective_index +
+                            (uint32_t)displacement;
+    const uint32_t destination_base = before.address_registers[destination_reg];
+    const uint32_t destination = destination_base + UINT32_C(0x10);
+    if (width == 1u) {
+        family_mem.rom[source] = (uint8_t)source_value;
+    } else {
+        family_mem.rom[source] = (uint8_t)(source_value >> 8);
+        family_mem.rom[source + 1u] = (uint8_t)source_value;
+    }
+
+    const size_t reads_before = family_mem.reads;
+    const size_t writes_before = family_mem.write_attempts;
+    const owned_cpu_run_result result = owned_cpu_run(family_cpu, UINT64_C(22));
+    owned_cpu_state after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(family_cpu, &after));
+    family_destroy();
+
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(expected_cycles, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 4u, family_mem.reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                            family_mem.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_UINT8(2u, family_mem.read_widths[reads_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                            family_mem.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_UINT8(2u, family_mem.read_widths[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_HEX32(source,
+                            family_mem.read_addresses[reads_before + 2u]);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)width,
+                            family_mem.read_widths[reads_before + 2u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
+                            family_mem.read_addresses[reads_before + 3u]);
+    TEST_ASSERT_EQUAL_UINT8(2u, family_mem.read_widths[reads_before + 3u]);
+    TEST_ASSERT_EQUAL_UINT(writes_before + 1u, family_mem.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(destination,
+                            family_mem.write_addresses[writes_before]);
+    if (width == 1u) {
+        TEST_ASSERT_EQUAL_UINT8((uint8_t)source_value,
+                                family_mem.byte_write_values[writes_before]);
+    } else {
+        TEST_ASSERT_EQUAL_HEX16(source_value,
+                                family_mem.write_values[writes_before]);
+    }
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), after.pc);
+    const uint32_t masked_value = width == 1u
+        ? (uint32_t)(uint8_t)source_value : (uint32_t)source_value;
+    const uint32_t sign_bit = width == 1u ? UINT32_C(0x80) : UINT32_C(0x8000);
+    uint16_t expected_flags = UINT16_C(0x2710);
+    if (masked_value == 0u) expected_flags |= UINT16_C(0x0004);
+    if ((masked_value & sign_bit) != 0u) expected_flags |= UINT16_C(0x0008);
+    TEST_ASSERT_EQUAL_HEX16(expected_flags, after.sr);
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                after.data_registers[reg]);
+        TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                after.address_registers[reg]);
+    }
+}
+
+/* MC68000 UM Rev. 9.1 Table 8-2 p. 8-2 gives MOVE.B/W (d8,PC,Xn),d16(An) as
+ * 22 clocks (four reads, one write) for both widths. The brief PC-index source
+ * uses the extension-word address as its PC base with a signed d8 and a signed
+ * word or long Dn/An index; the destination is signed d16(An). */
+static void move_pc_indexed_to_displacement_covers_widths_destinations_and_indexes(void) {
+    static const struct {
+        uint16_t extension;
+        uint32_t index_value;
+        int index_is_address;
+        uint32_t source;
+    } index_cases[] = {
+        {UINT16_C(0x0006), UINT32_C(4), 0, UINT32_C(0x10c)},     /* D0.W, +6 */
+        {UINT16_C(0x08fa), UINT32_C(0x100), 0, UINT32_C(0x1fc)}, /* D0.L, -6 */
+        {UINT16_C(0x00fa), UINT32_C(0xfff0), 0, UINT32_C(0xec)}, /* D0.W, -16/-6 */
+        {UINT16_C(0x8006), UINT32_C(4), 1, UINT32_C(0x10c)},     /* A0.W, +6 */
+        {UINT16_C(0x88fa), UINT32_C(0x100), 1, UINT32_C(0x1fc)}, /* A0.L, -6 */
+    };
+    static const uint16_t byte_values[] = {
+        UINT16_C(0x00), UINT16_C(0x7f), UINT16_C(0x80), UINT16_C(0xff)};
+    static const uint16_t word_values[] = {
+        UINT16_C(0x0000), UINT16_C(0x7fff), UINT16_C(0x8000),
+        UINT16_C(0x8123), UINT16_C(0xffff)};
+    for (unsigned width = 1u; width <= 2u; ++width) {
+        const size_t value_count = width == 1u
+            ? sizeof(byte_values) / sizeof(byte_values[0])
+            : sizeof(word_values) / sizeof(word_values[0]);
+        for (unsigned destination_reg = 0u; destination_reg < 8u;
+             ++destination_reg) {
+            for (size_t index_case = 0u;
+                 index_case < sizeof(index_cases) / sizeof(index_cases[0]);
+                 ++index_case) {
+                for (size_t value_case = 0u; value_case < value_count;
+                     ++value_case) {
+                    const uint16_t source_value = width == 1u
+                        ? byte_values[value_case] : word_values[value_case];
+                    family_move_pc_indexed_case(
+                        width, destination_reg, index_cases[index_case].extension,
+                        index_cases[index_case].index_value,
+                        index_cases[index_case].index_is_address, source_value,
+                        UINT64_C(22));
+                }
+            }
+        }
+    }
+}
+
+/* The named mutation control: the same family path deliberately expects 21
+ * clocks instead of the documented 22. It must fail exactly the elapsed-cycle
+ * assertion with a one-case denominator. */
+static void move_pc_indexed_to_displacement_wrong_cycle_expectation(void) {
+    family_move_pc_indexed_case(2u, 3u, UINT16_C(0x0006), UINT32_C(4), 0,
+                                UINT16_C(0x8123), UINT64_C(21));
+}
+
+static void family_assert_neighbor_unsupported(const uint8_t *program,
+                                               size_t length) {
+    family_create();
+    family_load_program(program, length);
+    const owned_cpu_run_result result = owned_cpu_run(family_cpu, UINT64_C(64));
+    family_destroy();
+    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+}
+
+/* Every neighboring form stays closed and returns the exact
+ * OWNED_CPU_UNSUPPORTED_OPCODE status: PC-displacement source to d16(An),
+ * full-format/scaled brief-extension words, and PC-indexed source to absolute
+ * or indexed destinations. */
+static void move_pc_indexed_to_displacement_neighbors_stay_unsupported(void) {
+    static const uint8_t pc_displacement_byte_to_displacement[] = {
+        0x11u, 0x7au, 0x00u, 0x06u, 0x00u, 0x10u};
+    static const uint8_t pc_displacement_word_to_displacement[] = {
+        0x31u, 0x7au, 0x00u, 0x06u, 0x00u, 0x10u};
+    static const uint8_t pc_indexed_byte_full_extension[] = {
+        0x11u, 0x7bu, 0x01u, 0x06u, 0x00u, 0x10u};
+    static const uint8_t pc_indexed_word_full_extension[] = {
+        0x31u, 0x7bu, 0x01u, 0x06u, 0x00u, 0x10u};
+    static const uint8_t pc_indexed_byte_to_absolute_short[] = {
+        0x11u, 0xfbu, 0x00u, 0x06u, 0x02u, 0x00u};
+    static const uint8_t pc_indexed_byte_to_absolute_long[] = {
+        0x13u, 0xfbu, 0x00u, 0x06u, 0x00u, 0x00u, 0x02u, 0x00u};
+    static const uint8_t pc_indexed_byte_to_indexed[] = {
+        0x11u, 0xbbu, 0x00u, 0x06u, 0x00u, 0x10u};
+    static const uint8_t pc_indexed_word_to_absolute_short[] = {
+        0x31u, 0xfbu, 0x00u, 0x06u, 0x02u, 0x00u};
+    family_assert_neighbor_unsupported(
+        pc_displacement_byte_to_displacement,
+        sizeof(pc_displacement_byte_to_displacement));
+    family_assert_neighbor_unsupported(
+        pc_displacement_word_to_displacement,
+        sizeof(pc_displacement_word_to_displacement));
+    family_assert_neighbor_unsupported(pc_indexed_byte_full_extension,
+                                       sizeof(pc_indexed_byte_full_extension));
+    family_assert_neighbor_unsupported(pc_indexed_word_full_extension,
+                                       sizeof(pc_indexed_word_full_extension));
+    family_assert_neighbor_unsupported(pc_indexed_byte_to_absolute_short,
+                                       sizeof(pc_indexed_byte_to_absolute_short));
+    family_assert_neighbor_unsupported(pc_indexed_byte_to_absolute_long,
+                                       sizeof(pc_indexed_byte_to_absolute_long));
+    family_assert_neighbor_unsupported(pc_indexed_byte_to_indexed,
+                                       sizeof(pc_indexed_byte_to_indexed));
+    family_assert_neighbor_unsupported(pc_indexed_word_to_absolute_short,
+                                       sizeof(pc_indexed_word_to_absolute_short));
+}
+
+/* Odd byte source and destination addresses are legal; a word source or
+ * destination at an odd address enters vector 3 (source before the operand
+ * read, destination after the source read and before the write). The source
+ * brief extension is fetched before the counter preflight, and a failed
+ * extension fetch or counter overflow leaves the destination unwritten. */
+static void move_pc_indexed_to_displacement_alignment_and_fault_boundaries(void) {
+    /* Odd byte source and destination: legal, one byte read and one write. */
+    {
+        const uint8_t program[] = {
+            0x11u, 0x7bu, 0x00u, 0x05u, 0x00u, 0x11u};
+        family_create();
+        family_load_program(program, sizeof(program));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(family_cpu, &before));
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            before.data_registers[reg] = 0u;
+            before.address_registers[reg] =
+                UINT32_C(0x300) + reg * UINT32_C(0x20);
+        }
+        before.ssp = before.address_registers[7];
+        before.sr = UINT16_C(0x271f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(family_cpu, &before));
+        family_mem.rom[0x107u] = UINT8_C(0x81);
+        const size_t reads_before = family_mem.reads;
+        const size_t writes_before = family_mem.write_attempts;
+        const owned_cpu_run_result result =
+            owned_cpu_run(family_cpu, UINT64_C(22));
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(family_cpu, &after));
+        family_destroy();
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(UINT64_C(22), result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(reads_before + 4u, family_mem.reads);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x107),
+                                family_mem.read_addresses[reads_before + 2u]);
+        TEST_ASSERT_EQUAL_UINT8(1u,
+                                family_mem.read_widths[reads_before + 2u]);
+        TEST_ASSERT_EQUAL_UINT(writes_before + 1u, family_mem.write_attempts);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x311),
+                                family_mem.write_addresses[writes_before]);
+        TEST_ASSERT_EQUAL_UINT8(UINT8_C(0x81),
+                                family_mem.byte_write_values[writes_before]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), after.pc);
+    }
+
+    /* Odd word source: vector 3 before the operand read, no destination write. */
+    {
+        const uint8_t program[] = {
+            0x31u, 0x7bu, 0x00u, 0x05u, 0x00u, 0x10u};
+        family_create();
+        family_load_program(program, sizeof(program));
+        family_set_vector(12u, UINT32_C(0x400));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(family_cpu, &before));
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            before.data_registers[reg] = 0u;
+            before.address_registers[reg] =
+                UINT32_C(0x300) + reg * UINT32_C(0x20);
+        }
+        before.ssp = before.address_registers[7];
+        before.sr = UINT16_C(0x271f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(family_cpu, &before));
+        const size_t reads_before = family_mem.reads;
+        const owned_cpu_run_result result =
+            owned_cpu_run(family_cpu, UINT64_C(50));
+        owned_cpu_observation observation;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_observe(family_cpu, &observation));
+        family_destroy();
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(UINT64_C(50), result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
+        for (size_t read = reads_before; read < family_mem.reads; ++read)
+            TEST_ASSERT_NOT_EQUAL(UINT32_C(0x107),
+                                  family_mem.read_addresses[read]);
+        for (size_t write = 0u; write < family_mem.write_attempts; ++write)
+            TEST_ASSERT_NOT_EQUAL(UINT32_C(0x310),
+                                  family_mem.write_addresses[write]);
+    }
+
+    /* Odd word destination: vector 3 after the source read, before the write. */
+    {
+        const uint8_t program[] = {
+            0x31u, 0x7bu, 0x00u, 0x06u, 0x00u, 0x11u};
+        family_create();
+        family_load_program(program, sizeof(program));
+        family_set_vector(12u, UINT32_C(0x400));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(family_cpu, &before));
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            before.data_registers[reg] = 0u;
+            before.address_registers[reg] =
+                UINT32_C(0x300) + reg * UINT32_C(0x20);
+        }
+        before.ssp = before.address_registers[7];
+        before.sr = UINT16_C(0x271f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(family_cpu, &before));
+        family_mem.rom[0x108u] = UINT8_C(0x81);
+        family_mem.rom[0x109u] = UINT8_C(0x23);
+        const size_t reads_before = family_mem.reads;
+        const owned_cpu_run_result result =
+            owned_cpu_run(family_cpu, UINT64_C(50));
+        owned_cpu_observation observation;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_observe(family_cpu, &observation));
+        family_destroy();
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(UINT64_C(50), result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
+        int source_read = 0;
+        for (size_t read = reads_before; read < family_mem.reads; ++read) {
+            if (family_mem.read_addresses[read] == UINT32_C(0x108))
+                source_read = 1;
+        }
+        TEST_ASSERT_TRUE(source_read);
+        for (size_t write = 0u; write < family_mem.write_attempts; ++write)
+            TEST_ASSERT_NOT_EQUAL(UINT32_C(0x311),
+                                  family_mem.write_addresses[write]);
+    }
+
+    /* A host failure on the source brief extension is terminal and atomic. */
+    {
+        const uint8_t program[] = {
+            0x31u, 0x7bu, 0x00u, 0x06u, 0x00u, 0x10u};
+        family_create();
+        family_load_program(program, sizeof(program));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(family_cpu, &before));
+        before.sr = UINT16_C(0x271f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(family_cpu, &before));
+        const size_t reads_before = family_mem.reads;
+        family_mem.fail_read_on = reads_before + 2u;
+        const owned_cpu_run_result fault =
+            owned_cpu_run(family_cpu, UINT64_C(22));
+        owned_cpu_state faulted;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_test_capture_faulted_state(family_cpu,
+                                                               &faulted));
+        family_destroy();
+        TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, fault.reason);
+        TEST_ASSERT_EQUAL_UINT64(0u, fault.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(0u, fault.instructions);
+        TEST_ASSERT_EQUAL_UINT(reads_before + 2u, family_mem.reads);
+        TEST_ASSERT_EQUAL_UINT(0u, family_mem.write_attempts);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), faulted.pc);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), faulted.fault_pc);
+        TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x317b), faulted.instruction_register);
+        TEST_ASSERT_EQUAL_HEX16(before.sr, faulted.sr);
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                    faulted.data_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                    faulted.address_registers[reg]);
+        }
+    }
+
+    /* Counter overflow after the source extension leaves no operand read or
+     * destination write. */
+    {
+        const uint8_t program[] = {
+            0x31u, 0x7bu, 0x00u, 0x06u, 0x00u, 0x10u};
+        family_create();
+        family_load_program(program, sizeof(program));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(family_cpu, &before));
+        before.sr = UINT16_C(0x271f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(family_cpu, &before));
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+            family_cpu, UINT64_MAX, 0u, 0u, 0u, 0u));
+        const size_t reads_before = family_mem.reads;
+        const owned_cpu_run_result overflow =
+            owned_cpu_run(family_cpu, UINT64_C(22));
+        owned_cpu_observation observation;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_observe(family_cpu, &observation));
+        family_destroy();
+        TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, overflow.reason);
+        TEST_ASSERT_EQUAL_UINT64(0u, overflow.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(0u, overflow.instructions);
+        TEST_ASSERT_EQUAL_UINT(reads_before + 2u, family_mem.reads);
+        TEST_ASSERT_EQUAL_UINT(0u, family_mem.write_attempts);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), observation.pc);
+        TEST_ASSERT_EQUAL_HEX16(before.sr, observation.sr);
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                    observation.data_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                    observation.address_registers[reg]);
+        }
+    }
+}
+
 /* --- Unity registry tests ------------------------------------------------ */
 
 void setUp(void) {}
@@ -712,6 +1235,9 @@ static int run_tests(int argc, char **argv) {
         RUN_TEST(family_registry_measured_families_map_exact_opcodes);
         RUN_TEST(family_registry_pattern_takes_precedence_over_range);
         RUN_TEST(family_registry_entries_are_not_empty);
+        RUN_TEST(move_pc_indexed_to_displacement_covers_widths_destinations_and_indexes);
+        RUN_TEST(move_pc_indexed_to_displacement_alignment_and_fault_boundaries);
+        RUN_TEST(move_pc_indexed_to_displacement_neighbors_stay_unsupported);
         return UNITY_END();
     }
     if (argc == 3 && strcmp(argv[1], "--test") == 0) {
@@ -728,6 +1254,14 @@ static int run_tests(int argc, char **argv) {
             RUN_TEST(family_registry_pattern_takes_precedence_over_range);
         else if (strcmp(argv[2], "family_registry_entries_are_not_empty") == 0)
             RUN_TEST(family_registry_entries_are_not_empty);
+        else if (strcmp(argv[2], "move_pc_indexed_to_displacement_covers_widths_destinations_and_indexes") == 0)
+            RUN_TEST(move_pc_indexed_to_displacement_covers_widths_destinations_and_indexes);
+        else if (strcmp(argv[2], "move_pc_indexed_to_displacement_alignment_and_fault_boundaries") == 0)
+            RUN_TEST(move_pc_indexed_to_displacement_alignment_and_fault_boundaries);
+        else if (strcmp(argv[2], "move_pc_indexed_to_displacement_neighbors_stay_unsupported") == 0)
+            RUN_TEST(move_pc_indexed_to_displacement_neighbors_stay_unsupported);
+        else if (strcmp(argv[2], "move_pc_indexed_to_displacement_wrong_cycle_expectation") == 0)
+            RUN_TEST(move_pc_indexed_to_displacement_wrong_cycle_expectation);
         return UNITY_END();
     }
     return -1;
@@ -738,6 +1272,20 @@ int main(int argc, char **argv) {
         const int status = run_tests(argc, argv);
         if (status >= 0) return status;
         return 2;
+    }
+    if (strcmp(argv[1], "--family-move-pc-indexed") == 0 && argc == 2) {
+        UNITY_BEGIN();
+        RUN_TEST(move_pc_indexed_to_displacement_covers_widths_destinations_and_indexes);
+        RUN_TEST(move_pc_indexed_to_displacement_alignment_and_fault_boundaries);
+        RUN_TEST(move_pc_indexed_to_displacement_neighbors_stay_unsupported);
+        return UNITY_END();
+    }
+    if (strcmp(argv[1], "--mutate-family-move-pc-indexed") == 0 && argc == 2) {
+        UNITY_BEGIN();
+        RUN_TEST(move_pc_indexed_to_displacement_wrong_cycle_expectation);
+        const int failures = UNITY_END();
+        puts("Unity denominator: expected=1 observed=1");
+        return failures;
     }
     if (strcmp(argv[1], "--matrix-emit") == 0 && argc == 3)
         return run_matrix_emit(argv[2]);
@@ -770,6 +1318,7 @@ int main(int argc, char **argv) {
             "usage: owned_cpu_families [--test [NAME]] | --matrix-emit PATH | "
             "--matrix-check PATH | --matrix-diff OLD NEW [--expect-family NAME] | "
             "--matrix-diff-baseline PATH [--expect-family NAME] | "
-            "--emit-family-map [PATH]\n");
+            "--emit-family-map [PATH] | --family-move-pc-indexed | "
+            "--mutate-family-move-pc-indexed\n");
     return 2;
 }
