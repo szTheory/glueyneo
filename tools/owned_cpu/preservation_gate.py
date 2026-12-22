@@ -17,9 +17,11 @@ built binaries on each check:
 * the core digest of ``experiments/owned_cpu/cpu.c``.
 
 ``check`` also runs ``family_matrix.py check`` so the receipt cannot certify a
-classification the union checker rejects. A stored count or digest is never
-trusted: every mismatch is reported as one line naming the receipt field and
-the observed versus recorded value. Standard library only.
+classification the union checker rejects. The recorded ``source_revision`` must
+hold the recorded ``core_sha256`` bytes, so a dirty ``cpu.c`` is not certified.
+A stored count or digest is never trusted: every mismatch is reported as one
+line naming the receipt field and the observed versus recorded value. Standard
+library only.
 """
 
 from __future__ import annotations
@@ -32,7 +34,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -42,6 +44,7 @@ BASELINE_PATH = ROOT / "experiments/owned_cpu/opcode-classification-v1.txt"
 RECEIPT_PATH = ROOT / "experiments/owned_cpu/preservation-gate-26.json"
 DELTA_DIR = ROOT / "experiments/owned_cpu"
 CORE_PATH = ROOT / "experiments/owned_cpu/cpu.c"
+CORE_RELATIVE = CORE_PATH.relative_to(ROOT).as_posix()
 TEST_DIR = ROOT / "tests/owned_cpu"
 FAMILY_MATRIX = ROOT / "tools/owned_cpu/family_matrix.py"
 
@@ -337,7 +340,7 @@ def source_revision() -> str:
     try:
         result = subprocess.run(
             ["git", "-C", str(ROOT), "log", "-1", "--format=%H", "--",
-             CORE_PATH.relative_to(ROOT).as_posix()],
+             CORE_RELATIVE],
             text=True, capture_output=True, check=False)
     except OSError as error:
         raise GateError(f"cannot run git: {error}") from error
@@ -345,6 +348,36 @@ def source_revision() -> str:
     if result.returncode != 0 or REVISION.fullmatch(revision) is None:
         raise GateError("cannot resolve the core source revision from git")
     return revision
+
+
+def revision_blob_digest(revision: str, relative: str) -> str | None:
+    """SHA-256 of a repository-relative file at a revision, or None if absent."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(ROOT), "show", f"{revision}:{relative}"],
+            capture_output=True, check=False)
+    except OSError as error:
+        raise GateError(f"cannot run git: {error}") from error
+    if result.returncode != 0:
+        return None
+    return sha256_bytes(result.stdout)
+
+
+def core_binding_failure(source_revision: str, core_sha256: str,
+                         blob_digest: Callable[[str, str], str | None]) -> str | None:
+    """Report a working-tree core that the recorded revision does not hold.
+
+    The receipt's ``core_sha256`` is the working-tree digest, so without this
+    binding a dirty ``cpu.c`` could be certified against a revision that holds
+    different bytes.
+    """
+    digest = blob_digest(source_revision, CORE_RELATIVE)
+    if digest is None:
+        return f"source_revision: cannot read {CORE_RELATIVE} at {source_revision}"
+    if digest != core_sha256:
+        return (f"core_sha256: the working tree {CORE_RELATIVE} does not match "
+                f"revision {source_revision}")
+    return None
 
 
 def derive(build_dir: Path, subset: Path, oracle: Path, baseline: Path,
@@ -480,6 +513,10 @@ def command_write(options: argparse.Namespace) -> int:
     for field in COUNT_FIELDS:
         if derived[field] == 0:
             raise GateError(f"{field}: refusing to write an empty denominator")
+    binding = core_binding_failure(derived["source_revision"], derived["core_sha256"],
+                                   revision_blob_digest)
+    if binding is not None:
+        raise GateError(binding)
     receipt = build_receipt(derived)
     receipt_path = Path(options.receipt)
     receipt_path.write_text(canonical_json(receipt), encoding="utf-8")
@@ -493,6 +530,10 @@ def command_check(options: argparse.Namespace) -> int:
                      Path(options.oracle), Path(options.baseline),
                      [Path(item) for item in options.delta])
     failures = compare(recorded, derived)
+    binding = core_binding_failure(derived["source_revision"], derived["core_sha256"],
+                                   revision_blob_digest)
+    if binding is not None:
+        failures.append(binding)
     if failures:
         for failure in failures:
             print(f"FAIL: {failure}", file=sys.stderr)
@@ -696,6 +737,18 @@ def self_test() -> dict[str, Any]:
         mutated["classification_sha256"] = sha256_path(mutated_matrix)
         _expect_failure(compare(receipt, mutated), "classification_sha256",
                         "a mutated matrix emit fails", controls)
+
+        # The working-tree core must hash to the recorded revision's blob.
+        dirty = core_binding_failure("0" * 40, derived["core_sha256"],
+                                     lambda revision, relative: "9" * 64)
+        if dirty is None or "does not match revision" not in dirty:
+            raise RuntimeError("self-test did not reject a dirty core")
+        controls.append("a working-tree core that differs from its revision fails")
+        absent = core_binding_failure("0" * 40, derived["core_sha256"],
+                                      lambda revision, relative: None)
+        if absent is None or "cannot read" not in absent:
+            raise RuntimeError("self-test did not reject an unreadable revision")
+        controls.append("an unreadable core at the recorded revision fails")
 
         # Malformed receipts.
         extra = dict(receipt)

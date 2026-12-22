@@ -15,8 +15,9 @@ printed. A passed case is ``pass``; a skipped case is ``unsupported`` and needs
 a reason; a failed case stops the write without touching the receipt. ``check``
 re-runs the bound suites in the same discarded-report way and compares every
 observed outcome with the recorded one, so a recorded ``pass`` can never certify
-a suite that now fails or is skipped. It also recomputes the core digest and the
-SDK source identity by import, and fails on any mismatch.
+a suite that now fails or is skipped. It also recomputes the core digest, the
+Phase 25 core digest from the recorded phase base, and the SDK source identity
+by import, and fails on any mismatch.
 
 Standard library only. Exit 0 clean, 1 for a finding, 2 for a malformed record
 or unreadable input.
@@ -40,6 +41,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 RECEIPT_PATH = ROOT / "experiments/owned_cpu/state-continuity-26.json"
 CORE_PATH = ROOT / "experiments/owned_cpu/cpu.c"
+CORE_RELATIVE = CORE_PATH.relative_to(ROOT).as_posix()
 SDK_TEST_PATH = ROOT / "tests/sdk/test_state_exchange.py"
 
 RECEIPT_SCHEMA = 1
@@ -319,18 +321,21 @@ def core_digest() -> str:
     return sha256_path(CORE_PATH)
 
 
-def phase_core_digest(revision: str) -> str:
+def revision_digest(revision: str, relative: str) -> str:
+    """SHA-256 of a repository-relative file at a recorded revision."""
     try:
         result = subprocess.run(
-            ["git", "-C", str(ROOT), "show",
-             f"{revision}:{CORE_PATH.relative_to(ROOT).as_posix()}"],
+            ["git", "-C", str(ROOT), "show", f"{revision}:{relative}"],
             capture_output=True, check=False)
     except OSError as error:
         raise GateError(f"cannot run git: {error}") from error
     if result.returncode != 0:
-        raise GateError(
-            f"cannot read {repository_path(CORE_PATH)} at revision {revision}")
+        raise GateError(f"cannot read {relative} at revision {revision}")
     return sha256_bytes(result.stdout)
+
+
+def phase_core_digest(revision: str) -> str:
+    return revision_digest(revision, CORE_RELATIVE)
 
 
 def head_revision() -> str:
@@ -389,6 +394,25 @@ def revision_is_ancestor(revision: str, head: str) -> bool:
     except OSError as error:
         raise GateError(f"cannot run git: {error}") from error
     return result.returncode == 0
+
+
+def identity_paths_clean() -> bool:
+    """True when the identity-bearing sources match the checked head.
+
+    The core digest and the composite SDK identity describe working-tree bytes,
+    so a dirty identity path would let the receipt certify bytes that no commit
+    holds. A clean identity tree is what makes the recorded revision a faithful
+    description of those digests.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(ROOT), "status", "--porcelain", "--", *IDENTITY_PATHS],
+            text=True, capture_output=True, check=False)
+    except OSError as error:
+        raise GateError(f"cannot run git: {error}") from error
+    if result.returncode != 0:
+        raise GateError("cannot read the identity source status from git")
+    return not result.stdout.strip()
 
 
 def sdk_source_identity() -> str:
@@ -503,11 +527,24 @@ def evaluate(document: dict[str, Any], observed: dict[str, Any]) -> list[str]:
             f"{observed['sdk_source_identity_sha256']} recorded "
             f"{document['sdk_source_identity_sha256']}")
 
-    if not observed["is_ancestor"](document["source_revision"],
-                                   observed["head_revision"]):
+    source_revision = document["source_revision"]
+    if not observed["is_ancestor"](source_revision, observed["head_revision"]):
         failures.append(
-            f"source_revision: {document['source_revision']} is not an ancestor "
+            f"source_revision: {source_revision} is not an ancestor "
             f"of {observed['head_revision']}")
+    if source_revision != observed["identity_revision"]:
+        failures.append(
+            f"source_revision: observed {observed['identity_revision']} "
+            f"recorded {source_revision}")
+    if not observed["identity_clean"]:
+        failures.append(
+            "identity_paths: the working tree identity sources differ from the "
+            "checked head")
+    bound_core = observed["core_blob_digest"](source_revision)
+    if bound_core != recorded_core:
+        failures.append(
+            f"core_sha256: the blob at {source_revision} hashes to {bound_core}, "
+            f"recorded {recorded_core}")
     return failures
 
 
@@ -591,6 +628,9 @@ def command_check(options: argparse.Namespace) -> int:
         "sdk_source_identity_sha256": sdk_source_identity(),
         "head_revision": head_revision(),
         "is_ancestor": revision_is_ancestor,
+        "identity_revision": identity_source_revision(),
+        "identity_clean": identity_paths_clean(),
+        "core_blob_digest": lambda revision: revision_digest(revision, CORE_RELATIVE),
     }
     failures = evaluate(recorded, observed)
     if failures:
@@ -656,7 +696,11 @@ def _synthetic_observed(*, inventory: set[str] | None = None,
                         head: str = "0" * 40,
                         ancestor: bool = True,
                         outcomes: dict[str, tuple[str, str | None]] | None = None,
-                        phase: str = "1" * 64) -> dict[str, Any]:
+                        phase: str = "1" * 64,
+                        identity_revision: str = "0" * 40,
+                        identity_clean: bool = True,
+                        core_blob_digest: Callable[[str], str] | None = None
+                        ) -> dict[str, Any]:
     return {
         "inventory": set(REQUIRED_BINDING) if inventory is None else inventory,
         "outcomes": ({name: (OUTCOME_PASS, None) for name in REQUIRED_BINDING}
@@ -666,6 +710,11 @@ def _synthetic_observed(*, inventory: set[str] | None = None,
         "sdk_source_identity_sha256": sdk,
         "head_revision": head,
         "is_ancestor": lambda revision, head_revision: ancestor,
+        "identity_revision": identity_revision,
+        "identity_clean": identity_clean,
+        "core_blob_digest": (core_blob_digest
+                             if core_blob_digest is not None
+                             else lambda revision: "1" * 64),
     }
 
 
@@ -787,6 +836,19 @@ def self_test() -> dict[str, Any]:
     failures = evaluate(record, _synthetic_observed(ancestor=False))
     _expect_failure(failures, "source_revision: " + "0" * 40 + " is not an ancestor",
                     "a non-ancestor revision fails", controls)
+
+    # The revision must also be the identity source revision, the identity tree
+    # must be clean, and the recorded core must be the blob at that revision.
+    failures = evaluate(record, _synthetic_observed(identity_revision="7" * 40))
+    _expect_failure(failures, "source_revision: observed " + "7" * 40,
+                    "a revision other than the identity revision fails", controls)
+    failures = evaluate(record, _synthetic_observed(identity_clean=False))
+    _expect_failure(failures, "identity_paths",
+                    "a dirty identity tree fails", controls)
+    failures = evaluate(record, _synthetic_observed(
+        core_blob_digest=lambda revision: "8" * 64))
+    _expect_failure(failures, "core_sha256: the blob at " + "0" * 40,
+                    "a core digest that does not match its revision fails", controls)
 
     # Structural problems are malformed records (exit 2).
     extra = _clone(record)
