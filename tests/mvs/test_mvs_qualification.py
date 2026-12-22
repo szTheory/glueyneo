@@ -1243,7 +1243,7 @@ def make_probe_budget_gnset(game_payload: bytes, bios_payloads: tuple[bytes, ...
     set_records = bytearray()
     for set_id, profile, member_count, first_member, regions in (
             ("mslugx", 1, 2, 0,
-             (0x20000, 0x1000, 0, 0, 0, 0, 0x20000, 0x20000)),
+             (0x20000, 0x1000, 0x1000, 0x1000, 0x1000, 0x1000, 0x20000, 0x20000)),
             ("shared", 0, 3, 2,
              (0x20000, 0, 0, 0, 0, 0, 0x20000, 0x20000))):
         id_off, id_len = offsets[set_id]
@@ -1314,7 +1314,7 @@ def make_transform_gnset(
     set_records = bytearray()
     for set_id, profile, member_count, first_member, regions in (
             ("mslugx", 1, 2, 0,
-             (0x20000, 0x1000, 0, 0, 0, 0, 0x20000, 0x20000)),
+             (0x20000, 0x1000, 0x1000, 0x1000, 0x1000, 0x1000, 0x20000, 0x20000)),
             ("shared", 0, 3, 2,
              (0x20000, 0, 0, 0, 0, 0, 0x20000, 0x20000))):
         id_off, id_len = offsets[set_id]
