@@ -586,9 +586,13 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
             transform == GN_MVS_REGION_TRANSFORM_SFIX_GENERATE_512K) {
             if ((size & 31u) != 0u) goto malformed;
         }
-        if (transform == GN_MVS_REGION_TRANSFORM_SFIX_GENERATE &&
-            size > source_region)
-            goto malformed;
+        if (transform == GN_MVS_REGION_TRANSFORM_SFIX_GENERATE) {
+            /* The runtime generates the fixed layer from a distinct source
+             * role. Mirroring the rule here keeps a loadable catalog from
+             * being rejected later at import. */
+            if (role == source_role) goto malformed;
+            if (size > source_region) goto malformed;
+        }
         if (cmc) {
             if (size != target_region) goto malformed;
             if (size == UINT32_C(0x3000000) || size == UINT32_C(0x6000000))

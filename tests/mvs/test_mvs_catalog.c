@@ -1697,7 +1697,7 @@ static void check_loader(const char *path) {
         const size_t shared_index = 20u;
         uint8_t record[12];
         size_t valid_size = 0u;
-        put_region_record(record, 0u, 3u, 3u,
+        put_region_record(record, 0u, 3u, 6u,
                           (uint8_t)GN_MVS_REGION_TRANSFORM_SFIX_GENERATE, 0u, 0u,
                           0x20000u);
         uint8_t *valid = v3_insert_region_records(bytes, size, record, 1u,
@@ -1719,7 +1719,7 @@ static void check_loader(const char *path) {
                 CHECK(view->sets[0].region_transforms != NULL);
                 if (view->sets[0].region_transforms != NULL) {
                     CHECK(view->sets[0].region_transforms[0].role == 3u);
-                    CHECK(view->sets[0].region_transforms[0].source_role == 3u);
+                    CHECK(view->sets[0].region_transforms[0].source_role == 6u);
                     CHECK(view->sets[0].region_transforms[0].transform ==
                           GN_MVS_REGION_TRANSFORM_SFIX_GENERATE);
                     CHECK(view->sets[0].region_transforms[0].key == 0u);
@@ -1799,6 +1799,10 @@ static void check_loader(const char *path) {
                       put32le(v3_copy + region_pos + 8u, 0x40000u));
             V3_MUTATE("v3-sfix-multiple",
                       put32le(v3_copy + region_pos + 8u, 0x10010u));
+            V3_MUTATE("v3-sfix-same-role",
+                      put_region_record(v3_copy + region_pos, 0u, 3u, 3u,
+                                        (uint8_t)GN_MVS_REGION_TRANSFORM_SFIX_GENERATE,
+                                        0u, 0u, 0x20000u));
             V3_MUTATE("v3-cmc-size",
                       put_region_record(v3_copy + region_pos, 0u, 3u, 3u,
                                         (uint8_t)GN_MVS_REGION_TRANSFORM_CMC42_GFX,
@@ -1851,10 +1855,10 @@ static void check_loader(const char *path) {
         /* A repeated target role within one set is rejected. */
         {
             uint8_t records[24];
-            put_region_record(records, 0u, 3u, 3u,
+            put_region_record(records, 0u, 3u, 6u,
                               (uint8_t)GN_MVS_REGION_TRANSFORM_SFIX_GENERATE, 0u,
                               0u, 0x20000u);
-            put_region_record(records + 12u, 0u, 3u, 3u,
+            put_region_record(records + 12u, 0u, 3u, 6u,
                               (uint8_t)GN_MVS_REGION_TRANSFORM_SFIX_GENERATE, 0u,
                               0u, 0x20000u);
             size_t duplicate_size = 0u;
