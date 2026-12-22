@@ -716,12 +716,12 @@
       },
       {
         "path": "docs/testing.md",
-        "bytes": 124657,
-        "sha256": "10b129b13f178841ffdbbf79b490ba114fda762b32516285d5ff714ccea3380e",
+        "bytes": 129912,
+        "sha256": "f0ef21cf5ece6a1f52130aad536e79b6cb52bc71ba4254853c85629897811127",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "cddab5be0e35e35a6ec764f6574df2ca0e3f3205"
+        "source_revision": "524d3c4d17e78d3326936a03835e8ce7c383403b"
       },
       {
         "path": "src/host/mvs_archive.c",
@@ -1130,12 +1130,12 @@
       },
       {
         "path": "tools/public_content.py",
-        "bytes": 56715,
-        "sha256": "b09d705991ffe2561493db17c451783ad288aa337fc39c4b17e5e3a49644699f",
+        "bytes": 56865,
+        "sha256": "f4dd147dcc3376ddbe03f64e64136d55decf29ddeca045793e64af4d06ee8f60",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "9ed09b66a7f5b3d06db20721546054a2fb684380"
+        "source_revision": "8f8502f8908625d6dcfb8150a2e1c5be10f12d16"
       },
       {
         "path": "tools/release_manifest.py",
