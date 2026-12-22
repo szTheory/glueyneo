@@ -13,6 +13,16 @@
     "tests/owned_cpu/test_timing.c",
     "third_party/unity/src/unity.c"
   ],
+  "differential_compiled_sources": [
+    "tests/owned_cpu/musashi_differential.c"
+  ],
+  "differential_sources": [
+    "experiments/cpu/cpu_adapter.c",
+    "experiments/owned_cpu/cpu.c",
+    "tests/owned_cpu/musashi_differential.c",
+    "third_party/musashi/m68kcpu.c",
+    "third_party/musashi/m68kops.c"
+  ],
   "files": [
     {
       "compiled": false,
@@ -238,7 +248,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/state-inventory.json",
-      "sha256": "a522b291c6bbc192bc8a915c1d2f38799c13aa22c335926583d8067e177392b0",
+      "sha256": "4a58edde888cf66326e1b8b1f9be1cf391636780d27931987ee24a4639ecb807",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -682,7 +692,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "tools/owned_cpu/inventory.py",
-      "sha256": "66b13047f356959486e586b225027c9b66a9c0d1db032dbd4aeb98e3173a27ab",
+      "sha256": "331b403479d35ecfc23cad5a794258de35cfc8ac925894db96cbceaea5e14a64",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },

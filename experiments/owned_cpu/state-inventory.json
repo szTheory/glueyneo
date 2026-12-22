@@ -1445,7 +1445,7 @@
     "third_party/unity/src/unity_internals.h": "35bffad23ebc533977291e7a848c646027513572268fbfa9bd03d5ec21ee818a",
     "tools/owned_cpu/differential_audit.py": "3b6bc8dd838001ad5d95b0f9495c6eeeac14c347615887a09ddbe0abc5f5bf73",
     "tools/owned_cpu/family_matrix.py": "1ad9f83703ccf38424e8b72e70ad22a2e5896647df992d781daaa3fb03fc3ead",
-    "tools/owned_cpu/inventory.py": "66b13047f356959486e586b225027c9b66a9c0d1db032dbd4aeb98e3173a27ab",
+    "tools/owned_cpu/inventory.py": "331b403479d35ecfc23cad5a794258de35cfc8ac925894db96cbceaea5e14a64",
     "tools/owned_cpu/singlestep.py": "19c1b88b84406dec0c31dc3c6e0bd83c170b2cc949da5a0095df5155b3dd3d43"
   },
   "sources": {

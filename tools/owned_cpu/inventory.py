@@ -132,6 +132,13 @@ def make_manifest(root: Path) -> dict[str, Any]:
     return {"schema": 1, "files": files, "generated_runtime": [],
             "runtime_archive_sources": [RUNTIME_PATH.as_posix()],
             "compiled_sources": sorted(EXPECTED_COMPILED_SOURCES),
+            # The Musashi differential is a separate non-sanitized target. Its
+            # compile closure is listed separately so a record marked
+            # "compiled" above is always explained by exactly one closure:
+            # compiled_sources (owned executable targets) or
+            # differential_compiled_sources (the differential target).
+            "differential_compiled_sources": sorted(DIFFERENTIAL_COMPILED_SOURCES),
+            "differential_sources": sorted(DIFFERENTIAL_SOURCES),
             "oracle": "tests/owned_cpu/ORACLE.md; tests/cpu/ORACLE.md; manuals primary, emulator agreement is not hardware truth",
             "fixture": {"recipe": "tests/cpu/guest_fixture.c", "sha256": sha256(root / "tests/cpu/guest_fixture.c"),
                         "outputs": {"scenario_a": "0000000a", "scenario_b": "00000010"},
@@ -157,7 +164,9 @@ def manifest_errors(root: Path, manifest: dict[str, Any]) -> list[str]:
             errors.append(f"forbidden source manifest record: {name}")
         elif row != wanted[name]:
             errors.append(f"stale source manifest record: {name}")
-    for key in ("generated_runtime", "runtime_archive_sources", "compiled_sources", "oracle", "fixture"):
+    for key in ("generated_runtime", "runtime_archive_sources", "compiled_sources",
+                "differential_compiled_sources", "differential_sources", "oracle",
+                "fixture"):
         if manifest.get(key) != expected[key]:
             errors.append(f"source manifest closure mismatch: {key}")
     pins = {
