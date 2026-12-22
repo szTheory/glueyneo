@@ -15,6 +15,7 @@ import hashlib
 import json
 import re
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -22,6 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/mvs"))
+import cmc_reference  # noqa: E402
 import make_corpus  # noqa: E402
 
 CONFIG = ROOT / "corpus/sets.json"
@@ -29,6 +31,9 @@ SOURCE = ROOT / "corpus/source/mame-31e52312"
 MANIFESTS = ROOT / "corpus/manifests"
 CATALOG_V3 = ROOT / "corpus/generated/gnset-v3.bin"
 HEADER = ROOT / "src/host/mvs_set_catalog.h"
+CMC_TABLES = ROOT / "corpus/generated/neogeo_cmc_tables.h"
+CMC_TABLES_BYTES = 30823
+CMC_TABLES_SHA256 = "fb2e227a916412178f992b9eb44ec0ed25dc23fb3de2d681190ba33712ede310"
 
 REGION_NAME_BY_ID = {value: name for name, value in
                      make_corpus.REGION_TRANSFORM_NUMBER.items()}
@@ -269,6 +274,64 @@ class GenerationControlTests(unittest.TestCase):
                 make_corpus.command_generate(arguments)
             self.assertEqual(sorted(path.name for path in root.iterdir()),
                              ["sets.json"])
+
+
+def _run_tool(*arguments: str) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, *arguments], cwd=ROOT,
+                          capture_output=True, text=True, check=False)
+
+
+def _array_values(text: str, name: str) -> list[int]:
+    match = re.search(
+        rf"static const uint8_t {re.escape(name)}\[[^\]]*\]\s*=\s*\{{(.*?)\}};",
+        text, re.DOTALL)
+    if match is None:
+        raise AssertionError(f"array {name} is absent")
+    return [int(value, 16)
+            for value in re.findall(r"0x([0-9a-fA-F]{2})", match.group(1))]
+
+
+def _table_header_arrays() -> dict[str, list[int]]:
+    text = CMC_TABLES.read_text(encoding="utf-8")
+    arrays: dict[str, list[int]] = {}
+    for match in re.finditer(
+            r"static const uint8_t (gn_cmc_[A-Za-z0-9_]+)\[256\]\s*=\s*\{(.*?)\};",
+            text, re.DOTALL):
+        arrays[match.group(1)] = [int(value, 16) for value in
+                                  re.findall(r"0x([0-9a-fA-F]{2})",
+                                             match.group(2))]
+    return arrays
+
+
+class CmcTableTests(unittest.TestCase):
+    """The generated tables are extracted from the pinned snapshot and bound
+    to two independent parsers."""
+
+    def test_extractor_check_passes(self) -> None:
+        completed = _run_tool("tools/mvs/make_cmc_tables.py", "--check",
+                              str(CMC_TABLES))
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+
+    def test_generated_header_identity(self) -> None:
+        data = CMC_TABLES.read_bytes()
+        self.assertEqual(len(data), CMC_TABLES_BYTES)
+        self.assertEqual(hashlib.sha256(data).hexdigest(), CMC_TABLES_SHA256)
+        text = data.decode("utf-8")
+        self.assertIn("SPDX-License-Identifier: BSD-3-Clause", text)
+        self.assertIn(cmc_reference.PIN_REVISION, text)
+        self.assertIn(cmc_reference.SNAPSHOT_SHA256, text)
+
+    def test_header_agrees_with_independent_snapshot_parse(self) -> None:
+        header = _table_header_arrays()
+        reference = cmc_reference.parse_tables(cmc_reference.read_snapshot())
+        self.assertEqual(len(header), 18)
+        self.assertEqual(len([name for name in header if name.startswith(
+            "gn_cmc_kof99_")]), 9)
+        self.assertEqual(len([name for name in header if name.startswith(
+            "gn_cmc_kof2000_")]), 9)
+        self.assertEqual(set(header), {f"gn_cmc_{name}" for name in reference})
+        for name, values in reference.items():
+            self.assertEqual(header[f"gn_cmc_{name}"], values, name)
 
 
 class NoSetIdTests(unittest.TestCase):
