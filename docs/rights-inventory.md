@@ -732,12 +732,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/owned_cpu/ORACLE.md",
-      "sha256": "5a116918125dc31732905fb79affc6ac99c564e719796f2f90d305e4751e758e",
-      "bytes": 299445,
+      "sha256": "2735d04b1897b0ce443fa3adbb05408cb713cb2592cabe51c61d9b2f88c45f66",
+      "bytes": 299554,
       "kind": "test-oracle-documentation",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "eaa2330123c963f67b48e1096e285803d639b44d",
+      "source_revision": "69e5cf16fd1bbcb9fb312da05422388eadb52193",
       "provenance": "Original Glueyneo owned CPU acceptance oracle documentation, including the exact two guest instruction forms used by the playable fixture and the later guest-observed encodings with their Motorola citations",
       "notice": "LICENSE"
     },
