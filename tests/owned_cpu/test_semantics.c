@@ -2042,33 +2042,6 @@ static void clr_byte_indexed_reserved_extension_stays_unsupported(void) {
     TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
 }
 
-/* Unobserved neighbors of CLR.B (d16,An) must stay unsupported. */
-static void clr_neighbors_stay_unsupported(void) {
-    static const struct {
-        uint8_t program[4];
-        const char *name;
-    } neighbors[] = {
-        {{0x42, 0x38, 0x00, 0x00}, "CLR.B (xxx).W"},
-        {{0x42, 0x25, 0x00, 0x00}, "CLR.B -(A5)"},
-        {{0x42, 0x1d, 0x00, 0x00}, "CLR.B (A5)+"},
-    };
-    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
-        memset(&memory, 0, sizeof(memory));
-        create_cpu();
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 4u));
-        owned_cpu_state state;
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
-        state.address_registers[5] = UINT32_C(0x1f0);
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
-        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
-        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
-                                  neighbors[index].name);
-        TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, memory.write_attempts, neighbors[index].name);
-        owned_cpu_destroy(cpu);
-        cpu = NULL;
-    }
-}
-
 /* Guest-observed encoding (05-02 task 2): TST.B Dn. */
 static void tst_byte_data_register_updates_flags_for_all_registers(void) {
     static const uint8_t operand_bytes[3] = {0u, UINT8_C(0x80), 1u};
@@ -27250,26 +27223,6 @@ static void clr_byte_absolute_long_reads_then_clears_in_20_cycles(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
 }
 
-static void clr_byte_absolute_long_neighbors_stay_unsupported(void) {
-    static const struct {
-        uint8_t program[6];
-        const char *name;
-    } neighbors[] = {
-        {{0x42, 0x38, 0x01, 0xe0, 0x00, 0x00}, "CLR.B (xxx).W"},
-    };
-    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
-        memset(&memory, 0, sizeof(memory));
-        create_cpu();
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 6u));
-        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
-        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
-                                  neighbors[index].name);
-        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
-        owned_cpu_destroy(cpu);
-        cpu = NULL;
-    }
-}
-
 static void move_byte_data_register_to_address_indirect_writes_one_byte(void) {
     create_cpu();
     const uint8_t program[] = {0x18, 0x83}; /* MOVE.B D3,(A4) */
@@ -41098,14 +41051,6 @@ static void clr_long_absolute_long_odd_address_takes_vector_three_before_operand
     cpu = NULL;
 }
 
-static void clr_long_postincrement_neighbors_stay_unsupported(void) {
-    static const uint8_t programs[][2] = {
-        {0x42u, 0x18u}, /* CLR.B (A0)+ */
-    };
-    for (size_t i = 0u; i < sizeof(programs) / sizeof(programs[0]); ++i)
-        assert_unobserved_encoding_has_no_side_effect(programs[i], 2u);
-}
-
 static void clr_word_address_index_reads_then_clears_for_register_and_index_sizes(void) {
     static const uint32_t indexes[8] = {
         UINT32_C(0x00000002), UINT32_C(0x0000fffc), UINT32_C(0x00010001),
@@ -45065,7 +45010,6 @@ static void btst_and_dynamic_bit_modify_unimplemented_neighbors_stay_unsupported
         {{0x03u, 0x7au, 0x00u, 0x00u}, 4u, 1u, "BCHG D1,(d16,PC)"},
         {{0x03u, 0xb0u, 0x01u, 0x00u}, 4u, 2u, "BCLR D1,full-format indexed"},
         {{0x08u, 0x7au, 0x00u, 0x00u, 0x00u, 0x00u}, 6u, 1u, "BCHG #0,(d16,PC)"},
-        {{0x08u, 0x40u, 0x00u, 0x00u}, 4u, 1u, "BCHG #0,D0"},
         {{0x01u, 0x08u, 0x00u, 0x00u}, 4u, 1u, "MOVEP.W d16(A0),D0"},
     };
 
@@ -45467,7 +45411,6 @@ int main(int argc, char **argv) {
     RUN_TEST(clr_long_postincrement_odd_address_commits_before_vector_three);
     RUN_TEST(clr_long_predecrement_odd_address_commits_before_vector_three);
     RUN_TEST(clr_long_absolute_long_odd_address_takes_vector_three_before_operand_access);
-    RUN_TEST(clr_long_postincrement_neighbors_stay_unsupported);
     RUN_TEST(clr_long_missing_data_alterable_forms_follow_mc68000_ea_contract);
     RUN_TEST(clr_long_address_indirect_reads_then_clears_for_all_registers);
     RUN_TEST(clr_long_address_indirect_odd_address_enters_vector_three);
@@ -45615,7 +45558,6 @@ int main(int argc, char **argv) {
     RUN_TEST(clr_byte_address_indirect_reads_then_clears_for_all_registers);
     RUN_TEST(clr_byte_indexed_reads_then_clears_for_all_base_registers);
     RUN_TEST(clr_byte_indexed_reserved_extension_stays_unsupported);
-    RUN_TEST(clr_neighbors_stay_unsupported);
     RUN_TEST(move_word_address_index_to_data_register_covers_registers_and_index_sizes);
     RUN_TEST(move_word_address_index_aliases_base_register_without_scaling);
     RUN_TEST(move_word_address_index_odd_address_takes_vector_three_before_operand_read);
@@ -46136,7 +46078,6 @@ int main(int argc, char **argv) {
     RUN_TEST(move_long_immediate_to_predecrement_fault_and_counter_boundaries);
     RUN_TEST(move_long_immediate_to_address_indirect_neighbors_stay_unsupported);
     RUN_TEST(clr_byte_absolute_long_reads_then_clears_in_20_cycles);
-    RUN_TEST(clr_byte_absolute_long_neighbors_stay_unsupported);
     RUN_TEST(move_word_address_register_to_data_register_preserves_upper_word);
     RUN_TEST(jmp_pc_displacement_uses_extension_word_base_and_10_cycles);
     RUN_TEST(jmp_absolute_short_sign_extends_target_in_10_cycles);

@@ -940,6 +940,10 @@ static int dynamic_bit_operation_data_alterable_memory(uint16_t opcode) {
 }
 
 static unsigned static_bit_modify_data_register_operation(uint16_t opcode) {
+    /* Static bit-to-Dn operations: 1 = BCHG (toggle), 2 = BCLR (clear),
+     * 3 = BSET (set). Mask 0xfff8 pins the operation field and the Dn field so
+     * only D0-D7 data-register destinations are admitted. */
+    if ((opcode & UINT16_C(0xfff8)) == UINT16_C(0x0840)) return 1u;
     if ((opcode & UINT16_C(0xfff8)) == UINT16_C(0x0880)) return 2u;
     if ((opcode & UINT16_C(0xfff8)) == UINT16_C(0x08c0)) return 3u;
     return 0u;
@@ -8473,10 +8477,11 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         cpu->sr = flags;
         *cycles = UINT64_C(10);
     } else if (static_bit_modify_data_register_operation(*opcode) != 0u) {
-        /* Static BCLR/BSET to Dn use a long register operand; bit numbers wrap
-         * modulo 32, Z reflects the old bit, and X/N/V/C are preserved (PRM
-         * §4 BCLR pp. 4-30 to 4-33 and BSET pp. 4-55 to 4-56). UM Rev. 9.1
-         * Table 8-8 p. 8-7 gives 14(2/0) for BCLR and 12(2/0) for BSET. */
+        /* Static BCHG/BCLR/BSET to Dn use a long register operand; bit numbers
+         * wrap modulo 32, Z reflects the old bit, and X/N/V/C are preserved
+         * (PRM §4 BCHG pp. 4-26 to 4-29, BCLR pp. 4-30 to 4-33 and BSET
+         * pp. 4-55 to 4-56). UM Rev. 9.1 Table 8-8 p. 8-7 gives 12(2/0) for
+         * BCHG, 14(2/0) for BCLR and 12(2/0) for BSET. */
         uint16_t bit_extension = 0u;
         status = fetch_word(cpu, &cursor, &bit_extension);
         if (status != OWNED_CPU_OK) {
@@ -8486,8 +8491,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         const unsigned operation =
             static_bit_modify_data_register_operation(*opcode);
-        const uint64_t instruction_cycles = operation == 3u
-            ? UINT64_C(12) : UINT64_C(14);
+        const uint64_t instruction_cycles = operation == 2u
+            ? UINT64_C(14) : UINT64_C(12);
         status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
                                  1u, 0u);
         if (status != OWNED_CPU_OK) return status;
@@ -8498,7 +8503,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_Z);
         if ((before & mask) == 0u) flags = (uint16_t)(flags | SR_Z);
         cpu->data_registers[destination_register] = operation == 3u
-            ? before | mask : before & ~mask;
+            ? before | mask : operation == 2u ? before & ~mask : before ^ mask;
         cpu->sr = flags;
         *cycles = instruction_cycles;
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0810)) {
