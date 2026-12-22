@@ -80,7 +80,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/CMakeLists.txt",
-      "sha256": "d3150cdbaeaa97bae5962ae35bae59254f1db87d710539c811e236401d2d3820",
+      "sha256": "a3edc330c7a81c35df9283eaf4e3a9ebe87f836f0cbaa5b9902fc9ab88539fff",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -248,7 +248,19 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/state-inventory.json",
-      "sha256": "4a58edde888cf66326e1b8b1f9be1cf391636780d27931987ee24a4639ecb807",
+      "sha256": "684afdbf2ff2be53833888ee56eedf9184ea88cb3eb44eaf41073a67a7571eaf",
+      "source": "Glueyneo original; exact bytes identified by SHA-256",
+      "update_owner": "Glueyneo maintainers"
+    },
+    {
+      "compiled": false,
+      "distributed": true,
+      "host_calls": "host-side build/test/evidence only; not runtime",
+      "license": "MIT",
+      "notice": "LICENSE",
+      "origin": "authored",
+      "path": "experiments/owned_cpu/timing-citation-exclusions.json",
+      "sha256": "2950ce9f769e103a63f27f62acdff1455fa221e4580ff1111292c920eb938dc8",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -705,6 +717,18 @@
       "origin": "authored",
       "path": "tools/owned_cpu/singlestep.py",
       "sha256": "19c1b88b84406dec0c31dc3c6e0bd83c170b2cc949da5a0095df5155b3dd3d43",
+      "source": "Glueyneo original; exact bytes identified by SHA-256",
+      "update_owner": "Glueyneo maintainers"
+    },
+    {
+      "compiled": false,
+      "distributed": true,
+      "host_calls": "host-side build/test/evidence only; not runtime",
+      "license": "MIT",
+      "notice": "LICENSE",
+      "origin": "authored",
+      "path": "tools/owned_cpu/timing_citations.py",
+      "sha256": "698233cf1024705249b2384eeb2b83674228694620148465f1854cd6f89a35a9",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
