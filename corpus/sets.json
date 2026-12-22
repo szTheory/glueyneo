@@ -163,7 +163,20 @@
       "display_name": "Sengoku 3 / Sengoku Densho 2001 (set 1)",
       "profile": "generic",
       "declaration": "sengoku3",
-      "c_table": "selected_sengoku3_sources"
+      "c_table": "selected_sengoku3_sources",
+      "transforms": [
+        {
+          "role": "sprites",
+          "transform": "cmc42_gfx",
+          "key": 254
+        },
+        {
+          "role": "fixed",
+          "source_role": "sprites",
+          "transform": "sfix_generate",
+          "size": 131072
+        }
+      ]
     }
   ]
 }

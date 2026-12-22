@@ -435,7 +435,8 @@ static const gn_mvs_catalog_fill gn_generated_fills[] = {
 };
 
 static const gn_mvs_catalog_region_transform gn_generated_region_transforms[] = {
-    {0u, 0u, 0u, TRANSFORM_REGION_CMC42_GFX, 0u, 0u},
+    {19u, 6u, 6u, TRANSFORM_REGION_CMC42_GFX, 254u, 0x02000000u},
+    {19u, 3u, 6u, TRANSFORM_REGION_SFIX_GENERATE, 0u, 0x00020000u},
 };
 
 static const gn_mvs_catalog_member *const gn_generated_bios_members[] = {
@@ -584,7 +585,7 @@ static const gn_mvs_catalog_set gn_generated_sets[] = {
      .region_size = {0x00080000u, 0x00200000u, 0x00020000u, 0x00080000u, 0x00e00000u, 0x02000000u, 0x00020000u, 0x00020000u},
      .placements = gn_generated_placements + 179u, .placement_count = 11u,
      .fills = gn_generated_fills + 3u, .fill_count = 1u,
-     .region_transforms = NULL, .region_transform_count = 0u},
+     .region_transforms = gn_generated_region_transforms + 0u, .region_transform_count = 2u},
     {.set_id = "europe-mvs-v2", .profile = GN_MVS_CATALOG_PROFILE_SHARED,
      .member_count = 3u, .first_member = 241u,
      .members = NULL,

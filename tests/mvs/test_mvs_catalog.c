@@ -1378,19 +1378,21 @@ static void put_region_record(uint8_t *p, uint16_t set_index, uint8_t role,
 }
 
 /* Insert a region-transform section into a valid v3 catalog and rebind the
- * body digest, so each mutation starts from an otherwise loadable descriptor. */
+ * body digest, so each mutation starts from an otherwise loadable descriptor.
+ * The inserted records precede the catalog's own declared records. */
 static uint8_t *v3_insert_region_records(const uint8_t *bytes, size_t size,
                                          const uint8_t *records,
                                          size_t record_count,
                                          size_t *out_size) {
     const size_t offset = v3_region_offset(bytes);
     const size_t added = record_count * 12u;
+    const size_t existing = get32le(bytes + 72u);
     uint8_t *copy = (uint8_t *)malloc(size + added);
     if (copy == NULL) return NULL;
     memcpy(copy, bytes, offset);
     memcpy(copy + offset, records, added);
     memcpy(copy + offset + added, bytes + offset, size - offset);
-    put32le(copy + 72u, (uint32_t)record_count);
+    put32le(copy + 72u, (uint32_t)(existing + record_count));
     refresh_body_digest(copy, size + added, 76u);
     *out_size = size + added;
     return copy;
@@ -1436,9 +1438,38 @@ static void check_loader(const char *path) {
             CHECK(catalog->sets[20].profile == GN_MVS_CATALOG_PROFILE_SHARED);
             CHECK(catalog->sets[5].placement_count == 190u);
             CHECK(catalog->sets[5].fill_count == 4u);
+            /* Sengoku 3 is the first declared protected board: the two
+             * ordered records load through the same generic path. */
+            size_t sengoku = catalog->set_count;
             for (size_t set = 0u; set < catalog->set_count; ++set) {
+                if (strcmp(catalog->sets[set].set_id, "sengoku3") == 0) {
+                    sengoku = set;
+                }
+            }
+            CHECK(sengoku < catalog->set_count);
+            for (size_t set = 0u; set < catalog->set_count; ++set) {
+                if (set == sengoku) {
+                    CHECK(catalog->sets[set].region_transform_count == 2u);
+                    CHECK(catalog->sets[set].region_transforms != NULL);
+                    continue;
+                }
                 CHECK(catalog->sets[set].region_transforms == NULL);
                 CHECK(catalog->sets[set].region_transform_count == 0u);
+            }
+            if (sengoku < catalog->set_count &&
+                catalog->sets[sengoku].region_transforms != NULL) {
+                const gn_mvs_catalog_region_transform *record =
+                    catalog->sets[sengoku].region_transforms;
+                CHECK(record[0].role == 6u);
+                CHECK(record[0].source_role == 6u);
+                CHECK(record[0].transform == GN_MVS_REGION_TRANSFORM_CMC42_GFX);
+                CHECK(record[0].key == 254u);
+                CHECK(record[0].size == 0x2000000u);
+                CHECK(record[1].role == 3u);
+                CHECK(record[1].source_role == 6u);
+                CHECK(record[1].transform == GN_MVS_REGION_TRANSFORM_SFIX_GENERATE);
+                CHECK(record[1].key == 0u);
+                CHECK(record[1].size == 0x20000u);
             }
         }
     }
@@ -1591,7 +1622,8 @@ static void check_loader(const char *path) {
                                                   &valid_size);
         CHECK(valid != NULL);
         if (valid == NULL) { free(copy); free(bytes); return; }
-        /* The valid record is exposed through the file view; every other set
+        /* The valid record is exposed through the file view; the real
+         * Sengoku 3 declaration keeps its two records and every other set
          * keeps a null region array. */
         {
             gn_mvs_catalog_file *loaded = NULL;
@@ -1611,7 +1643,19 @@ static void check_loader(const char *path) {
                     CHECK(view->sets[0].region_transforms[0].key == 0u);
                     CHECK(view->sets[0].region_transforms[0].size == 0x20000u);
                 }
+                size_t sengoku = view->set_count;
+                for (size_t set = 0u; set < view->set_count; ++set) {
+                    if (strcmp(view->sets[set].set_id, "sengoku3") == 0) {
+                        sengoku = set;
+                    }
+                }
+                CHECK(sengoku < view->set_count);
                 for (size_t set = 1u; set < view->set_count; ++set) {
+                    if (set == sengoku) {
+                        CHECK(view->sets[set].region_transform_count == 2u);
+                        CHECK(view->sets[set].region_transforms != NULL);
+                        continue;
+                    }
                     CHECK(view->sets[set].region_transforms == NULL);
                     CHECK(view->sets[set].region_transform_count == 0u);
                 }

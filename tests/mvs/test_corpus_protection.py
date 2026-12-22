@@ -30,6 +30,7 @@ CONFIG = ROOT / "corpus/sets.json"
 SOURCE = ROOT / "corpus/source/mame-31e52312"
 MANIFESTS = ROOT / "corpus/manifests"
 CATALOG_V3 = ROOT / "corpus/generated/gnset-v3.bin"
+CATALOG_V3_INCLUDE = ROOT / "corpus/generated/mvs_set_catalog_v3.inc"
 HEADER = ROOT / "src/host/mvs_set_catalog.h"
 CMC_TABLES = ROOT / "corpus/generated/neogeo_cmc_tables.h"
 CMC_VECTORS = ROOT / "tests/mvs/cmc_vectors.h"
@@ -193,6 +194,80 @@ class CatalogAgreementTests(unittest.TestCase):
             self.assertEqual(record["flags"], 0)
             self.assertGreaterEqual(record["set_index"], previous)
             previous = record["set_index"]
+
+
+class Sengoku3DeclarationTests(unittest.TestCase):
+    """The first protected board is admitted as data: two ordered records and a
+    generated fixed layer that no member placement writes."""
+
+    SET_ID = "sengoku3"
+    SPRITES_SIZE = 0x2000000
+    FIXED_SIZE = 0x20000
+
+    def setUp(self) -> None:
+        self.manifest = _manifests()[self.SET_ID]
+
+    def test_manifest_declares_both_transforms_in_order(self) -> None:
+        self.assertEqual(self.manifest["transforms"], [
+            {"role": "sprites", "source_role": "sprites",
+             "transform": "cmc42_gfx", "key": 254,
+             "size": self.SPRITES_SIZE},
+            {"role": "fixed", "source_role": "sprites",
+             "transform": "sfix_generate", "key": 0,
+             "size": self.FIXED_SIZE},
+        ])
+
+    def test_fixed_region_keeps_the_zero_fill_and_has_no_member_writer(self) -> None:
+        self.assertEqual(self.manifest["fills"],
+                         [{"role": "fixed", "size": self.FIXED_SIZE, "value": 0}])
+        regions = {region["role"]: region["size"] for region in self.manifest["regions"]}
+        self.assertEqual(regions["fixed"], self.FIXED_SIZE)
+        self.assertEqual(regions["sprites"], self.SPRITES_SIZE)
+        for member in self.manifest["members"]:
+            self.assertNotEqual(member["role"], "fixed", member["name"])
+        # The only declared writer of the final fixed bytes is the ordered
+        # sfix_generate record reading the post-decrypt sprite tail.
+        fixed_writers = [transform for transform in self.manifest["transforms"]
+                         if transform["role"] == "fixed"]
+        self.assertEqual([transform["transform"] for transform in fixed_writers],
+                         ["sfix_generate"])
+
+    def test_binary_catalog_carries_the_same_ordered_records(self) -> None:
+        header, set_ids, records, _ = _parse_v3(CATALOG_V3.read_bytes())
+        self.assertIn(self.SET_ID, set_ids)
+        index = set_ids.index(self.SET_ID)
+        actual = [(ROLE_NAME_BY_ID[record["role"]],
+                   ROLE_NAME_BY_ID[record["source_role"]],
+                   REGION_NAME_BY_ID[record["transform"]],
+                   record["key"],
+                   record["size"])
+                  for record in records if record["set_index"] == index]
+        self.assertEqual(actual, [
+            ("sprites", "sprites", "cmc42_gfx", 254, self.SPRITES_SIZE),
+            ("fixed", "sprites", "sfix_generate", 0, self.FIXED_SIZE),
+        ])
+        self.assertEqual(header["region_count"], sum(
+            1 for record in records if record["set_index"] == index))
+
+    def test_generated_include_carries_the_same_ordered_records(self) -> None:
+        text = CATALOG_V3_INCLUDE.read_text(encoding="utf-8")
+        block = re.search(
+            r"static const gn_mvs_catalog_region_transform "
+            r"gn_generated_region_transforms\[\]\s*=\s*\{(.*?)\};",
+            text, re.DOTALL)
+        self.assertIsNotNone(block)
+        rows = re.findall(
+            r"\{(\d+)u,\s*(\d+)u,\s*(\d+)u,\s*(TRANSFORM_REGION_[A-Z0-9_]+),\s*"
+            r"(\d+)u,\s*(0x[0-9a-f]+)u\}", block.group(1))
+        index = _parse_v3(CATALOG_V3.read_bytes())[1].index(self.SET_ID)
+        actual = [(ROLE_NAME_BY_ID[int(role)], ROLE_NAME_BY_ID[int(source)],
+                   name[len("TRANSFORM_REGION_"):].lower(), int(key), int(size, 16))
+                  for set_index, role, source, name, key, size in rows
+                  if int(set_index) == index]
+        self.assertEqual(actual, [
+            ("sprites", "sprites", "cmc42_gfx", 254, self.SPRITES_SIZE),
+            ("fixed", "sprites", "sfix_generate", 0, self.FIXED_SIZE),
+        ])
 
 
 class GenerationControlTests(unittest.TestCase):
