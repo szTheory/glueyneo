@@ -272,7 +272,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/state-continuity-26.json",
-      "sha256": "59471d3eae171016f6b3bb08d286b9d338b777d9ec21d283a19980f1f48e2dc2",
+      "sha256": "140bf2e31f1505182ffa1d25f17fbefd978ef7074175d699b80738589033c7a8",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -788,7 +788,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "tools/owned_cpu/state_gate.py",
-      "sha256": "8f18054f05532f691ade5358de8b7895646491d6c1bdd392a7dfb07618fe2775",
+      "sha256": "28423d44f44cd97c0beea244ed05cbc95e091b9aea730e26e2d1b8ba05da8b17",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },

@@ -337,6 +337,41 @@ def head_revision() -> str:
     return revision
 
 
+# The sources whose bytes the receipt's core digest and SDK identity describe.
+# Recording HEAD instead would make every rewrite of the receipt change its own
+# provenance field and force a manifest refresh; this revision changes only when
+# those sources change, so ``write`` is idempotent at a fixed tree. ``check``
+# still requires it to be an ancestor of the checked head.
+IDENTITY_PATHS = (
+    "experiments/owned_cpu/cpu.c",
+    "experiments/owned_cpu/cpu.h",
+    "src",
+    "include/glueyneo",
+    "tests/sdk",
+    "tests/fixture",
+    "third_party/chips",
+    "third_party/ymfm/src",
+    "CMakeLists.txt",
+    "CMakePresets.json",
+    "third_party/ymfm/NOTICE.md",
+)
+
+
+def identity_source_revision() -> str:
+    """Last commit that changed an identity-bearing source."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(ROOT), "log", "-1", "--format=%H", "--",
+             *IDENTITY_PATHS],
+            text=True, capture_output=True, check=False)
+    except OSError as error:
+        raise GateError(f"cannot run git: {error}") from error
+    revision = result.stdout.strip()
+    if result.returncode != 0 or REVISION.fullmatch(revision) is None:
+        raise GateError("cannot resolve the identity source revision from git")
+    return revision
+
+
 def revision_is_ancestor(revision: str, head: str) -> bool:
     try:
         result = subprocess.run(
@@ -494,7 +529,7 @@ def command_write(options: argparse.Namespace) -> int:
         "core_sha256": core_digest(),
         "phase25_core_sha256": phase_core_digest(options.phase_base),
         "sdk_source_identity_sha256": sdk_source_identity(),
-        "source_revision": head_revision(),
+        "source_revision": identity_source_revision(),
         "suites": suites,
         "unsupported": unsupported,
     }
