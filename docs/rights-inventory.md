@@ -455,12 +455,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/fixture/rights-manifest.json",
-      "sha256": "ebc888d902c9f21efc452232ca91d339f624541860c1956c1b3d2e3a19e91320",
+      "sha256": "3433ec9164bfd8da766d893a4ddd9135b03fee1c4d909aa10d499bc8fa4aba95",
       "bytes": 62770,
       "kind": "fixture-rights-manifest",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "ddf8239fc7b410dfdda7a3e050bea4765c681df5",
+      "source_revision": "a3e0eaf959c855bd71624295a31bf1a678b876bc",
       "provenance": "Original Glueyneo public fixture source, assertion, generated artifact identity, and affirmative rights record, with current save, Phase 08 ZIP adapter/loading-matrix, Phase 09 LB2 validator/docs, Phase 10 README, docs/first-play, docs/releasing, docs/testing and public-content rows, CI, source-documentation fingerprints, the Phase 17 provider load-route source rows, the Phase 18 provider play-path and rebound identity rows, the Phase 19 provider snapshot, save-topology, checked-lifecycle and stock-media source rows, the Phase 21 installed delivery, integration guide and claims-matrix rows, the Phase 21 sanitizer-control and provider-link rows, the additive libfuturo ABI transcription provenance section, and the Phase 22 frontend fuzz-lane and 14-case inventory rows, and the Phase 22 corpus-ownership and PR-only exclusion rows, and the Phase 22 release-concurrency, cancellation, and synthetic-lane contract rows, and the Phase 22 measured-throughput documentation row, and the Phase 22 review-repair source rows, and the Phase 22 pin-only post-squash history-allowlist tolerance, and the Phase 22 outer-rights checked-head fallback, and the Phase 23 corpus inventory, aggregate, baseline and 44-name lane rows, the Phase 24 v2 baseline, generic-cap and delta evidence rows, the Phase 24 plan-08 timed-slice measurement row, and the plan-08 rerun baseline record",
       "notice": "LICENSE"
     },
