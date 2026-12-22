@@ -323,6 +323,28 @@ class CorpusManifestTests(unittest.TestCase):
             make_corpus._member("x.p1", 0x100, "00000000", "0" * 40, "program",
                                 [make_corpus._placement(0x10, 0x100, 0, "copy")])
 
+    def test_cmc_geometry_uses_32_bit_longwords(self) -> None:
+        """The generator, the loader and the module share one predicate.
+
+        A size that only the generator accepted would load and then fail at
+        import; the discriminating case is 2 bytes (an even, power-of-two
+        16-bit word count that is not a 32-bit longword).
+        """
+        resolved = make_corpus.resolve_region_transforms(
+            "synthetic",
+            [{"transform": "cmc42_gfx", "role": "sprites", "size": 0x20000,
+              "key": 0}],
+            {"sprites": 0x20000})
+        self.assertEqual(resolved[0]["size"], 0x20000)
+        for size in (2, 0x60002):
+            with self.subTest(size=size):
+                with self.assertRaises(make_corpus.CorpusError):
+                    make_corpus.resolve_region_transforms(
+                        "synthetic",
+                        [{"transform": "cmc42_gfx", "role": "sprites",
+                          "size": size, "key": 0}],
+                        {"sprites": size})
+
     def test_every_pinned_loadflag_is_named(self) -> None:
         root = ElementTree.parse(SOURCE / make_corpus.XML_RELATIVE).getroot()
         flags = {rom.get("loadflag") for rom in root.iter("rom")}

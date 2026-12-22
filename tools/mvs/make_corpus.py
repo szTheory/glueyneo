@@ -426,9 +426,16 @@ def _positive_int(value: object) -> bool:
 
 
 def _power_of_two_words(size: int) -> bool:
-    if size <= 0 or size % 2 != 0:
+    """True when the CMC module accepts `size`.
+
+    The pinned algorithm works on 32-bit longwords, so the size must be a
+    multiple of 4 and its longword count a power of two. The generator, the
+    catalog loader and the module share this predicate; a size that only the
+    generator accepted would load and then fail at import.
+    """
+    if size <= 0 or size % 4 != 0:
         return False
-    words = size // 2
+    words = size // 4
     return words != 0 and (words & (words - 1)) == 0
 
 
@@ -512,7 +519,8 @@ def resolve_region_transforms(set_id: str, declared: object,
                     f"set {set_id}: {name} does not accept size 0x{size:x}")
             if not _power_of_two_words(size):
                 raise CorpusError(
-                    f"set {set_id}: {name} size must be a power-of-two word count")
+                    f"set {set_id}: {name} size must be a multiple of 4 with a "
+                    f"power-of-two longword count")
         resolved.append({
             "role": role,
             "source_role": source_role,

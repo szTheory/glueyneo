@@ -593,8 +593,10 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
             if (size != target_region) goto malformed;
             if (size == UINT32_C(0x3000000) || size == UINT32_C(0x6000000))
                 goto malformed;
-            if ((size & 1u) != 0u) goto malformed;
-            const uint32_t words = size / 2u;
+            /* The module works on 32-bit longwords. Sharing its predicate here
+             * keeps a loadable catalog from being rejected later at import. */
+            if ((size & 3u) != 0u) goto malformed;
+            const uint32_t words = size / 4u;
             if (words == 0u || (words & (words - 1u)) != 0u) goto malformed;
         }
         file->region_transforms[index].set_index = set_index;

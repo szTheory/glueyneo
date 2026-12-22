@@ -2486,16 +2486,20 @@ existing id never changes.
 | 7 | `cmc50_m1` | no | recognized, unimplemented |
 
 `cmc42_gfx` and `cmc50_gfx` decrypt the target graphics region in place with the
-declared key; the descriptor size must equal that region and the word count must
-be a power of two. `sfix_generate` generates the fixed layer from the tail of a
-distinct source region: it accepts any positive multiple of 32 up to the source
-region and writes at most the target region. `sfix_generate_512k` describes the
-512 KiB fixed-layer banking variant but is recognized-unimplemented, so a title
-that declares it fails closed rather than approximating the bank layout. CMC50
-M1 decryption (`cmc50_m1`) is likewise recognized-unimplemented. The CMC module
-also recognizes the two special CMC region sizes `0x3000000` and `0x6000000`
-and classifies them transform-unsupported; generation and the catalog loader
-reject a descriptor that declares them, so no artifact or bundle is produced.
+declared key; the descriptor size must equal that region, be a multiple of 4
+bytes, and have a 32-bit longword count that is a power of two. The generator,
+the catalog loader and the module share that predicate, so a descriptor that
+loads can always be imported: a 2-byte region is rejected at generation and at
+load, not deferred to import. `sfix_generate` generates the fixed layer from the
+tail of a distinct source region: it accepts any positive multiple of 32 up to
+the source region and writes at most the target region.
+`sfix_generate_512k` describes the 512 KiB fixed-layer banking variant but is
+recognized-unimplemented, so a title that declares it fails closed rather than
+approximating the bank layout. CMC50 M1 decryption (`cmc50_m1`) is likewise
+recognized-unimplemented. The CMC module also recognizes the two special CMC
+region sizes `0x3000000` and `0x6000000` and classifies them
+transform-unsupported; generation and the catalog loader reject a descriptor
+that declares them, so no artifact or bundle is produced.
 
 The declared boards are data, not code paths. Sengoku 3 declares `cmc42_gfx`
 (key 254) on `sprites` followed by `sfix_generate` (131072 bytes) on `fixed`.

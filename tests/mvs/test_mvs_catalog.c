@@ -1452,6 +1452,27 @@ static uint8_t *v3_insert_region_records(const uint8_t *bytes, size_t size,
     return copy;
 }
 
+/* Append region-transform records after the catalog's own declared records,
+ * keeping the ascending set-index order the loader requires. */
+static uint8_t *v3_append_region_records(const uint8_t *bytes, size_t size,
+                                         const uint8_t *records,
+                                         size_t record_count,
+                                         size_t *out_size) {
+    const size_t offset = v3_region_offset(bytes);
+    const size_t existing = get32le(bytes + 72u);
+    const size_t added = record_count * 12u;
+    const size_t insert = offset + existing * 12u;
+    uint8_t *copy = (uint8_t *)malloc(size + added);
+    if (copy == NULL) return NULL;
+    memcpy(copy, bytes, insert);
+    memcpy(copy + insert, records, added);
+    memcpy(copy + insert + added, bytes + insert, size - insert);
+    put32le(copy + 72u, (uint32_t)(existing + record_count));
+    refresh_body_digest(copy, size + added, 76u);
+    *out_size = size + added;
+    return copy;
+}
+
 static void check_loader(const char *path) {
     size_t size = 0u;
     uint8_t *bytes = read_file(path, &size);
@@ -1802,6 +1823,29 @@ static void check_loader(const char *path) {
             if (cmc != NULL) {
                 expect_loader_acceptance(cmc, cmc_size, "v3-cmc-key");
                 free(cmc);
+            }
+        }
+        /* A 2-byte CMC target is rejected at load, matching the module's
+         * longword geometry, instead of loading and failing at import. The
+         * shared set has no member or fill writer for role 3, so its region can
+         * be shrunk to the descriptor size without a second rejection masking
+         * the predicate. */
+        {
+            uint8_t cmc_short[12];
+            put_region_record(cmc_short, (uint16_t)shared_index, 3u, 3u,
+                              (uint8_t)GN_MVS_REGION_TRANSFORM_CMC42_GFX, 0u,
+                              0u, 2u);
+            size_t short_size = 0u;
+            uint8_t *short_catalog = v3_append_region_records(
+                bytes, size, cmc_short, 1u, &short_size);
+            CHECK(short_catalog != NULL);
+            if (short_catalog != NULL) {
+                put32le(short_catalog + 76u + shared_index * 44u + 8u + 2u * 4u,
+                        2u);
+                refresh_body_digest(short_catalog, short_size, 76u);
+                expect_loader_rejection(short_catalog, short_size,
+                                        "v3-cmc-two-byte");
+                free(short_catalog);
             }
         }
         /* A repeated target role within one set is rejected. */
