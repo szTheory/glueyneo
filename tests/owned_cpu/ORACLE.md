@@ -744,6 +744,43 @@ numeric-prefix value is at or below the declared bound and the run policy is
 unchanged, so no old value was replaced and no new
 intentional-baseline-change row is added.
 
+## Phase 26 gate — preservation at the refactored head
+
+Phase 26 is a gate over the Phase 25 family refactor, not a new qualification.
+At this head the admitted exact forms, the timing citations, the ordering and
+fault-chronology properties and the 65536-opcode boundary are unchanged and
+re-proven: the citation audit reports ten reason-bearing exclusions and no
+violation, the preservation receipt recomputes 201 admitted rows, 86 owned-CPU
+CTest cases, 144 closed-neighbor controls and the 64K classification digest,
+and the ordering matrix binds its four dimensions to passing assertions. No
+admitted clock value, flag, bus count or closed neighbor changed, so no
+intentional-baseline-change row was added in this phase.
+
+The owned core identity is byte-identical to the Phase 25 close: the state
+receipt's `core_sha256` and `phase25_core_sha256` are the same digest. The SDK
+source identity is recomputed at this head rather than asserted; it moved only
+because the fixture rights manifest records the current digest of
+`docs/testing.md` and was rebound by this phase's provenance work. The
+state-continuity result is therefore a preservation result for the core, not a
+qualification of a new core.
+
+`tools/owned_cpu/state_gate.py` binds the four TIME-03 channels to the
+dedicated suites that already carry them, and `check` recomputes the core
+digest, the SDK source identity and the ancestry of the recorded revision:
+
+| Channel | Suites | Outcome |
+|---|---|---|
+| `fresh_process_continuation` | `sdk_state_process`, `sdk_state_continuation`, `sdk_cold`, `owned_cpu_cold` | 4 pass |
+| `two_instance_isolation` | `sdk_state_isolation`, `mvs_lb2_isolation_contract`, `owned_cpu_isolation` | 3 pass |
+| `gnst_snapshot` | `mvs_lb2_state_contract`, `sdk_state_tracer`, `sdk_state_identity`, `owned_cpu_state` | 4 pass |
+| `gnsv_save` | `sdk_save_process`, `sdk_save_api`, `sdk_save_lifecycle`, `sdk_save_receipts`, `sdk_save_restore_modes`, `sdk_save_registration`, `libfuturo_save_snapshot`, `libfuturo_save_topology`, `libfuturo_save_lifecycle`, `libfuturo_save_stock`, `sdk_state_machine` | 11 pass |
+
+At this head all 22 suites pass with no unsupported outcome; on a host where
+the save-process case reports CTest's skip return code it is recorded as
+unsupported with that reason, never as a pass. Nothing here is claimed beyond
+preservation: no new instruction family, no new title outcome, no hardware
+timing claim, and no protected-board or breadth claim.
+
 ## Named fixture outcomes
 
 | Test case | Expected architectural result | Bus/frame assertions | Cycle/count assertion |
