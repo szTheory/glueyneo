@@ -13,8 +13,10 @@ case's status, and deletes the report; the report carries the machine hostname
 and absolute source paths, so it is never copied into the repository and never
 printed. A passed case is ``pass``; a skipped case is ``unsupported`` and needs
 a reason; a failed case stops the write without touching the receipt. ``check``
-never re-runs the suites, so it stays cheap, but it recomputes the core digest
-and the SDK source identity by import and fails on any mismatch.
+re-runs the bound suites in the same discarded-report way and compares every
+observed outcome with the recorded one, so a recorded ``pass`` can never certify
+a suite that now fails or is skipped. It also recomputes the core digest and the
+SDK source identity by import, and fails on any mismatch.
 
 Standard library only. Exit 0 clean, 1 for a finding, 2 for a malformed record
 or unreadable input.
@@ -448,6 +450,17 @@ def evaluate(document: dict[str, Any], observed: dict[str, Any]) -> list[str]:
         if outcome == OUTCOME_PASS and name in reasons:
             failures.append(
                 f"unsupported.{name}.reason: a passing suite records a reason")
+        observed_outcome = observed["outcomes"].get(name)
+        if observed_outcome is None:
+            failures.append(
+                f"suites.{name}.outcome: the bound suite produced no observed result")
+        elif observed_outcome[0] != outcome:
+            failures.append(
+                f"suites.{name}.outcome: observed {observed_outcome[0]!r} "
+                f"recorded {outcome!r}")
+        elif outcome == OUTCOME_UNSUPPORTED and not (observed_outcome[1] or "").strip():
+            failures.append(
+                f"suites.{name}.reason: the skipped case reported no reason")
 
     for channel in CHANNEL_IDS:
         if not any(entry["channel"] == channel for entry in suites):
@@ -544,8 +557,10 @@ def command_write(options: argparse.Namespace) -> int:
 
 def command_check(options: argparse.Namespace) -> int:
     recorded = load_receipt(Path(options.receipt))
+    build_dir = Path(options.build_dir)
     observed = {
-        "inventory": ctest_inventory(Path(options.build_dir)),
+        "inventory": ctest_inventory(build_dir),
+        "outcomes": run_bound_suites(build_dir, sorted(REQUIRED_BINDING)),
         "core_sha256": core_digest(),
         "sdk_source_identity_sha256": sdk_source_identity(),
         "head_revision": head_revision(),
@@ -559,7 +574,7 @@ def command_check(options: argparse.Namespace) -> int:
     passed = sum(1 for entry in recorded["suites"]
                  if entry["outcome"] == OUTCOME_PASS)
     print(f"state_gate: {len(recorded['suites'])} suites, {passed} pass, "
-          f"{len(recorded['unsupported'])} unsupported; recomputed and matched")
+          f"{len(recorded['unsupported'])} unsupported; rerun and matched")
     return 0
 
 
@@ -612,9 +627,13 @@ def _synthetic_receipt() -> dict[str, Any]:
 def _synthetic_observed(*, inventory: set[str] | None = None,
                         core: str = "1" * 64, sdk: str = "2" * 64,
                         head: str = "0" * 40,
-                        ancestor: bool = True) -> dict[str, Any]:
+                        ancestor: bool = True,
+                        outcomes: dict[str, tuple[str, str | None]] | None = None
+                        ) -> dict[str, Any]:
     return {
         "inventory": set(REQUIRED_BINDING) if inventory is None else inventory,
+        "outcomes": ({name: (OUTCOME_PASS, None) for name in REQUIRED_BINDING}
+                     if outcomes is None else outcomes),
         "core_sha256": core,
         "sdk_source_identity_sha256": sdk,
         "head_revision": head,
@@ -692,6 +711,23 @@ def self_test() -> dict[str, Any]:
     failures = evaluate(validate_receipt(reasoned), observed)
     _expect_failure(failures, "unsupported.owned_cpu_state.reason: a passing suite records a reason",
                     "a reason on a passing suite fails", controls)
+
+    # A recorded pass whose rerun fails or is skipped is a finding.
+    for rerun_outcome in ("fail", "unsupported"):
+        rerun = {name: (OUTCOME_PASS, None) for name in REQUIRED_BINDING}
+        rerun["owned_cpu_state"] = (rerun_outcome, None)
+        failures = evaluate(record, _synthetic_observed(outcomes=rerun))
+        _expect_failure(failures, "suites.owned_cpu_state.outcome: observed",
+                        f"a rerun outcome of {rerun_outcome} fails", controls)
+
+    # A bound suite with no observed rerun result is a finding.
+    absent = {name: (OUTCOME_PASS, None) for name in REQUIRED_BINDING}
+    absent.pop("owned_cpu_state")
+    failures = evaluate(record, _synthetic_observed(outcomes=absent))
+    _expect_failure(
+        failures,
+        "suites.owned_cpu_state.outcome: the bound suite produced no observed result",
+        "a suite with no rerun result fails", controls)
 
     # Both identity fields are recomputed, not trusted.
     failures = evaluate(record, _synthetic_observed(core="3" * 64))

@@ -631,9 +631,12 @@ add_test(NAME owned_cpu_state_gate
           check
           --build-dir ${CMAKE_BINARY_DIR}
           --receipt ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/state-continuity-26.json)
+# The check re-runs all 22 bound suites in a discarded JUnit report, so the
+# case budget must cover the whole named-suite run with headroom for a slow
+# runner rather than only the receipt comparison.
 set_tests_properties(owned_cpu_state_gate PROPERTIES
   LABELS "owned-cpu;owned-evidence"
-  TIMEOUT 60)
+  TIMEOUT 900)
 add_test(NAME owned_cpu_state_gate_controls
   COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/state_gate.py
           --self-test)
