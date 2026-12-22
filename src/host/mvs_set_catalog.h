@@ -170,10 +170,12 @@ gn_mvs_archive_result gn_mvs_archive_normalize_with_catalog_set(
     const gn_mvs_archive_input *input, const gn_mvs_set_catalog *catalog,
     const char *set_id);
 
-/* Bounded GNSET v1 loader. The returned object owns all catalog storage and
- * must be disposed. The loader validates the header, every record offset and
- * length, every string bound, every member destination against its region,
- * the sorted index order, and the body SHA-256 before exposing a catalog. */
+/* Bounded GNSET v1/v2/v3 loader. The returned object owns all catalog storage
+ * and must be disposed. The loader validates the header, every record offset
+ * and length, every string bound, every member destination against its region,
+ * the sorted index order, the body SHA-256 and, for v3, every region-transform
+ * record before exposing a catalog. Version 1 and 2 catalogs expose a null
+ * region array with a zero count. */
 typedef struct gn_mvs_catalog_file gn_mvs_catalog_file;
 
 gn_mvs_archive_status gn_mvs_set_catalog_file_load(

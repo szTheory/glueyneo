@@ -23,8 +23,18 @@
  * and region assertion is derived from the same generated data. */
 typedef gn_mvs_catalog_member source_member;
 enum { TRANSFORM_COPY, TRANSFORM_WORD_SWAP, TRANSFORM_EVEN, TRANSFORM_ODD };
+enum {
+    TRANSFORM_REGION_CMC42_GFX,
+    TRANSFORM_REGION_CMC50_GFX,
+    TRANSFORM_REGION_SFIX_GENERATE,
+    TRANSFORM_REGION_SFIX_GENERATE_512K,
+    TRANSFORM_REGION_KOF98_PROT,
+    TRANSFORM_REGION_SMA_PROT,
+    TRANSFORM_REGION_K2K2_PROT,
+    TRANSFORM_REGION_CMC50_M1,
+};
 #define CATALOG_COUNT(table) (sizeof(table) / sizeof((table)[0]))
-#include "mvs_set_catalog_v2.inc"
+#include "mvs_set_catalog_v3.inc"
 #endif
 
 static int failures;
@@ -222,6 +232,22 @@ static void check_builtin_catalog(void) {
             CHECK(built->fills[fill].role == source->fills[fill].role);
             CHECK(built->fills[fill].size == source->fills[fill].size);
             CHECK(built->fills[fill].value == source->fills[fill].value);
+        }
+        CHECK(built->region_transform_count == source->region_transform_count);
+        for (size_t transform = 0u; transform < built->region_transform_count;
+             ++transform) {
+            CHECK(built->region_transforms[transform].set_index ==
+                  source->region_transforms[transform].set_index);
+            CHECK(built->region_transforms[transform].role ==
+                  source->region_transforms[transform].role);
+            CHECK(built->region_transforms[transform].source_role ==
+                  source->region_transforms[transform].source_role);
+            CHECK(built->region_transforms[transform].transform ==
+                  source->region_transforms[transform].transform);
+            CHECK(built->region_transforms[transform].key ==
+                  source->region_transforms[transform].key);
+            CHECK(built->region_transforms[transform].size ==
+                  source->region_transforms[transform].size);
         }
     }
     for (size_t index = 0u; index < generated_member_count; ++index) {
@@ -1176,6 +1202,49 @@ static void expect_loader_acceptance(const uint8_t *bytes, size_t size,
     gn_mvs_set_catalog_file_dispose(file);
 }
 
+/* A v3 catalog places its region-transform records after the fill section and
+ * before the string blob. */
+static size_t v3_region_offset(const uint8_t *bytes) {
+    const size_t set_count = get32le(bytes + 14u);
+    const size_t member_count = get32le(bytes + 18u);
+    const size_t index_count = get32le(bytes + 22u);
+    const size_t placement_count = get32le(bytes + 64u);
+    const size_t fill_count = get32le(bytes + 68u);
+    return 76u + set_count * 44u + member_count * 44u + index_count * 12u +
+           placement_count * 18u + fill_count * 12u;
+}
+
+static void put_region_record(uint8_t *p, uint16_t set_index, uint8_t role,
+                              uint8_t source_role, uint8_t transform,
+                              uint8_t key, uint16_t flags, uint32_t size) {
+    put16le(p, set_index);
+    p[2] = role;
+    p[3] = source_role;
+    p[4] = transform;
+    p[5] = key;
+    put16le(p + 6u, flags);
+    put32le(p + 8u, size);
+}
+
+/* Insert a region-transform section into a valid v3 catalog and rebind the
+ * body digest, so each mutation starts from an otherwise loadable descriptor. */
+static uint8_t *v3_insert_region_records(const uint8_t *bytes, size_t size,
+                                         const uint8_t *records,
+                                         size_t record_count,
+                                         size_t *out_size) {
+    const size_t offset = v3_region_offset(bytes);
+    const size_t added = record_count * 12u;
+    uint8_t *copy = (uint8_t *)malloc(size + added);
+    if (copy == NULL) return NULL;
+    memcpy(copy, bytes, offset);
+    memcpy(copy + offset, records, added);
+    memcpy(copy + offset + added, bytes + offset, size - offset);
+    put32le(copy + 72u, (uint32_t)record_count);
+    refresh_body_digest(copy, size + added, 76u);
+    *out_size = size + added;
+    return copy;
+}
+
 static void check_loader(const char *path) {
     size_t size = 0u;
     uint8_t *bytes = read_file(path, &size);
@@ -1196,8 +1265,7 @@ static void check_loader(const char *path) {
             CHECK(strcmp(catalog->sets[2].set_id, "lresort") == 0);
             CHECK(strcmp(catalog->sets[0].set_id, "mslugx") == 0);
             CHECK(catalog->sets[2].member_count == 9u);
-        } else {
-            CHECK(version == 2u);
+        } else if (version == 2u) {
             CHECK(catalog->set_count == 21u);
             CHECK(catalog->bios_first_member == 241u);
             CHECK(catalog->index_count == 244u);
@@ -1206,6 +1274,21 @@ static void check_loader(const char *path) {
             CHECK(catalog->sets[5].placements != NULL);
             CHECK(catalog->sets[5].fill_count == 4u);
             CHECK(catalog->sets[5].fills != NULL);
+            /* A v2 catalog carries no region transforms. */
+            CHECK(catalog->sets[0].region_transforms == NULL);
+            CHECK(catalog->sets[0].region_transform_count == 0u);
+        } else {
+            CHECK(version == 3u);
+            CHECK(catalog->set_count == 21u);
+            CHECK(catalog->bios_first_member == 241u);
+            CHECK(catalog->index_count == 244u);
+            CHECK(catalog->sets[20].profile == GN_MVS_CATALOG_PROFILE_SHARED);
+            CHECK(catalog->sets[5].placement_count == 190u);
+            CHECK(catalog->sets[5].fill_count == 4u);
+            for (size_t set = 0u; set < catalog->set_count; ++set) {
+                CHECK(catalog->sets[set].region_transforms == NULL);
+                CHECK(catalog->sets[set].region_transform_count == 0u);
+            }
         }
     }
     gn_mvs_set_catalog_file_dispose(file);
@@ -1213,7 +1296,9 @@ static void check_loader(const char *path) {
     uint8_t *copy = (uint8_t *)malloc(size);
     CHECK(copy != NULL);
     if (copy == NULL) { free(bytes); return; }
-    const size_t header_bytes = version == 2u ? 72u : 64u;
+    const size_t header_bytes = version == 3u ? 76u
+                                 : version == 2u ? 72u
+                                                 : 64u;
 
 #define MUTATE(label, statement, refresh)                                      \
     do {                                                                       \
@@ -1344,6 +1429,138 @@ static void check_loader(const char *path) {
         MUTATE("v2-fill-size",
                put32le(copy + fill_records + 4u, 0xffffffffu), 1);
         MUTATE("v2-fill-value", copy[fill_records + 8u] = 1u, 1);
+    } else if (version == 3u) {
+        const size_t shared_index = 20u;
+        uint8_t record[12];
+        size_t valid_size = 0u;
+        put_region_record(record, 0u, 3u, 3u,
+                          (uint8_t)GN_MVS_REGION_TRANSFORM_SFIX_GENERATE, 0u, 0u,
+                          0x20000u);
+        uint8_t *valid = v3_insert_region_records(bytes, size, record, 1u,
+                                                  &valid_size);
+        CHECK(valid != NULL);
+        if (valid == NULL) { free(copy); free(bytes); return; }
+        /* The valid record is exposed through the file view; every other set
+         * keeps a null region array. */
+        {
+            gn_mvs_catalog_file *loaded = NULL;
+            CHECK(gn_mvs_set_catalog_file_load(valid, valid_size, &loaded) ==
+                  GN_MVS_ARCHIVE_OK);
+            const gn_mvs_set_catalog *view =
+                gn_mvs_set_catalog_file_view(loaded);
+            CHECK(view != NULL);
+            if (view != NULL) {
+                CHECK(view->sets[0].region_transform_count == 1u);
+                CHECK(view->sets[0].region_transforms != NULL);
+                if (view->sets[0].region_transforms != NULL) {
+                    CHECK(view->sets[0].region_transforms[0].role == 3u);
+                    CHECK(view->sets[0].region_transforms[0].source_role == 3u);
+                    CHECK(view->sets[0].region_transforms[0].transform ==
+                          GN_MVS_REGION_TRANSFORM_SFIX_GENERATE);
+                    CHECK(view->sets[0].region_transforms[0].key == 0u);
+                    CHECK(view->sets[0].region_transforms[0].size == 0x20000u);
+                }
+                for (size_t set = 1u; set < view->set_count; ++set) {
+                    CHECK(view->sets[set].region_transforms == NULL);
+                    CHECK(view->sets[set].region_transform_count == 0u);
+                }
+            }
+            gn_mvs_set_catalog_file_dispose(loaded);
+        }
+        uint8_t *v3_copy = (uint8_t *)malloc(valid_size);
+        CHECK(v3_copy != NULL);
+        if (v3_copy != NULL) {
+            const size_t region_pos = v3_region_offset(valid);
+            /* A wrong v3 header size, an extra count without bytes, and a
+             * changed body byte are rejected before any record is read. */
+            memcpy(v3_copy, valid, valid_size);
+            put32le(v3_copy + 10u, 72u);
+            expect_loader_rejection(v3_copy, valid_size, "v3-header");
+            memcpy(v3_copy, valid, valid_size);
+            put32le(v3_copy + 72u, 2u);
+            expect_loader_rejection(v3_copy, valid_size, "v3-body-length");
+            memcpy(v3_copy, valid, valid_size);
+            v3_copy[76] ^= 0x01u;
+            expect_loader_rejection(v3_copy, valid_size, "v3-digest");
+
+#define V3_MUTATE(label, statement)                                            \
+    do {                                                                       \
+        memcpy(v3_copy, valid, valid_size);                                    \
+        statement;                                                             \
+        refresh_body_digest(v3_copy, valid_size, 76u);                         \
+        expect_loader_rejection(v3_copy, valid_size, label);                   \
+    } while (0)
+
+            V3_MUTATE("v3-set-index",
+                      put16le(v3_copy + region_pos, 0xffffu));
+            V3_MUTATE("v3-role-zero", v3_copy[region_pos + 2u] = 0u);
+            V3_MUTATE("v3-role-nine", v3_copy[region_pos + 2u] = 9u);
+            V3_MUTATE("v3-source-absent",
+                      put_region_record(v3_copy + region_pos,
+                                        (uint16_t)shared_index, 1u, 2u,
+                                        (uint8_t)GN_MVS_REGION_TRANSFORM_SFIX_GENERATE,
+                                        0u, 0u, 0x20000u));
+            V3_MUTATE("v3-target-absent",
+                      put_region_record(v3_copy + region_pos,
+                                        (uint16_t)shared_index, 2u, 1u,
+                                        (uint8_t)GN_MVS_REGION_TRANSFORM_SFIX_GENERATE,
+                                        0u, 0u, 0x20000u));
+            V3_MUTATE("v3-transform-unknown", v3_copy[region_pos + 4u] = 8u);
+            V3_MUTATE("v3-flags",
+                      put16le(v3_copy + region_pos + 6u, 1u));
+            V3_MUTATE("v3-key", v3_copy[region_pos + 5u] = 1u);
+            V3_MUTATE("v3-size-zero",
+                      put32le(v3_copy + region_pos + 8u, 0u));
+            V3_MUTATE("v3-size-over",
+                      put32le(v3_copy + region_pos + 8u, 0x40000u));
+            V3_MUTATE("v3-sfix-multiple",
+                      put32le(v3_copy + region_pos + 8u, 0x10010u));
+            V3_MUTATE("v3-cmc-size",
+                      put_region_record(v3_copy + region_pos, 0u, 3u, 3u,
+                                        (uint8_t)GN_MVS_REGION_TRANSFORM_CMC42_GFX,
+                                        0u, 0u, 0x10000u));
+            V3_MUTATE("v3-cmc-special",
+                      put_region_record(v3_copy + region_pos, 0u, 6u, 6u,
+                                        (uint8_t)GN_MVS_REGION_TRANSFORM_CMC42_GFX,
+                                        0u, 0u, 0x3000000u));
+#undef V3_MUTATE
+            free(v3_copy);
+        }
+        /* A CMC record whose size is the target region with a power-of-two word
+         * count is accepted, and its key byte is permitted. */
+        put_region_record(record, 0u, 3u, 3u,
+                          (uint8_t)GN_MVS_REGION_TRANSFORM_CMC42_GFX, 0x5au, 0u,
+                          0x20000u);
+        {
+            size_t cmc_size = 0u;
+            uint8_t *cmc = v3_insert_region_records(bytes, size, record, 1u,
+                                                    &cmc_size);
+            CHECK(cmc != NULL);
+            if (cmc != NULL) {
+                expect_loader_acceptance(cmc, cmc_size, "v3-cmc-key");
+                free(cmc);
+            }
+        }
+        /* A repeated target role within one set is rejected. */
+        {
+            uint8_t records[24];
+            put_region_record(records, 0u, 3u, 3u,
+                              (uint8_t)GN_MVS_REGION_TRANSFORM_SFIX_GENERATE, 0u,
+                              0u, 0x20000u);
+            put_region_record(records + 12u, 0u, 3u, 3u,
+                              (uint8_t)GN_MVS_REGION_TRANSFORM_SFIX_GENERATE, 0u,
+                              0u, 0x20000u);
+            size_t duplicate_size = 0u;
+            uint8_t *duplicate = v3_insert_region_records(bytes, size, records,
+                                                          2u, &duplicate_size);
+            CHECK(duplicate != NULL);
+            if (duplicate != NULL) {
+                expect_loader_rejection(duplicate, duplicate_size,
+                                        "v3-duplicate-role");
+                free(duplicate);
+            }
+        }
+        free(valid);
     }
 #undef MUTATE
 

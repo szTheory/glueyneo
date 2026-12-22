@@ -1,0 +1,290 @@
+#!/usr/bin/env python3
+"""Generation, catalog-agreement, id-parity and no-set-id checks for v3.
+
+The test is deliberately dependency-free: standard-library Python only. It
+binds the Python region-transform id table to the C macros, every manifest
+transform to a generated catalog record, every invalid descriptor class to a
+``CorpusError`` with no artifact written, and the runtime C to the rule that no
+corpus set id may appear as a per-title branch.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import struct
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools/mvs"))
+import make_corpus  # noqa: E402
+
+CONFIG = ROOT / "corpus/sets.json"
+SOURCE = ROOT / "corpus/source/mame-31e52312"
+MANIFESTS = ROOT / "corpus/manifests"
+CATALOG_V3 = ROOT / "corpus/generated/gnset-v3.bin"
+HEADER = ROOT / "src/host/mvs_set_catalog.h"
+
+REGION_NAME_BY_ID = {value: name for name, value in
+                     make_corpus.REGION_TRANSFORM_NUMBER.items()}
+ROLE_NAME_BY_ID = {value: name for name, value in make_corpus.ROLE_NUMBER.items()}
+
+V3_HEADER = struct.Struct("<6sHHIIIIIH32sIII")
+V3_HEADER_BYTES = 76
+SET_RECORD_BYTES = 44
+MEMBER_RECORD_BYTES = 44
+INDEX_RECORD_BYTES = 12
+PLACEMENT_RECORD_BYTES = 18
+FILL_RECORD_BYTES = 12
+REGION_RECORD_BYTES = 12
+REGION_RECORD = struct.Struct("<HBBBBHI")
+
+# Final written-span extents used by the generation controls.
+SIZES = {
+    "bios": 0x80000,
+    "program": 0x200000,
+    "fixed": 0x20000,
+    "audio_program": 0x20000,
+    "samples": 0x400000,
+    "sprites": 0x800000,
+    "audio_bios": 0x20000,
+    "y_zoom": 0x20000,
+}
+
+
+def _manifests() -> dict[str, dict]:
+    return {manifest["set_id"]: manifest
+            for manifest in (json.loads(path.read_text(encoding="utf-8"))
+                             for path in sorted(MANIFESTS.glob("*.json")))}
+
+
+def _parse_v3(data: bytes) -> tuple[dict, list[str], list[dict], bytes]:
+    values = V3_HEADER.unpack_from(data, 0)
+    keys = ("magic", "version", "flags", "header_bytes", "set_count",
+            "member_count", "index_count", "string_bytes", "probe_budget",
+            "body_sha", "placement_count", "fill_count", "region_count")
+    header = dict(zip(keys, values))
+    body = data[header["header_bytes"]:]
+    set_records = 0
+    member_records = set_records + header["set_count"] * SET_RECORD_BYTES
+    index_records = member_records + header["member_count"] * MEMBER_RECORD_BYTES
+    placement_records = index_records + header["index_count"] * INDEX_RECORD_BYTES
+    fill_records = placement_records + header["placement_count"] * PLACEMENT_RECORD_BYTES
+    region_records = fill_records + header["fill_count"] * FILL_RECORD_BYTES
+    blob_offset = region_records + header["region_count"] * REGION_RECORD_BYTES
+    blob = body[blob_offset:blob_offset + header["string_bytes"]]
+
+    set_ids: list[str] = []
+    for index in range(header["set_count"]):
+        id_offset, id_length = struct.unpack_from("<HH", body,
+                                                  index * SET_RECORD_BYTES)
+        set_ids.append(blob[id_offset:id_offset + id_length].decode("utf-8"))
+
+    records: list[dict] = []
+    for index in range(header["region_count"]):
+        offset = region_records + index * REGION_RECORD_BYTES
+        (set_index, role, source_role, transform, key, flags, size) = \
+            REGION_RECORD.unpack_from(body, offset)
+        records.append({
+            "set_index": set_index,
+            "role": role,
+            "source_role": source_role,
+            "transform": transform,
+            "key": key,
+            "flags": flags,
+            "size": size,
+        })
+    return header, set_ids, records, body
+
+
+def _strip_c(text: str) -> str:
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    text = re.sub(r"//[^\n]*", "", text)
+    text = re.sub(r"^[ \t]*#[ \t]*include[^\n]*\n", "", text, flags=re.MULTILINE)
+    return text
+
+
+class RegionIdParityTests(unittest.TestCase):
+    def test_python_ids_match_the_c_macros(self) -> None:
+        text = HEADER.read_text(encoding="utf-8")
+        macros = {name.lower(): int(value) for name, value in re.findall(
+            r"#define\s+GN_MVS_REGION_TRANSFORM_([A-Z0-9_]+)\s+(\d+)u", text)}
+        self.assertEqual(macros, make_corpus.REGION_TRANSFORM_NUMBER)
+        self.assertIn("#define GN_MVS_REGION_TRANSFORM_UNKNOWN UINT32_MAX", text)
+
+    def test_region_names_are_distinct_from_placement_names(self) -> None:
+        self.assertEqual(len(set(make_corpus.REGION_TRANSFORM_NUMBER)),
+                         len(make_corpus.REGION_TRANSFORM_NUMBER))
+        self.assertFalse(set(make_corpus.REGION_TRANSFORM_NUMBER) &
+                         set(make_corpus.TRANSFORM_NUMBER))
+        self.assertEqual(len(set(make_corpus.REGION_TRANSFORM_C_NAME.values())),
+                         len(make_corpus.REGION_TRANSFORM_NUMBER))
+
+
+class CatalogAgreementTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.data = CATALOG_V3.read_bytes()
+        self.header, self.set_ids, self.records, self.body = _parse_v3(self.data)
+        self.manifests = _manifests()
+
+    def test_catalog_header_and_body_agree(self) -> None:
+        header = self.header
+        self.assertEqual(header["magic"], b"GNSET\0")
+        self.assertEqual((header["version"], header["flags"], header["header_bytes"]),
+                         (3, 0, V3_HEADER_BYTES))
+        self.assertEqual(header["set_count"], len(self.set_ids))
+        self.assertEqual(header["index_count"], header["member_count"])
+        expected = (header["set_count"] * SET_RECORD_BYTES +
+                    header["member_count"] * MEMBER_RECORD_BYTES +
+                    header["index_count"] * INDEX_RECORD_BYTES +
+                    header["placement_count"] * PLACEMENT_RECORD_BYTES +
+                    header["fill_count"] * FILL_RECORD_BYTES +
+                    header["region_count"] * REGION_RECORD_BYTES +
+                    header["string_bytes"])
+        self.assertEqual(len(self.body), expected)
+        self.assertEqual(hashlib.sha256(self.body).digest(), header["body_sha"])
+
+    def test_every_manifest_transform_has_a_catalog_record(self) -> None:
+        expected: list[tuple] = []
+        for set_id in self.set_ids:
+            manifest = self.manifests[set_id]
+            for transform in manifest["transforms"]:
+                expected.append((
+                    set_id,
+                    transform["role"],
+                    transform["source_role"],
+                    transform["transform"],
+                    transform["key"],
+                    transform["size"],
+                ))
+        actual: list[tuple] = []
+        for record in self.records:
+            set_id = self.set_ids[record["set_index"]]
+            actual.append((
+                set_id,
+                ROLE_NAME_BY_ID[record["role"]],
+                ROLE_NAME_BY_ID[record["source_role"]],
+                REGION_NAME_BY_ID[record["transform"]],
+                record["key"],
+                record["size"],
+            ))
+        self.assertEqual(actual, expected)
+
+    def test_every_catalog_record_is_valid_and_ordered(self) -> None:
+        previous = -1
+        for record in self.records:
+            self.assertIn(record["set_index"], range(len(self.set_ids)))
+            self.assertIn(record["role"], ROLE_NAME_BY_ID)
+            self.assertIn(record["source_role"], ROLE_NAME_BY_ID)
+            self.assertIn(record["transform"], REGION_NAME_BY_ID)
+            self.assertEqual(record["flags"], 0)
+            self.assertGreaterEqual(record["set_index"], previous)
+            previous = record["set_index"]
+
+
+class GenerationControlTests(unittest.TestCase):
+    def test_valid_descriptors_resolve(self) -> None:
+        self.assertEqual(make_corpus.resolve_region_transforms("x", [], SIZES), [])
+        sfix = make_corpus.resolve_region_transforms(
+            "x", [{"role": "fixed", "transform": "sfix_generate",
+                   "source_role": "sprites"}], SIZES)
+        self.assertEqual(sfix, [{"role": "fixed", "source_role": "sprites",
+                                 "transform": "sfix_generate", "key": 0,
+                                 "size": 0x20000}])
+        cmc = make_corpus.resolve_region_transforms(
+            "x", [{"role": "fixed", "transform": "cmc42_gfx", "key": 0x5a}], SIZES)
+        self.assertEqual(cmc[0]["key"], 0x5a)
+        self.assertEqual(cmc[0]["size"], 0x20000)
+
+    def test_invalid_descriptors_raise_corpus_error(self) -> None:
+        sfix = {"role": "fixed", "transform": "sfix_generate",
+                "source_role": "sprites"}
+        without_samples = {role: size for role, size in SIZES.items()
+                           if role != "samples"}
+        odd_fixed = dict(SIZES, fixed=0x60000)
+        special_sprites = dict(SIZES, sprites=0x3000000)
+        cases = [
+            ("unknown-name", [{"role": "fixed", "transform": "not_a_transform"}], SIZES),
+            ("target-role-unknown", [{"role": "mcu", "transform": "sfix_generate",
+                                      "source_role": "sprites"}], SIZES),
+            ("target-role-absent", [{"role": "samples", "transform": "sfix_generate",
+                                     "source_role": "sprites"}], without_samples),
+            ("source-role-unknown", [{"role": "fixed", "transform": "sfix_generate",
+                                      "source_role": "mcu"}], SIZES),
+            ("source-role-absent", [{"role": "fixed", "transform": "sfix_generate",
+                                     "source_role": "samples"}], without_samples),
+            ("same-role", [{"role": "fixed", "transform": "sfix_generate",
+                            "source_role": "fixed"}], SIZES),
+            ("duplicate-role", [sfix, dict(sfix)], SIZES),
+            ("too-many", [sfix] * 9, SIZES),
+            ("key-range", [{"role": "fixed", "transform": "cmc42_gfx",
+                            "key": 256}], SIZES),
+            ("key-nonzero", [dict(sfix, key=1)], SIZES),
+            ("size-zero", [dict(sfix, size=0)], SIZES),
+            ("size-over-target", [dict(sfix, size=0x40000)], SIZES),
+            ("sfix-not-multiple", [{"role": "sprites",
+                                    "transform": "sfix_generate",
+                                    "source_role": "program",
+                                    "size": 0x10010}], SIZES),
+            ("sfix-over-source", [{"role": "sprites", "transform": "sfix_generate",
+                                   "source_role": "fixed", "size": 0x40000}], SIZES),
+            ("cmc-size-mismatch", [{"role": "fixed", "transform": "cmc42_gfx",
+                                    "size": 0x10000}], SIZES),
+            ("cmc-special-size", [{"role": "sprites", "transform": "cmc42_gfx"}],
+             special_sprites),
+            ("cmc-word-count", [{"role": "fixed", "transform": "cmc42_gfx"}],
+             odd_fixed),
+            ("sfix512-not-multiple", [{"role": "sprites",
+                                       "transform": "sfix_generate_512k",
+                                       "size": 0x10010}], SIZES),
+        ]
+        for label, declared, sizes in cases:
+            with self.subTest(label=label):
+                with self.assertRaises(make_corpus.CorpusError):
+                    make_corpus.resolve_region_transforms("x", declared, sizes)
+
+    def test_generation_writes_no_artifact_on_an_invalid_descriptor(self) -> None:
+        config = json.loads(CONFIG.read_text(encoding="utf-8"))
+        for entry in config["sets"]:
+            if entry["set_id"] == "lresort":
+                entry["transforms"] = [{"role": "fixed",
+                                        "transform": "not_a_transform"}]
+        with tempfile.TemporaryDirectory(prefix="glueyneo-protection-") as temp:
+            root = Path(temp)
+            config_path = root / "sets.json"
+            config_path.write_text(json.dumps(config), encoding="utf-8")
+            arguments = argparse.Namespace(
+                source=SOURCE, config=config_path,
+                manifests=root / "manifests", tables=root / "v2.inc",
+                catalog=root / "v2.bin", tables_v3=root / "v3.inc",
+                catalog_v3=root / "v3.bin", oracle_config=None,
+                oracle_tables=root / "oracle.inc",
+                oracle_catalog=root / "oracle.bin")
+            with self.assertRaises(make_corpus.CorpusError):
+                make_corpus.command_generate(arguments)
+            self.assertEqual(sorted(path.name for path in root.iterdir()),
+                             ["sets.json"])
+
+
+class NoSetIdTests(unittest.TestCase):
+    def test_runtime_c_has_no_corpus_set_id(self) -> None:
+        config = json.loads(CONFIG.read_text(encoding="utf-8"))
+        set_ids = {entry["set_id"] for entry in config["sets"]}
+        set_ids.add(config["bios"]["set_id"])
+        sources = sorted((ROOT / "src").rglob("*.c")) + \
+            sorted((ROOT / "src").rglob("*.h"))
+        self.assertTrue(sources)
+        for path in sources:
+            text = _strip_c(path.read_text(encoding="utf-8", errors="replace"))
+            for set_id in sorted(set_ids):
+                if re.search(rf"\b{re.escape(set_id)}\b", text):
+                    self.fail(f"{path.relative_to(ROOT)}: corpus set id {set_id!r}")
+
+
+if __name__ == "__main__":
+    unittest.main()

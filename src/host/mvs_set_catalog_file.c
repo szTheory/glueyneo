@@ -6,13 +6,16 @@
 
 #define GNSET_HEADER_BYTES_V1 64u
 #define GNSET_HEADER_BYTES_V2 72u
+#define GNSET_HEADER_BYTES_V3 76u
 #define GNSET_VERSION_V1 1u
 #define GNSET_VERSION_V2 2u
+#define GNSET_VERSION_V3 3u
 #define GNSET_SET_RECORD_BYTES 44u
 #define GNSET_MEMBER_RECORD_BYTES 44u
 #define GNSET_INDEX_RECORD_BYTES 12u
 #define GNSET_PLACEMENT_RECORD_BYTES 18u
 #define GNSET_FILL_RECORD_BYTES 12u
+#define GNSET_REGION_TRANSFORM_RECORD_BYTES 12u
 #define GNSET_MAGIC "GNSET\0"
 
 struct gn_mvs_catalog_file {
@@ -22,6 +25,7 @@ struct gn_mvs_catalog_file {
     gn_mvs_catalog_index *index;
     gn_mvs_catalog_placement *placements;
     gn_mvs_catalog_fill *fills;
+    gn_mvs_catalog_region_transform *region_transforms;
     const gn_mvs_catalog_member **bios_members;
     char *strings;
     char *sha1_storage;
@@ -173,6 +177,7 @@ static void file_free(gn_mvs_catalog_file *file) {
     free(file->index);
     free(file->placements);
     free(file->fills);
+    free(file->region_transforms);
     free(file->bios_members);
     free(file->strings);
     free(file->sha1_storage);
@@ -196,11 +201,14 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
         return GN_MVS_ARCHIVE_MALFORMED;
     if (memcmp(bytes, GNSET_MAGIC, 6u) != 0) return GN_MVS_ARCHIVE_MALFORMED;
     const uint16_t version = load16(bytes + 6u);
-    if (version != GNSET_VERSION_V1 && version != GNSET_VERSION_V2)
+    if (version != GNSET_VERSION_V1 && version != GNSET_VERSION_V2 &&
+        version != GNSET_VERSION_V3)
         return GN_MVS_ARCHIVE_MALFORMED;
-    const size_t header_bytes = version == GNSET_VERSION_V2
-                                    ? GNSET_HEADER_BYTES_V2
-                                    : GNSET_HEADER_BYTES_V1;
+    const size_t header_bytes = version == GNSET_VERSION_V3
+                                    ? GNSET_HEADER_BYTES_V3
+                                    : version == GNSET_VERSION_V2
+                                          ? GNSET_HEADER_BYTES_V2
+                                          : GNSET_HEADER_BYTES_V1;
     if (size < header_bytes) return GN_MVS_ARCHIVE_MALFORMED;
     if (load16(bytes + 8u) != 0u) return GN_MVS_ARCHIVE_MALFORMED;
     if (load32(bytes + 10u) != header_bytes)
@@ -210,10 +218,15 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
     const uint32_t index_count = load32(bytes + 22u);
     const uint32_t string_bytes = load32(bytes + 26u);
     const uint16_t probe_budget = load16(bytes + 30u);
+    const int has_sections = version != GNSET_VERSION_V1;
     const uint32_t placement_count =
-        version == GNSET_VERSION_V2 ? load32(bytes + 64u) : 0u;
+        has_sections ? load32(bytes + 64u) : 0u;
     const uint32_t fill_count =
-        version == GNSET_VERSION_V2 ? load32(bytes + 68u) : 0u;
+        has_sections ? load32(bytes + 68u) : 0u;
+    const uint32_t region_transform_count =
+        version == GNSET_VERSION_V3 ? load32(bytes + 72u) : 0u;
+    if (region_transform_count > GN_MVS_CATALOG_MAX_REGION_TRANSFORMS)
+        return GN_MVS_ARCHIVE_MALFORMED;
     if (set_count == 0u || set_count > GN_MVS_CATALOG_MAX_SETS)
         return GN_MVS_ARCHIVE_MALFORMED;
     if (member_count == 0u || member_count > GN_MVS_CATALOG_MAX_MEMBERS)
@@ -230,6 +243,8 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
         !body_span_add(&body_bytes, placement_count,
                        GNSET_PLACEMENT_RECORD_BYTES) ||
         !body_span_add(&body_bytes, fill_count, GNSET_FILL_RECORD_BYTES) ||
+        !body_span_add(&body_bytes, region_transform_count,
+                       GNSET_REGION_TRANSFORM_RECORD_BYTES) ||
         !body_span_add(&body_bytes, string_bytes, 1u))
         return GN_MVS_ARCHIVE_MALFORMED;
     if (body_bytes != size - header_bytes)
@@ -253,6 +268,10 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
     file->fills = fill_count == 0u
         ? NULL
         : (gn_mvs_catalog_fill *)calloc(fill_count, sizeof(*file->fills));
+    file->region_transforms = region_transform_count == 0u
+        ? NULL
+        : (gn_mvs_catalog_region_transform *)calloc(
+              region_transform_count, sizeof(*file->region_transforms));
     file->bios_members = (const gn_mvs_catalog_member **)calloc(
         3u, sizeof(*file->bios_members));
     file->strings = (char *)calloc((size_t)string_bytes + 1u, 1u);
@@ -260,6 +279,7 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
     if (file->sets == NULL || file->members == NULL || file->index == NULL ||
         (placement_count != 0u && file->placements == NULL) ||
         (fill_count != 0u && file->fills == NULL) ||
+        (region_transform_count != 0u && file->region_transforms == NULL) ||
         file->bios_members == NULL || file->strings == NULL ||
         file->sha1_storage == NULL) {
         file_free(file);
@@ -270,7 +290,9 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
                (size_t)member_count * GNSET_MEMBER_RECORD_BYTES +
                (size_t)index_count * GNSET_INDEX_RECORD_BYTES +
                (size_t)placement_count * GNSET_PLACEMENT_RECORD_BYTES +
-               (size_t)fill_count * GNSET_FILL_RECORD_BYTES,
+               (size_t)fill_count * GNSET_FILL_RECORD_BYTES +
+               (size_t)region_transform_count *
+                   GNSET_REGION_TRANSFORM_RECORD_BYTES,
            string_bytes);
 
     const uint8_t *set_records = bytes + header_bytes;
@@ -282,6 +304,8 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
         index_records + (size_t)index_count * GNSET_INDEX_RECORD_BYTES;
     const uint8_t *fill_records =
         placement_records + (size_t)placement_count * GNSET_PLACEMENT_RECORD_BYTES;
+    const uint8_t *region_transform_records =
+        fill_records + (size_t)fill_count * GNSET_FILL_RECORD_BYTES;
 
     size_t expected_first_member = 0u;
     size_t shared_index = set_count;
@@ -528,6 +552,78 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
         file->fills[index].role = role;
         file->fills[index].size = size;
         file->fills[index].value = value;
+    }
+
+    /* Every region-transform record is validated against its owning set before
+     * any catalog is exposed: counts, roles, ids, key, geometry, duplicates and
+     * the body digest above. Records are grouped by ascending set index so a
+     * set can expose a contiguous view; any out-of-order or unknown set record
+     * fails closed. */
+    for (size_t index = 0u; index < region_transform_count; ++index) {
+        const uint8_t *record =
+            region_transform_records + index * GNSET_REGION_TRANSFORM_RECORD_BYTES;
+        const uint16_t set_index = load16(record);
+        const uint8_t role = record[2u];
+        const uint8_t source_role = record[3u];
+        const uint8_t transform = record[4u];
+        const uint8_t key = record[5u];
+        const uint16_t flags = load16(record + 6u);
+        const uint32_t size = load32(record + 8u);
+        if (flags != 0u) goto malformed;
+        if (set_index >= set_count) goto malformed;
+        if (role < 1u || role > 8u) goto malformed;
+        if (source_role < 1u || source_role > 8u) goto malformed;
+        if (!gn_mvs_region_transform_known(transform)) goto malformed;
+        const gn_mvs_catalog_set *set = &file->sets[set_index];
+        const uint32_t target_region = set->region_size[role - 1u];
+        const uint32_t source_region = set->region_size[source_role - 1u];
+        if (target_region == 0u || source_region == 0u) goto malformed;
+        const int cmc = transform == GN_MVS_REGION_TRANSFORM_CMC42_GFX ||
+                        transform == GN_MVS_REGION_TRANSFORM_CMC50_GFX;
+        if (!cmc && key != 0u) goto malformed;
+        if (size == 0u || size > target_region) goto malformed;
+        if (transform == GN_MVS_REGION_TRANSFORM_SFIX_GENERATE ||
+            transform == GN_MVS_REGION_TRANSFORM_SFIX_GENERATE_512K) {
+            if ((size & 31u) != 0u) goto malformed;
+        }
+        if (transform == GN_MVS_REGION_TRANSFORM_SFIX_GENERATE &&
+            size > source_region)
+            goto malformed;
+        if (cmc) {
+            if (size != target_region) goto malformed;
+            if (size == UINT32_C(0x3000000) || size == UINT32_C(0x6000000))
+                goto malformed;
+            if ((size & 1u) != 0u) goto malformed;
+            const uint32_t words = size / 2u;
+            if (words == 0u || (words & (words - 1u)) != 0u) goto malformed;
+        }
+        file->region_transforms[index].set_index = set_index;
+        file->region_transforms[index].role = role;
+        file->region_transforms[index].source_role = source_role;
+        file->region_transforms[index].transform = transform;
+        file->region_transforms[index].key = key;
+        file->region_transforms[index].size = size;
+    }
+    {
+        size_t cursor = 0u;
+        for (size_t set_index = 0u; set_index < set_count; ++set_index) {
+            const size_t start = cursor;
+            while (cursor < region_transform_count &&
+                   file->region_transforms[cursor].set_index == set_index)
+                ++cursor;
+            const size_t count = cursor - start;
+            for (size_t left = 0u; left < count; ++left) {
+                for (size_t right = left + 1u; right < count; ++right) {
+                    if (file->region_transforms[start + left].role ==
+                        file->region_transforms[start + right].role)
+                        goto malformed;
+                }
+            }
+            file->sets[set_index].region_transforms =
+                count == 0u ? NULL : &file->region_transforms[start];
+            file->sets[set_index].region_transform_count = count;
+        }
+        if (cursor != region_transform_count) goto malformed;
     }
 
     /* Every member either has placement records that exactly cover its source

@@ -1179,7 +1179,9 @@ if(GLUEYNEO_BUILD_TESTS)
   endif()
   add_test(NAME corpus_tables COMMAND corpus_tables_test)
   add_test(NAME corpus_manifest
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_corpus_manifest.py)
+    COMMAND ${Python3_EXECUTABLE} -m unittest
+            tests.mvs.test_corpus_manifest tests.mvs.test_corpus_protection
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   set_tests_properties(corpus_tables corpus_manifest PROPERTIES
     LABELS "mvs;corpus" TIMEOUT 180)
 
@@ -1224,7 +1226,8 @@ if(GLUEYNEO_BUILD_TESTS)
   add_test(NAME mvs_catalog_loader
     COMMAND mvs_catalog_loader_test --loader
             ${CMAKE_CURRENT_SOURCE_DIR}/corpus/generated/gnset-v1.bin
-            ${CMAKE_CURRENT_SOURCE_DIR}/corpus/generated/gnset-v2.bin)
+            ${CMAKE_CURRENT_SOURCE_DIR}/corpus/generated/gnset-v2.bin
+            ${CMAKE_CURRENT_SOURCE_DIR}/corpus/generated/gnset-v3.bin)
   set_tests_properties(mvs_catalog_contract mvs_catalog_loader PROPERTIES
     LABELS "mvs;corpus" TIMEOUT 180)
 
