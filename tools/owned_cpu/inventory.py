@@ -54,10 +54,13 @@ HASHED_SOURCES = {
     "tests/owned_cpu/test_faults.c",
     "tests/owned_cpu/test_state.c",
     "tests/owned_cpu/test_families.c",
+    "tests/owned_cpu/test_families.py",
     "tests/owned_cpu/cold.py",
     "tests/owned_cpu/negative.py",
     "tests/owned_cpu/test_inventory.py",
+    "tools/owned_cpu/family_matrix.py",
     "tools/owned_cpu/inventory.py",
+    "experiments/owned_cpu/opcode-classification-v1.txt",
     "tests/cpu/guest_fixture.c",
     "tests/cpu/guest_fixture.h",
 }

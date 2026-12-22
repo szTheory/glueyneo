@@ -68,6 +68,7 @@ TEST_SOURCE_PATHS = frozenset({
     "tests/owned_cpu/negative_timing.py", "tests/owned_cpu/test_acceptance.py",
     "tests/owned_cpu/test_cold.c", "tests/owned_cpu/test_contract.py",
     "tests/owned_cpu/test_diagnostic.c", "tests/owned_cpu/test_faults.c",
+    "tests/owned_cpu/test_families.c", "tests/owned_cpu/test_families.py",
     "tests/owned_cpu/test_inventory.py", "tests/owned_cpu/test_isolation.c",
     "tests/owned_cpu/test_semantics.c", "tests/owned_cpu/test_state.c",
     "tests/owned_cpu/test_timing.c", "tests/sdk/controls.py", "tests/sdk/guest_fixture.c",

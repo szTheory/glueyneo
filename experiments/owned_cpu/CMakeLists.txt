@@ -474,6 +474,23 @@ add_test(NAME owned_cpu_families COMMAND owned_cpu_families)
 set_tests_properties(owned_cpu_families PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 120)
+add_test(NAME owned_cpu_family_matrix
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/family_matrix.py
+          check --build-dir ${CMAKE_BINARY_DIR}
+          --baseline ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/opcode-classification-v1.txt)
+set_tests_properties(owned_cpu_family_matrix PROPERTIES
+  LABELS "owned-cpu"
+  TIMEOUT 120)
+add_test(NAME owned_cpu_family_docs
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/owned_cpu/test_families.py
+          --families $<TARGET_FILE:owned_cpu_families>
+          --build-dir ${CMAKE_BINARY_DIR}
+          --baseline ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/opcode-classification-v1.txt
+          --oracle ${PROJECT_SOURCE_DIR}/tests/owned_cpu/ORACLE.md
+          --source ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/cpu.c)
+set_tests_properties(owned_cpu_family_docs PROPERTIES
+  LABELS "owned-cpu"
+  TIMEOUT 180)
 add_test(NAME owned_cpu_inventory
   COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/owned_cpu/test_inventory.py)
 set_tests_properties(owned_cpu_inventory PROPERTIES

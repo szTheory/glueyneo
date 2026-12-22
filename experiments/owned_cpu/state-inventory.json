@@ -1402,9 +1402,10 @@
   "schema_version": 1,
   "scope": "Private MC68000 owned-core acceptance experiment; current compile closure only.",
   "source_hashes": {
-    "experiments/owned_cpu/CMakeLists.txt": "947d46695c9721b0945e5239df615cb73611b5230d6de359b422930d5cb494af",
+    "experiments/owned_cpu/CMakeLists.txt": "13361e81e6780b0eb96b0e2082058813c91428607ae77f1360b0c7b4ce8d0253",
     "experiments/owned_cpu/cpu.c": "f8718d1e687f23fab9613a8e93f0ebbfe99105c2af513df244ff46d96afad63e",
     "experiments/owned_cpu/cpu.h": "dd7018e2b035c9e3412dee36d2ca2174d6e49969bff77df83f85d1568e2893aa",
+    "experiments/owned_cpu/opcode-classification-v1.txt": "9ede94e2ea4f716437f3d49545ec180ac249f6d3f078c19bc9657a26ba35b28d",
     "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
     "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c",
     "tests/owned_cpu/cold.py": "4f0687b793cb04a4c61b31dc917ec7d08233e9a272bf2c0e41b274d06d604f84",
@@ -1413,6 +1414,7 @@
     "tests/owned_cpu/test_cold.c": "e2bcb33eea1a24cdc8c0a5340928e4b5d3705b4f0649b6299c370d5560e26d63",
     "tests/owned_cpu/test_diagnostic.c": "932048abcda82d7db5165d5b465ffd3522515f639a0a84eb420aeadc718a1918",
     "tests/owned_cpu/test_families.c": "1bb356bef9e8982bbf30c48a33607db8bcd928f9033d4e4e402d5dde07059e99",
+    "tests/owned_cpu/test_families.py": "0462c27ba093f945af9d5d40cce38911313b7cfb0eb7b6f36267e50bbc8adbdd",
     "tests/owned_cpu/test_faults.c": "537231dd1c91c04903eb7c0d4159f8a539eb410d1fcff93ea5710eb292f6c723",
     "tests/owned_cpu/test_inventory.py": "921d43b866fbbf780772332fcb9584384cbe8b08a5698f96e0f5a6744566f4c2",
     "tests/owned_cpu/test_isolation.c": "35a5a515e1df3798bcae4a190387e32c4ea6ce6a0aa2ac628789111d85d7e155",
@@ -1422,7 +1424,8 @@
     "third_party/unity/src/unity.c": "a6cc4b143075a03317d72c760b5ed67a4a12eeda1242f575464ad23f34042275",
     "third_party/unity/src/unity.h": "b30ba4db1e0be1a1f6c862d359d73c91025a114977e41d3dad17103363804334",
     "third_party/unity/src/unity_internals.h": "35bffad23ebc533977291e7a848c646027513572268fbfa9bd03d5ec21ee818a",
-    "tools/owned_cpu/inventory.py": "8cba7ec191ffa39b4e47c0c42818f91d9de6ea6743fa41d58929b9da834a8002"
+    "tools/owned_cpu/family_matrix.py": "833728a5707b31ab4b669a662848bae904d353d08ad5deb8864c8c2cb12fcf42",
+    "tools/owned_cpu/inventory.py": "9ba964df3cdd2a16559e777bdd2e3e7533d24ce2aab601bf539de10fd555a26f"
   },
   "sources": {
     "compiled_closure": "build-dir compile_commands.json; paths normalized to repository-relative names",

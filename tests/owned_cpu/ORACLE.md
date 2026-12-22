@@ -739,3 +739,54 @@ address-error 50 clocks. `negative_timing.py` requires the exact
 `address_error_wrong_cycle_expectation` assertion, one Unity failure, a
 nonzero test exit, and a one-case denominator. A crash, timeout, missing
 assertion, extra failure, or zero denominator does not qualify.
+
+## Instruction family registry — Phase 25
+
+The single owned-C family registry in `experiments/owned_cpu/cpu.c` classifies all
+65536 opcodes. Exact-match patterns, not contiguous ranges, express the five
+measured families; the sorted coarse ranges are the fallback for every remaining
+opcode. The committed 64K matrix diff is the enforcement that fails on any
+registry/decoder disagreement. This table names every family with its admitted
+forms, its Section 8 timing citation, and one named still-unsupported neighbor
+control. The timing columns cite the MC68000 User's Manual Rev. 9.1 Section 8
+tables only; no Section 9, Table 7-15 or 68010 column is used.
+
+| Family | Admitted forms | Section 8 table and page | Named neighbor control |
+|--------|----------------|--------------------------|------------------------|
+| `move_pc_indexed_to_displacement` | MOVE.B/W/L (d8,PC,Xn),d16(An) | Table 8-4 p. 8-4 | 0x117B stays unsupported outside the admitted forms |
+| `test_byte_data_alterable_memory` | TST.B with the seven data-alterable memory EAs | Table 8-6 p. 8-6 | 0x4A18 stays unsupported outside the admitted forms |
+| `clear_byte_data_alterable_memory` | CLR.B with the seven data-alterable memory EAs | Table 8-6 p. 8-6 | 0x4218 stays unsupported outside the admitted forms |
+| `bit_static_to_data_register` | BTST/BCHG/BCLR/BSET #imm,Dn | Table 8-8 p. 8-7 | 0x0840 stays unsupported outside the admitted forms |
+| `move_word_address_register_to_memory` | MOVE.W An,<data-alterable memory> (An, (An)+, -(An), d16(An), brief index, absolute short/long) | Table 8-4 p. 8-4 | 0x30C8 stays unsupported outside the admitted forms |
+| `move_byte` | MOVE.B <ea>,<ea> | Table 8-4 p. 8-4 | 0x1008 stays unsupported outside the admitted forms |
+| `move_word` | MOVE.W <ea>,<ea> | Table 8-4 p. 8-4 | 0x303D stays unsupported outside the admitted forms |
+| `move_long` | MOVE.L <ea>,<ea> | Table 8-4 p. 8-4 | 0x203D stays unsupported outside the admitted forms |
+| `movea` | MOVEA.W/L <ea>,An | Table 8-4 p. 8-4 | 0x1040 stays unsupported outside the admitted forms |
+| `moveq` | MOVEQ #imm,Dn | Table 8-4 p. 8-4 | 0x7100 stays unsupported outside the admitted forms |
+| `add` | ADD/ADDQ/ADDI data-register and memory forms | Table 8-5 p. 8-5 | 0x5008 stays unsupported outside the admitted forms |
+| `adda` | ADDA.W/L <ea>,An | Table 8-5 p. 8-5 | 0x0008 stays unsupported outside the admitted forms |
+| `addx` | ADDX data-register and memory forms | Table 8-5 p. 8-5 | 0xD0FA stays unsupported outside the admitted forms |
+| `sub` | SUB/SUBQ/SUBI data-register and memory forms | Table 8-5 p. 8-5 | 0x9008 stays unsupported outside the admitted forms |
+| `suba` | SUBA.W/L <ea>,An | Table 8-5 p. 8-5 | 0x0008 stays unsupported outside the admitted forms |
+| `subx` | SUBX data-register and memory forms | Table 8-5 p. 8-5 | 0x90C8 stays unsupported outside the admitted forms |
+| `cmp` | CMP/CMPM/EOR data-register and memory forms | Table 8-5 p. 8-5 | 0xB008 stays unsupported outside the admitted forms |
+| `cmpa` | CMPA.W/L <ea>,An | Table 8-5 p. 8-5 | 0xB0C0 stays unsupported outside the admitted forms |
+| `cmpm` | CMPM memory-to-memory forms | Table 8-5 p. 8-5 | 0x0008 stays unsupported outside the admitted forms |
+| `cmpi` | CMPI #imm,<ea> | Table 8-5 p. 8-5 | 0x0C08 stays unsupported outside the admitted forms |
+| `logic` | AND/OR/EOR data-register and memory forms | Table 8-5 p. 8-5 | 0x8008 stays unsupported outside the admitted forms |
+| `immediate_logic` | ORI/ANDI/SUBI/ADDI/EORI #imm,<ea> | Table 8-5 p. 8-5 | 0x0008 stays unsupported outside the admitted forms |
+| `shift_rotate` | ASL/ASR/LSL/LSR/ROXL/ROXR/ROL/ROR data-register and memory forms | Table 8-7 p. 8-6 | 0xE028 stays unsupported outside the admitted forms |
+| `bit` | BTST/BCHG/BCLR/BSET dynamic forms and MOVEP | Table 8-8 p. 8-7 | 0x0108 stays unsupported outside the admitted forms |
+| `bcd` | ABCD/SBCD/NBCD | Table 8-9 p. 8-7 | 0x4800 stays unsupported outside the admitted forms |
+| `multiply_divide` | MULS/MULU/DIVS/DIVU | Table 8-10 p. 8-8 | 0x80C8 stays unsupported outside the admitted forms |
+| `neg` | NEG byte/word/long data-register and memory forms | Table 8-6 p. 8-6 | 0x4408 stays unsupported outside the admitted forms |
+| `negx` | NEGX byte/word/long data-register and memory forms | Table 8-6 p. 8-6 | 0x4000 stays unsupported outside the admitted forms |
+| `not` | NOT byte/word/long data-register and memory forms | Table 8-6 p. 8-6 | 0x4608 stays unsupported outside the admitted forms |
+| `clr` | CLR byte/word/long data-register and memory forms | Table 8-6 p. 8-6 | 0x4208 stays unsupported outside the admitted forms |
+| `tst` | TST byte/word/long data-register and memory forms | Table 8-6 p. 8-6 | 0x4A08 stays unsupported outside the admitted forms |
+| `control_flow` | Bcc/BSR/BRA/DBcc/Scc/JMP/JSR/RTS/RTE/TRAP and related control forms | Table 8-12 p. 8-10 | 0x4C00 stays unsupported outside the admitted forms |
+| `system` | NOP/STOP/RESET/MOVE USP/LINK/UNLK and related system forms | Table 8-12 p. 8-10 | 0x0E00 stays unsupported outside the admitted forms |
+| `exception` | Exception entry and the line A/F dispatch boundary | Table 8-14 p. 8-11 | 0xF000 stays unsupported outside the admitted forms |
+| `unimplemented_line_a` | Line A unimplemented dispatch (vector ten) | Table 8-14 p. 8-11 | 0xF000 stays unsupported outside the admitted forms |
+| `unimplemented_line_f` | Line F unimplemented dispatch (stays unsupported) | Table 8-14 p. 8-11 | 0xF000 stays unsupported outside the admitted forms |
+
