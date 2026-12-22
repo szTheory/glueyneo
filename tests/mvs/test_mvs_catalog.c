@@ -1175,6 +1175,15 @@ static void check_region_transforms(void) {
                             GN_MVS_ARCHIVE_TRANSFORM_UNSUPPORTED,
                             "later-unimplemented");
 
+    /* A CMC key outside one byte is malformed, never silently truncated: a
+     * caller-built catalog that declares 0x1fe must not decrypt with 0xfe. */
+    transforms[0] = (gn_mvs_catalog_region_transform){
+        0u, 6u, 6u, GN_MVS_REGION_TRANSFORM_CMC42_GFX, 0x1feu,
+        REGION_SPRITE_BYTES};
+    expect_region_rejection(&game_member, &game_entry, bios_members, bios_ptrs,
+                            bios_entries, transforms, 1u,
+                            GN_MVS_ARCHIVE_MALFORMED, "cmc-key-range");
+
     /* Case 4: cmc42_gfx then sfix_generate in declared order. The sprite
      * payload is the synthetic CMC42 vector, so the sprite region and the
      * chained fixed layer must equal the independent Python expectations. */

@@ -1203,6 +1203,9 @@ static int region_transforms_validate(const gn_mvs_catalog_set *set,
             if (transform->size != set->region_size[role - 1u] ||
                 (transform->size & UINT32_C(0x3)) != 0u)
                 return IMPORT_MALFORMED;
+            /* The module takes a one-byte key. A caller-built catalog must
+             * fail closed rather than have its key silently truncated. */
+            if (transform->key > UINT32_C(0xff)) return IMPORT_MALFORMED;
         } else {
             /* Validation rejected every other id above. */
             return IMPORT_MALFORMED;
