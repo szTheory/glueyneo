@@ -596,3 +596,18 @@ set_tests_properties(owned_cpu_musashi_differential_controls PROPERTIES
   LABELS "owned-cpu;owned-diagnostic-control"
   WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
   TIMEOUT 180)
+add_test(NAME owned_cpu_differential_audit
+  COMMAND ${Python3_EXECUTABLE}
+          ${PROJECT_SOURCE_DIR}/tools/owned_cpu/differential_audit.py
+          --build-dir ${CMAKE_BINARY_DIR} --nm "${CMAKE_NM}")
+set_tests_properties(owned_cpu_differential_audit PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 120
+  SKIP_RETURN_CODE 77)
+add_test(NAME owned_cpu_differential_audit_controls
+  COMMAND ${Python3_EXECUTABLE}
+          ${PROJECT_SOURCE_DIR}/tools/owned_cpu/differential_audit.py
+          --self-test)
+set_tests_properties(owned_cpu_differential_audit_controls PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic-control"
+  TIMEOUT 120)

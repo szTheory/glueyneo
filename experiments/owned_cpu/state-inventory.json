@@ -1415,7 +1415,7 @@
   "schema_version": 1,
   "scope": "Private MC68000 owned-core acceptance experiment; current compile closure only.",
   "source_hashes": {
-    "experiments/owned_cpu/CMakeLists.txt": "c46876cd888fd826337be6651d286f93b9d22f7819873b6d38d75f35da455301",
+    "experiments/owned_cpu/CMakeLists.txt": "ec74dcbeef4b08f911eb2e5aad07171a9cacb884b7f69ba6e0cf9cfbeb26eb87",
     "experiments/owned_cpu/cpu.c": "984a6d07a464a98c246c5e835f2800670d9f44f0636f450e470302fab605bfd1",
     "experiments/owned_cpu/cpu.h": "17906332cde3e11e002f6f7c240d2480149f53b4c23f4016b39860f4c22b5625",
     "experiments/owned_cpu/opcode-classification-v1.txt": "9ede94e2ea4f716437f3d49545ec180ac249f6d3f078c19bc9657a26ba35b28d",
@@ -1443,8 +1443,9 @@
     "third_party/unity/src/unity.c": "a6cc4b143075a03317d72c760b5ed67a4a12eeda1242f575464ad23f34042275",
     "third_party/unity/src/unity.h": "b30ba4db1e0be1a1f6c862d359d73c91025a114977e41d3dad17103363804334",
     "third_party/unity/src/unity_internals.h": "35bffad23ebc533977291e7a848c646027513572268fbfa9bd03d5ec21ee818a",
+    "tools/owned_cpu/differential_audit.py": "3b6bc8dd838001ad5d95b0f9495c6eeeac14c347615887a09ddbe0abc5f5bf73",
     "tools/owned_cpu/family_matrix.py": "ec95d1bc80db23fa2a963288858796a55de0e39502f4aac6473da1ce22f600b1",
-    "tools/owned_cpu/inventory.py": "575504b7d175fac82654191f4a6e086b935ce10bfcaf4aa28d737223dc876eb7",
+    "tools/owned_cpu/inventory.py": "66b13047f356959486e586b225027c9b66a9c0d1db032dbd4aeb98e3173a27ab",
     "tools/owned_cpu/singlestep.py": "4ca71456c933649d4fc58e3774b3a85355461a2236a64f53d4884b446bca8840"
   },
   "sources": {

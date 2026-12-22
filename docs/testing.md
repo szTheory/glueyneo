@@ -1980,6 +1980,48 @@ itself (`python3 tools/mvs/make_corpus.py verify`) is offline and reads only the
 tracked pinned snapshot. `corpus/source` is scanned for publication but is
 excluded from the release source archive; the generated outputs are shipped.
 
+### Musashi differential link-closure audit (test-only, non-sanitized)
+
+The `owned_cpu_musashi_differential` executable is built as a separate target in
+`experiments/owned_cpu/CMakeLists.txt`. It compiles its own copies of
+`experiments/owned_cpu/cpu.c` (with `OWNED_CPU_TEST_HOOKS`),
+`experiments/cpu/cpu_adapter.c`, the pinned Musashi `m68kcpu.c` and `m68kops.c`,
+and the harness. It deliberately does not inherit `OWNED_CPU_SANITIZER_FLAGS` or
+any preset sanitizer flag, so the same source can be compared without
+instrumentation changing the cycle model.
+
+`tools/owned_cpu/differential_audit.py` is a bounded, read-only audit:
+
+- the differential's compile database rows name exactly those five sources and
+  carry no `-fsanitize=` flag;
+- the executable defines the expected Musashi (`m68k_*`, `m68ki_*`) and owned
+  (`owned_cpu_*`) symbols, contains no AddressSanitizer, UndefinedBehaviorSanitizer
+  or ThreadSanitizer runtime symbol, and links no Unity or other test framework;
+- `libglueyneo`, `glueyneo_runtime_static` when a separate archive exists, and
+  the installed provider when `--install-dir` is supplied carry no Musashi or
+  differential symbol (the owned `owned_cpu_*` backend is expected there);
+- `GLUEYNEO_RUNTIME_SOURCES` names `experiments/owned_cpu/cpu.c` and no Musashi,
+  differential, test or adapter source.
+
+When `nm` is unavailable the symbol half records `unsupported` and the CTest
+exits 77 (the same skip convention as the libfuturo host-closure audit); the
+source half still runs. The self-test controls reject a Musashi or differential
+symbol in the runtime, a sanitizer symbol in the differential, an unlisted
+framework, an extra or missing differential source, and a widened or missing
+runtime source list.
+
+Run the audit with:
+
+```sh
+cmake --build --preset owned-debug-isolated --target owned_cpu_musashi_differential
+ctest --preset owned-debug-isolated --no-tests=error \
+  -R '^(owned_cpu_differential_audit|owned_cpu_differential_audit_controls)$' \
+  --output-on-failure
+```
+
+The audit proves closure and non-instrumentation only. It does not establish
+hardware truth and does not admit Musashi as a runtime backend.
+
 The corpus-ownership `mvs` inventory is the final 44 names: the 37 names before
 Phase 23 plus the seven corpus and catalog cases registered by plans 23-01
 through 23-05. Both exact-inventory consumers (`tests/sdk/test_matrix_evidence.py`

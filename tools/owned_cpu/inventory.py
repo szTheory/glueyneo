@@ -62,6 +62,7 @@ HASHED_SOURCES = {
     "tests/owned_cpu/musashi_differential_exclusions.json",
     "tests/owned_cpu/test_singlestep.py",
     "tests/owned_cpu/test_differential.py",
+    "tools/owned_cpu/differential_audit.py",
     "tools/owned_cpu/singlestep.py",
     "tests/owned_cpu/cold.py",
     "tests/owned_cpu/negative.py",

@@ -70,7 +70,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/CMakeLists.txt",
-      "sha256": "c46876cd888fd826337be6651d286f93b9d22f7819873b6d38d75f35da455301",
+      "sha256": "ec74dcbeef4b08f911eb2e5aad07171a9cacb884b7f69ba6e0cf9cfbeb26eb87",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -226,7 +226,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/state-inventory.json",
-      "sha256": "a46b06d19b85b92039731e8c5a2a32417715a7cfca0442bfb1a4b8a8d7c239b8",
+      "sha256": "f98430cc95cfbd2786564b4f9098fd43c79b84c04434be2447b3bab38eb15b8f",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -645,6 +645,18 @@
       "license": "MIT",
       "notice": "LICENSE",
       "origin": "authored",
+      "path": "tools/owned_cpu/differential_audit.py",
+      "sha256": "3b6bc8dd838001ad5d95b0f9495c6eeeac14c347615887a09ddbe0abc5f5bf73",
+      "source": "Glueyneo original; exact bytes identified by SHA-256",
+      "update_owner": "Glueyneo maintainers"
+    },
+    {
+      "compiled": false,
+      "distributed": true,
+      "host_calls": "host-side build/test/evidence only; not runtime",
+      "license": "MIT",
+      "notice": "LICENSE",
+      "origin": "authored",
       "path": "tools/owned_cpu/family_matrix.py",
       "sha256": "ec95d1bc80db23fa2a963288858796a55de0e39502f4aac6473da1ce22f600b1",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
@@ -658,7 +670,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "tools/owned_cpu/inventory.py",
-      "sha256": "575504b7d175fac82654191f4a6e086b935ce10bfcaf4aa28d737223dc876eb7",
+      "sha256": "66b13047f356959486e586b225027c9b66a9c0d1db032dbd4aeb98e3173a27ab",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
