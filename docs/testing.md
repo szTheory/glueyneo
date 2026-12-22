@@ -1920,6 +1920,27 @@ were unchanged at 4 `board_fault`, 3 `budget_exhausted`, 7 `pass` and 5
 fault-count delta, not a title-pass claim, and the private matrix behind this
 observation stays outside Git and CI.
 
+Local observation, 2026-12-22 (batch `25-09`, the final reconciliation at source
+revision `f32f4c05590cd8dd1af709e78b6f1ddfe6499e0d`): plans 25-07 and 25-08
+changed only tests and documentation, so the rerun's before and after family
+counts are identical. `closed_families` and `new_families` are both empty, and
+`by_classification_delta` is all zeros. The final measured histogram is 4
+`board_fault`, 3 `budget_exhausted`, 7 `pass` and 5
+`unsupported_cpu_encoding` across the 19-title denominator; the five remaining
+unsupported CPU faults are classified as 4 `immediate_logic`, 2 `tst`, 1
+`movea`, 1 `shift_rotate` and 1 `system`. The five Phase 25 measured families
+(`move_pc_indexed_to_displacement`, `test_byte_data_alterable_memory`,
+`clear_byte_data_alterable_memory`, `bit_static_to_data_register` and
+`move_word_address_register_to_memory`) each record zero faults and are the
+closed family set; the remaining non-CPU classifications are 4 `board_fault`
+and 3 `budget_exhausted`. The final 64K reconciliation delta
+`opcode-classification-delta-25-09.txt` is empty, so the current classification
+equals the baseline plus every committed delta and no invalid form was widened
+or aliased. The family delta chain keeps the denominator at 19 and each batch's
+before block equals the previous batch's after block. This is a measured
+fault-count and closed-family observation, not a title-pass or playability
+claim, and the private matrix behind it stays outside Git and CI.
+
 ### SingleStepTests/m68000 comparison (test-only, MAME-derived)
 
 The pinned MIT `SingleStepTests/m68000` subset under

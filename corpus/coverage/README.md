@@ -22,3 +22,14 @@ their own after-state and delta. None of these records contains a local path,
 archive name or bytes, private hash, per-title row for an anonymous title, or a
 private matrix cell. The family map that names the families is generated from
 the compiled registry at `corpus/generated/opcode-families-v1.json`.
+
+The Phase 25 batch deltas form a reconciled chain: `corpus-family-delta-25-02.json`
+through `corpus-family-delta-25-09.json` keep the denominator at 19, and each
+batch's `before` block equals the previous batch's `after` block, including the
+source revision, catalog, plan, inventory and run identities. The final
+`corpus-family-delta-25-09.json` records identical before and after family
+counts because plans 25-07 and 25-08 changed only tests and documentation; its
+`closed_families` and `new_families` are empty and every
+`by_classification_delta` value is zero. A newly surfaced family is always
+recorded in `new_families` and `docs/testing.md` as measured next input, never
+silently closed.
