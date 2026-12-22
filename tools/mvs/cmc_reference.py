@@ -357,6 +357,14 @@ def self_test() -> None:
         raise ReferenceError("sfix applied before the decrypt still matches")
 
 
+def display_path(path: Path) -> str:
+    """A path that cannot fail to render, for a repository or absolute target."""
+    try:
+        return str(path.relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
+
 def write_vectors(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(render_vectors())
@@ -397,10 +405,10 @@ def main(argv: list[str] | None = None) -> int:
             target = ROOT / target
         if arguments.check is not None:
             check_vectors(target)
-            print(f"{target.relative_to(ROOT)}: ok")
+            print(f"{display_path(target)}: ok")
         else:
             write_vectors(target)
-            print(f"{target.relative_to(ROOT)}: written")
+            print(f"{display_path(target)}: written")
     except ReferenceError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

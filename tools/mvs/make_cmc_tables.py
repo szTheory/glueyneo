@@ -160,6 +160,14 @@ def generate() -> bytes:
     return render(parse_tables(read_snapshot()))
 
 
+def display_path(path: Path) -> str:
+    """A path that cannot fail to render, for a repository or absolute target."""
+    try:
+        return str(path.relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
+
 def write_header(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(generate())
@@ -193,10 +201,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if arguments.check is not None:
             check_header(target)
-            print(f"{target.relative_to(ROOT)}: ok")
+            print(f"{display_path(target)}: ok")
         else:
             write_header(target)
-            print(f"{target.relative_to(ROOT)}: written")
+            print(f"{display_path(target)}: written")
     except TableError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
