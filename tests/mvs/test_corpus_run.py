@@ -64,7 +64,8 @@ class ContractTests(unittest.TestCase):
 
     def test_schemas_are_explicit_allow_lists(self) -> None:
         for path in (corpus.INVENTORY_SCHEMA_PATH, corpus.OVERLAY_SCHEMA_PATH,
-                     corpus.AGGREGATE_SCHEMA_PATH):
+                     corpus.AGGREGATE_SCHEMA_PATH, corpus.AGGREGATE_V2_SCHEMA_PATH,
+                     corpus.FAMILY_DELTA_SCHEMA_PATH):
             with self.subTest(path=path.name):
                 schema = json.loads(path.read_text(encoding="utf-8"))
                 self.assertFalse(schema["additionalProperties"])
@@ -235,6 +236,50 @@ class EndToEndCorpusTests(unittest.TestCase):
             corpus.validate_baseline(json.loads(
                 (ROOT / "corpus/baseline/corpus-v1.json").read_text(
                     encoding="utf-8")))
+
+    def _cli_base(self, directory: Path) -> list[str]:
+        inventory, overlay = self._workspace(directory)
+        (directory / "inventory.json").write_bytes(
+            runner.canonical_json_bytes(inventory))
+        (directory / "overlay.json").write_bytes(
+            runner.canonical_json_bytes(overlay))
+        return [
+            "--inventory", str(directory / "inventory.json"),
+            "--overlay", str(directory / "overlay.json"),
+            "--importer", str(self.importer),
+            "--qualifier", str(self.qualifier),
+            "--core", str(self.core),
+            "--matrix-dir", str(directory / "matrix"),
+            "--workers", "1",
+        ]
+
+    def test_cli_requires_exactly_one_aggregate_flag(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="corpus-cli-") as temp:
+            directory = Path(temp)
+            base = self._cli_base(directory)
+            self.assertEqual(corpus.main(base), 1)
+            self.assertEqual(corpus.main(base + [
+                "--aggregate", str(directory / "aggregate.json"),
+                "--aggregate-v2", str(directory / "aggregate-v2.json"),
+                "--family-map", str(directory / "map.json")]), 1)
+
+    def test_cli_v2_path_writes_only_the_v2_aggregate(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="corpus-v2-only-") as temp:
+            directory = Path(temp)
+            base = self._cli_base(directory)
+            map_path = directory / "map.json"
+            map_path.write_bytes(runner.canonical_json_bytes(_synthetic_family_map()))
+            v2_path = directory / "aggregate-v2.json"
+            code = corpus.main(base + [
+                "--family-map", str(map_path),
+                "--aggregate-v2", str(v2_path)])
+            self.assertEqual(code, 0)
+            self.assertTrue(v2_path.is_file())
+            self.assertFalse((directory / "aggregate.json").exists())
+            aggregate = json.loads(v2_path.read_text(encoding="utf-8"))
+            corpus.validate_aggregate_v2(
+                aggregate, corpus.FamilyMap.load(map_path))
+            self.assertEqual(aggregate["schema"], corpus.AGGREGATE_SCHEMA_V2)
 
 
 class BindingTests(unittest.TestCase):
@@ -535,6 +580,93 @@ class AggregatePrivacyTests(unittest.TestCase):
         with self.assertRaises(corpus.AggregateError):
             corpus.validate_aggregate(self._mutated(
                 lambda value: value["decode_cells"][0].__setitem__("extra", 1)))
+
+
+def _synthetic_family_map() -> dict:
+    """A tiny registry projection: one exact pattern over a coarse range."""
+    return {
+        "schema": "mvs-opcode-families/v1",
+        "families": [
+            {"id": 1, "name": "measured_a"},
+            {"id": 2, "name": "coarse"},
+        ],
+        "patterns": [
+            {"mask": 0xFFFF, "value": 0x4A18, "family": "measured_a"},
+        ],
+        "ranges": [
+            {"first": 0, "last": 0xFFFF, "family": "coarse"},
+        ],
+    }
+
+
+def _v2_aggregate(family: str = "measured_a") -> dict:
+    aggregate = json.loads(json.dumps(_valid_aggregate()))
+    aggregate["schema"] = corpus.AGGREGATE_SCHEMA_V2
+    aggregate["decode_cells"][0]["family"] = family
+    return aggregate
+
+
+class FamilyProjectionTests(unittest.TestCase):
+    """The aggregate projects registry families pattern-first into the v2 schema."""
+
+    def test_pattern_first_lookup_beats_the_coarse_range(self) -> None:
+        family_map = corpus.FamilyMap(_synthetic_family_map())
+        self.assertEqual(family_map.resolve(0x4A18), "measured_a")
+        self.assertEqual(family_map.resolve(0x4A19), "coarse")
+        self.assertEqual(family_map.resolve(0x0000), "coarse")
+
+    def test_family_map_rejects_an_incomplete_partition(self) -> None:
+        document = _synthetic_family_map()
+        document["ranges"] = [{"first": 0, "last": 0xFFFE, "family": "coarse"}]
+        with self.assertRaises(corpus.AggregateError):
+            corpus.FamilyMap(document)
+
+    def test_v2_aggregate_validates_against_the_map(self) -> None:
+        family_map = corpus.FamilyMap(_synthetic_family_map())
+        corpus.validate_aggregate_v2(_v2_aggregate(), family_map)
+        corpus.validate_aggregate_v2(_v2_aggregate(), None)
+        bad = _v2_aggregate()
+        bad["decode_cells"][0]["family"] = "not_in_map"
+        with self.assertRaises(corpus.AggregateError):
+            corpus.validate_aggregate_v2(bad, family_map)
+        # v1 and v2 validators are not interchangeable.
+        with self.assertRaises(corpus.AggregateError):
+            corpus.validate_aggregate(_v2_aggregate())
+        with self.assertRaises(corpus.AggregateError):
+            corpus.validate_aggregate_v2(_valid_aggregate())
+
+    def test_family_delta_pins_the_cross_plan_shape(self) -> None:
+        family_map = corpus.FamilyMap(_synthetic_family_map())
+        before = _v2_aggregate("measured_a")
+        after = _v2_aggregate("coarse")
+        delta = corpus.build_family_delta(
+            before, after, batch="25-03", family_map=family_map)
+        self.assertEqual(set(delta), corpus.FAMILY_DELTA_KEYS)
+        self.assertEqual(delta["batch"], "25-03")
+        self.assertEqual(delta["denominator"], before["denominator"])
+        self.assertEqual(delta["after"]["run_id"], after["run_id"])
+        self.assertEqual(delta["by_family_delta"]["measured_a"],
+                         {"before": 1, "after": 0})
+        self.assertEqual(delta["by_family_delta"]["coarse"],
+                         {"before": 0, "after": 1})
+        self.assertEqual(delta["closed_families"], ["measured_a"])
+        self.assertEqual(delta["new_families"], ["coarse"])
+        self.assertEqual(delta["by_classification"],
+                         after["by_classification"])
+        for entry in delta["by_family_delta"].values():
+            self.assertEqual(set(entry), {"before", "after"})
+            self.assertIsInstance(entry["before"], int)
+            self.assertIsInstance(entry["after"], int)
+        corpus.validate_family_delta(delta)
+
+    def test_family_delta_is_path_free_and_scanned(self) -> None:
+        family_map = corpus.FamilyMap(_synthetic_family_map())
+        delta = corpus.build_family_delta(
+            _v2_aggregate(), _v2_aggregate(), batch="25-04", family_map=family_map)
+        data = corpus.canonical_json_bytes(delta)
+        self.assertEqual(public_content.scan_bytes(
+            data, "corpus/coverage/delta.json")["findings"], [])
+        private_paths.scan_public_value(delta)
 
 
 class InventoryPrivacyTests(unittest.TestCase):

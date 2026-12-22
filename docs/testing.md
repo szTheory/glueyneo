@@ -1819,6 +1819,48 @@ from 4 to 19. The measured classification counts were 5 `pass`, 9
 frames. These are measurements of this source revision, catalog and inventory,
 not acceptance thresholds.
 
+### Phase 25 family projection and per-batch fault delta
+
+The family map is generated from the compiled registry, never hand-written:
+
+```sh
+cmake --build --preset owned-debug-isolated --target owned_cpu_families
+build/owned-debug-isolated/experiments/owned_cpu/owned_cpu_families \
+  --emit-family-map corpus/generated/opcode-families-v1.json
+```
+
+The first Phase 25 measured rerun writes the additive v2 aggregate and freezes
+the baseline:
+
+```sh
+python3 tools/mvs/corpus_run.py --inventory corpus/inventory/corpus-v1.json \
+  --overlay "$PRIVATE_OVERLAY" --catalog corpus/generated/gnset-v2.bin \
+  --importer build/owned-debug-isolated/mvs_importer \
+  --qualifier build/owned-debug-isolated/mvs_qualify \
+  --core build/owned-debug-isolated/libglueyneo.a \
+  --family-map corpus/generated/opcode-families-v1.json \
+  --matrix-dir "$PRIVATE_MATRIX_DIR" \
+  --aggregate-v2 corpus/coverage/corpus-25-aggregate.json --workers 2
+```
+
+`--aggregate` and `--aggregate-v2` are mutually exclusive and exactly one is
+required; the v2 path writes only `--aggregate-v2`. Each later family batch
+reruns the corpus and records a path-free `mvs-corpus-family-delta/v1` record:
+
+```sh
+python3 tools/mvs/corpus_run.py ... \
+  --family-map corpus/generated/opcode-families-v1.json \
+  --aggregate-v2 corpus/coverage/corpus-25-NN-aggregate.json \
+  --family-delta corpus/coverage/corpus-family-delta-25-NN.json \
+  --family-delta-before corpus/coverage/corpus-25-baseline-aggregate.json \
+  --batch 25-NN --workers 2
+```
+
+The family delta recomputes every count from the two v2 aggregates and records
+`by_family_delta`, `by_classification_delta`, `closed_families` and
+`new_families`; it never trusts a caller-supplied count. The tracked artifacts
+remain path-free and scanner-clean; the private matrix stays outside Git and CI.
+
 The sanitizer lanes select an explicit `sdk_*` regex and do not collect any
 corpus case, so `SANITIZER_EXPECTED_TESTS` stays at its current 13/3. The generator
 itself (`python3 tools/mvs/make_corpus.py verify`) is offline and reads only the
