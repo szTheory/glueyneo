@@ -359,5 +359,148 @@ class TrackedBreadthTests(unittest.TestCase):
                 self.assertIn(name, normalized)
 
 
+RUNG_HEADER = "| Rung | Denominator | Observed | Not observed | Unknown |"
+DELTA_HEADER = "| Baseline class | Before | After |"
+DEFERRED_HEADER = "| Deferred class | Requirement | Outcome | Evidence |"
+
+
+def _report_table(text: str, header: str) -> list[str]:
+    """Return one table's body rows under its exact header, separator excluded."""
+    lines = text.splitlines()
+    start = lines.index(header)
+    rows: list[str] = []
+    for line in lines[start + 1:]:
+        if not line.startswith("|"):
+            break
+        if set(line) <= {"|", "-", " "}:
+            continue
+        rows.append(line)
+    return rows
+
+
+def _identity_lines(record: dict[str, object]) -> list[str]:
+    return [f"- {name}: {record[name]}" for name in
+            ("source_revision", "core_sha256", "catalog_sha256",
+             "inventory_id", "plan_sha256", "run_id")]
+
+
+def _report_identities(text: str) -> list[str]:
+    """Return the identity lines under the report's Identities heading, in order."""
+    lines = text.splitlines()
+    start = lines.index("## Identities")
+    rows: list[str] = []
+    for line in lines[start + 1:]:
+        if line.startswith("## "):
+            break
+        if line.startswith("- "):
+            rows.append(line)
+    return rows
+
+
+def _rung_rows(record: dict[str, object]) -> list[str]:
+    return [f"| {rung['name']} | {rung['denominator']} | {rung['observed']} | "
+            f"{rung['not_observed']} | {rung['unknown']} |"
+            for rung in record["rungs"]]
+
+
+def _delta_rows(delta: dict[str, object]) -> list[str]:
+    return [f"| {name} | {counts['before']} | {counts['after']} |"
+            for name, counts in delta["counts"].items()]
+
+
+def _deferred_rows(record: dict[str, object]) -> list[str]:
+    return [f"| {entry['class']} | {entry['requirement']} | {entry['outcome']} | "
+            f"{entry['evidence']} |"
+            for entry in record["deferred_classes"]]
+
+
+class ReportTests(unittest.TestCase):
+    """The milestone close report is exactly reconstructable from the measurement."""
+
+    BREADTH = ROOT / "corpus/coverage/corpus-28-breadth.json"
+    DELTA = ROOT / "corpus/coverage/corpus-delta-v1-28.json"
+    REPORT = ROOT / "docs/breadth-coverage.md"
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.record = json.loads(cls.BREADTH.read_text(encoding="utf-8"))
+        cls.delta = json.loads(cls.DELTA.read_text(encoding="utf-8"))
+        cls.text = cls.REPORT.read_text(encoding="utf-8")
+        cls.normalized = " ".join(cls.text.split())
+
+    def test_every_identity_line_is_reconstructed_from_the_record(self) -> None:
+        self.assertEqual(_report_identities(self.text),
+                         _identity_lines(self.record))
+        for line in _identity_lines(self.record):
+            with self.subTest(line=line.split(":")[0]):
+                self.assertIn(line, self.text)
+
+    def test_the_rung_table_is_reconstructed_in_record_order(self) -> None:
+        self.assertEqual(_report_table(self.text, RUNG_HEADER),
+                         _rung_rows(self.record))
+
+    def test_the_delta_table_is_reconstructed_from_the_tracked_delta(self) -> None:
+        self.assertEqual(_report_table(self.text, DELTA_HEADER),
+                         _delta_rows(self.delta))
+
+    def test_the_deferred_table_is_reconstructed_in_record_order(self) -> None:
+        self.assertEqual(_report_table(self.text, DEFERRED_HEADER),
+                         _deferred_rows(self.record))
+
+    def test_the_report_states_the_ladder_rules_and_bounds(self) -> None:
+        for name in [rung["name"] for rung in self.record["rungs"]]:
+            with self.subTest(rung=name):
+                self.assertIn(name, self.text)
+        for phrase in ("media-admitted", "boots", "attract", "start-observed",
+                       "input-driven playable"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, self.normalized)
+        for phrase in ("600-frame active run", "non-empty input schedule",
+                       "cannot distinguish a fault before the BIOS-to-cartridge "
+                       "handoff from one after it"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, self.normalized)
+
+    def test_the_report_publishes_no_private_value(self) -> None:
+        private_paths.scan_public(self.text)
+        self.assertNotIn("/Users/", self.text)
+        self.assertNotIn(".zip", self.text)
+
+    def test_the_non_claims_section_names_every_exclusion(self) -> None:
+        start = self.text.index("## What this does not claim")
+        end = self.text.index("\n## ", start + 1)
+        section = " ".join(self.text[start:end].split())
+        for exclusion in ("reference emulator", "full-ISA", "AES",
+                          "Universe BIOS", "ADPCM-B", "raster IRQ2", "KOF98",
+                          "SMA", "K2K2", "512 KiB", "per-title", "input-driven"):
+            with self.subTest(exclusion=exclusion):
+                self.assertIn(exclusion, section)
+
+    def test_a_changed_observed_count_no_longer_matches(self) -> None:
+        tampered = copy.deepcopy(self.record)
+        tampered["rungs"][0]["observed"] += 1
+        self.assertNotEqual(_rung_rows(tampered),
+                            _report_table(self.text, RUNG_HEADER))
+
+    def test_a_reordered_rung_no_longer_matches(self) -> None:
+        tampered = copy.deepcopy(self.record)
+        tampered["rungs"][0], tampered["rungs"][1] = (
+            tampered["rungs"][1], tampered["rungs"][0])
+        self.assertNotEqual(_rung_rows(tampered),
+                            _report_table(self.text, RUNG_HEADER))
+
+    def test_a_changed_deferred_outcome_no_longer_matches(self) -> None:
+        tampered = copy.deepcopy(self.record)
+        tampered["deferred_classes"][0]["outcome"] = "unknown"
+        self.assertNotEqual(_deferred_rows(tampered),
+                            _report_table(self.text, DEFERRED_HEADER))
+
+    def test_an_identity_shortened_by_one_character_no_longer_matches(self) -> None:
+        tampered = copy.deepcopy(self.record)
+        tampered["core_sha256"] = tampered["core_sha256"][:-1]
+        self.assertNotEqual(_report_identities(self.text),
+                            _identity_lines(tampered))
+
+
 if __name__ == "__main__":
     unittest.main()
