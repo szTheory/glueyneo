@@ -1431,7 +1431,7 @@
     "tests/owned_cpu/test_cold.c": "e2bcb33eea1a24cdc8c0a5340928e4b5d3705b4f0649b6299c370d5560e26d63",
     "tests/owned_cpu/test_diagnostic.c": "932048abcda82d7db5165d5b465ffd3522515f639a0a84eb420aeadc718a1918",
     "tests/owned_cpu/test_differential.py": "a310240c5321e6544d48c585c8480a7b00f0d91416054037939004a4496f178c",
-    "tests/owned_cpu/test_families.c": "68516a9c337ba6c4221446fc6ec7c44123955e51a627425698ae4d25ad668557",
+    "tests/owned_cpu/test_families.c": "302a3d5b24245fc1e6aca2ea827847fb38c17aaf937efc65245fee6a555c58ea",
     "tests/owned_cpu/test_families.py": "5df8f0e267ecd32a3180ea12e79c748d2a26c916d1ad6df5a8e089d626b64746",
     "tests/owned_cpu/test_faults.c": "537231dd1c91c04903eb7c0d4159f8a539eb410d1fcff93ea5710eb292f6c723",
     "tests/owned_cpu/test_inventory.py": "c274a43373088248ef9bb62a2c8adc05c6e054fd8af8fdf115ae9d4e15e16d5b",

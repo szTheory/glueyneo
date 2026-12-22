@@ -2114,6 +2114,8 @@ static int run_matrix_check(const char *path) {
         fprintf(stderr, "owned_cpu_families: matrix check input failed\n");
         return 2;
     }
+    /* A family-gate violation (-1) is a failure, not a clean comparison. */
+    if (changes < 0) return 2;
     return changes > 0 ? 1 : 0;
 }
 
