@@ -236,7 +236,8 @@ class FamilyMap:
 
 def apply_deltas(baseline: Matrix, deltas: list[tuple[int, Path]],
                  family_map: FamilyMap | None, family: str | None,
-                 *, stop_batch: int | None = None) -> Matrix:
+                 *, stop_batch: int | None = None,
+                 family_batch: int | None = None) -> Matrix:
     applied = baseline.copy()
     seen: set[int] = set()
     for number, path in deltas:
@@ -253,7 +254,11 @@ def apply_deltas(baseline: Matrix, deltas: list[tuple[int, Path]],
             if family_map is not None:
                 name = family_map.resolve(opcode)
                 resolved.add(name)
-                if ENFORCE_FAMILY_SCOPE and family is not None and name != family:
+                # A --family assertion scopes only the batch under validation;
+                # earlier batches were validated by their own run.
+                in_family_scope = family_batch is None or number == family_batch
+                if ENFORCE_FAMILY_SCOPE and family is not None and in_family_scope \
+                        and name != family:
                     raise MatrixError(
                         f"{path.name}: opcode {opcode:04x} resolves to {name}, outside batch family {family}")
             applied.families[opcode] = new_family
@@ -297,7 +302,7 @@ def command_check(options: argparse.Namespace) -> int:
         if options.family not in family_map.measured:
             raise MatrixError(f"--family {options.family} is not a registered measured family")
     applied = apply_deltas(baseline, deltas, family_map, options.family,
-                           stop_batch=stop_batch)
+                           stop_batch=stop_batch, family_batch=stop_batch)
     executable = families_executable(Path(options.build_dir),
                                      Path(options.families) if options.families else None)
     with tempfile.TemporaryDirectory(prefix="glueyneo-family-matrix-") as scratch:

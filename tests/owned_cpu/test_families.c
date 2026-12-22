@@ -989,6 +989,280 @@ static void move_pc_indexed_to_displacement_alignment_and_fault_boundaries(void)
     }
 }
 
+/* --- TST.B data-alterable memory family (plan 25-03) --------------------- */
+
+/* One TST.B data-alterable memory EA case. The run budget and the expected
+ * cycle count are separate parameters so the named mutation control can run
+ * the documented 8-clock postincrement path while deliberately expecting 9.
+ * All assertions run after the CPU is destroyed, so a failed assertion cannot
+ * leak the instance in a sanitizer lane. */
+static void family_tst_byte_case(uint16_t opcode, const uint8_t *extension,
+                                 size_t extension_length, unsigned base_reg,
+                                 uint32_t base_value, uint32_t operand_address,
+                                 uint8_t operand_value,
+                                 uint32_t expected_base_after,
+                                 uint64_t run_cycles,
+                                 uint64_t expected_cycles) {
+    uint8_t program[8];
+    const size_t program_length = 2u + extension_length;
+    TEST_ASSERT_EQUAL_UINT(0u, (unsigned)(extension_length % 2u));
+    TEST_ASSERT_LESS_OR_EQUAL_UINT((unsigned)sizeof(program),
+                                   (unsigned)program_length);
+    program[0] = (uint8_t)(opcode >> 8);
+    program[1] = (uint8_t)opcode;
+    for (size_t index = 0u; index < extension_length; ++index)
+        program[2u + index] = extension[index];
+    family_create();
+    family_load_program(program, program_length);
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(family_cpu, &before));
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        before.data_registers[reg] = UINT32_C(0x51000000) + reg;
+        before.address_registers[reg] = UINT32_C(0x300) + reg * UINT32_C(0x20);
+    }
+    before.address_registers[base_reg] = base_value;
+    before.usp = UINT32_C(0x600);
+    before.sr = UINT16_C(0x271f);
+    before.ssp = before.address_registers[7];
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_restore_state(family_cpu, &before));
+    family_mem.rom[operand_address] = operand_value;
+    const size_t reads_before = family_mem.reads;
+    const size_t writes_before = family_mem.write_attempts;
+    const owned_cpu_run_result result = owned_cpu_run(family_cpu, run_cycles);
+    owned_cpu_state after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(family_cpu, &after));
+    family_destroy();
+
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(expected_cycles, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    const size_t extension_words = extension_length / 2u;
+    const size_t expected_reads = 2u + extension_words;
+    TEST_ASSERT_EQUAL_UINT(reads_before + expected_reads, family_mem.reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                            family_mem.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_UINT8(2u, family_mem.read_widths[reads_before]);
+    for (size_t word = 0u; word < extension_words; ++word) {
+        TEST_ASSERT_EQUAL_HEX32(
+            UINT32_C(0x102) + (uint32_t)word * UINT32_C(2),
+            family_mem.read_addresses[reads_before + 1u + word]);
+        TEST_ASSERT_EQUAL_UINT8(
+            2u, family_mem.read_widths[reads_before + 1u + word]);
+    }
+    TEST_ASSERT_EQUAL_HEX32(
+        operand_address,
+        family_mem.read_addresses[reads_before + expected_reads - 1u]);
+    TEST_ASSERT_EQUAL_UINT8(
+        1u, family_mem.read_widths[reads_before + expected_reads - 1u]);
+    TEST_ASSERT_EQUAL_UINT(writes_before, family_mem.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100) + (uint32_t)program_length,
+                            after.pc);
+    uint16_t expected_flags = UINT16_C(0x2710);
+    if (operand_value == 0u) expected_flags |= UINT16_C(0x0004);
+    if ((operand_value & UINT8_C(0x80)) != 0u)
+        expected_flags |= UINT16_C(0x0008);
+    TEST_ASSERT_EQUAL_HEX16(expected_flags, after.sr);
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                after.data_registers[reg]);
+        const uint32_t expected = reg == base_reg
+            ? expected_base_after : before.address_registers[reg];
+        TEST_ASSERT_EQUAL_HEX32(expected, after.address_registers[reg]);
+    }
+    if (base_reg == 7u) {
+        /* SR.S=1 selects the supervisor bank as A7; the inactive bank and
+         * every other address register stay untouched. */
+        TEST_ASSERT_EQUAL_HEX32(expected_base_after, after.ssp);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x600), after.usp);
+    }
+}
+
+/* MC68000 UM Rev. 9.1 Table 8-6, printed p. 8-6, gives TST byte memory 4(1/0).
+ * Table 8-1, printed p. 8-2, adds the seven data-alterable byte EA costs:
+ * (An) 4, (An)+ 4, -(An) 6, d16(An) 8, brief indexed 10, absolute short 8 and
+ * absolute long 12. Byte accesses permit odd addresses and never enter vector
+ * 3. PRM §4 TST pp. 4-192 to 4-193 sets N/Z from the byte, clears V/C and
+ * preserves X. */
+static void tst_byte_data_alterable_memory_covers_seven_eas(void) {
+    static const uint8_t byte_values[] = {
+        UINT8_C(0x00), UINT8_C(0x7f), UINT8_C(0x80), UINT8_C(0xff)};
+    static const uint8_t displacement[] = {UINT8_C(0x00), UINT8_C(0x07)};
+    static const uint8_t index_extension[] = {UINT8_C(0x00), UINT8_C(0x05)};
+    static const uint8_t absolute_short[] = {UINT8_C(0x02), UINT8_C(0xa5)};
+    static const uint8_t absolute_long[] = {
+        UINT8_C(0x00), UINT8_C(0x00), UINT8_C(0x02), UINT8_C(0xa5)};
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        const uint32_t step = reg == 7u ? UINT32_C(2) : UINT32_C(1);
+        const uint32_t indirect_base =
+            UINT32_C(0x201) + reg * UINT32_C(0x10);
+        const uint32_t predecrement_base = reg == 7u
+            ? UINT32_C(0x273) : UINT32_C(0x202) + reg * UINT32_C(0x10);
+        const uint32_t displacement_base =
+            UINT32_C(0x200) + reg * UINT32_C(0x10);
+        for (size_t value_case = 0u;
+             value_case < sizeof(byte_values) / sizeof(byte_values[0]);
+             ++value_case) {
+            const uint8_t value = byte_values[value_case];
+            /* (An): 8 clocks, base unchanged. */
+            family_tst_byte_case((uint16_t)(UINT16_C(0x4a10) | reg), NULL, 0u,
+                                 reg, indirect_base, indirect_base, value,
+                                 indirect_base, UINT64_C(8), UINT64_C(8));
+            /* (An)+: 8 clocks, base advances after the read. */
+            family_tst_byte_case((uint16_t)(UINT16_C(0x4a18) | reg), NULL, 0u,
+                                 reg, indirect_base, indirect_base, value,
+                                 indirect_base + step, UINT64_C(8),
+                                 UINT64_C(8));
+            /* -(An): 10 clocks, base committed before the read. */
+            family_tst_byte_case((uint16_t)(UINT16_C(0x4a20) | reg), NULL, 0u,
+                                 reg, predecrement_base,
+                                 predecrement_base - step, value,
+                                 predecrement_base - step, UINT64_C(10),
+                                 UINT64_C(10));
+            /* d16(An): 12 clocks, base unchanged. */
+            family_tst_byte_case((uint16_t)(UINT16_C(0x4a28) | reg),
+                                 displacement, sizeof(displacement), reg,
+                                 displacement_base,
+                                 displacement_base + UINT32_C(7), value,
+                                 displacement_base, UINT64_C(12),
+                                 UINT64_C(12));
+            /* brief d8(An,Xn): 14 clocks, D0 word index zero. */
+            family_tst_byte_case((uint16_t)(UINT16_C(0x4a30) | reg),
+                                 index_extension, sizeof(index_extension), reg,
+                                 displacement_base,
+                                 displacement_base + UINT32_C(5), value,
+                                 displacement_base, UINT64_C(14),
+                                 UINT64_C(14));
+        }
+    }
+    for (size_t value_case = 0u;
+         value_case < sizeof(byte_values) / sizeof(byte_values[0]);
+         ++value_case) {
+        const uint8_t value = byte_values[value_case];
+        /* Absolute short: 12 clocks, sign-extended extension word. */
+        family_tst_byte_case(UINT16_C(0x4a38), absolute_short,
+                             sizeof(absolute_short), 0u, UINT32_C(0x200),
+                             UINT32_C(0x2a5), value, UINT32_C(0x200),
+                             UINT64_C(12), UINT64_C(12));
+        /* Absolute long: 16 clocks, two address words. */
+        family_tst_byte_case(UINT16_C(0x4a39), absolute_long,
+                             sizeof(absolute_long), 0u, UINT32_C(0x200),
+                             UINT32_C(0x2a5), value, UINT32_C(0x200),
+                             UINT64_C(16), UINT64_C(16));
+    }
+}
+
+/* A7 byte postincrement and predecrement step by two and keep the active
+ * supervisor stack bank synchronized; other registers step by one. */
+static void tst_byte_postincrement_and_predecrement_step_a7_by_two(void) {
+    family_tst_byte_case(UINT16_C(0x4a1f), NULL, 0u, 7u, UINT32_C(0x272),
+                         UINT32_C(0x272), UINT8_C(0x80), UINT32_C(0x274),
+                         UINT64_C(8), UINT64_C(8));
+    family_tst_byte_case(UINT16_C(0x4a27), NULL, 0u, 7u, UINT32_C(0x273),
+                         UINT32_C(0x271), UINT8_C(0x00), UINT32_C(0x271),
+                         UINT64_C(10), UINT64_C(10));
+    family_tst_byte_case(UINT16_C(0x4a1b), NULL, 0u, 3u, UINT32_C(0x2b1),
+                         UINT32_C(0x2b1), UINT8_C(0x7f), UINT32_C(0x2b2),
+                         UINT64_C(8), UINT64_C(8));
+    family_tst_byte_case(UINT16_C(0x4a23), NULL, 0u, 3u, UINT32_C(0x2b2),
+                         UINT32_C(0x2b1), UINT8_C(0xff), UINT32_C(0x2b1),
+                         UINT64_C(10), UINT64_C(10));
+}
+
+/* A host read failure leaves (An)+ unapplied and (An)- applied: the
+ * postincrement commits after the read, the predecrement before it. */
+static void tst_byte_postincrement_and_predecrement_host_fault_ordering(void) {
+    {
+        const uint8_t program[] = {0x4au, 0x18u}; /* TST.B (A0)+ */
+        family_create();
+        family_load_program(program, sizeof(program));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(family_cpu, &before));
+        before.address_registers[0] = UINT32_C(0x2a1);
+        before.usp = UINT32_C(0x600);
+        before.sr = UINT16_C(0x271f);
+        before.ssp = before.address_registers[7];
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(family_cpu, &before));
+        const size_t reads_before = family_mem.reads;
+        family_mem.fail_read_on = reads_before + 2u;
+        const owned_cpu_run_result fault =
+            owned_cpu_run(family_cpu, UINT64_C(8));
+        owned_cpu_state faulted;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_test_capture_faulted_state(family_cpu,
+                                                               &faulted));
+        family_destroy();
+        TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, fault.reason);
+        TEST_ASSERT_EQUAL_UINT64(0u, fault.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(0u, fault.instructions);
+        TEST_ASSERT_EQUAL_UINT(reads_before + 2u, family_mem.reads);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x2a1),
+                                faulted.address_registers[0]);
+        TEST_ASSERT_EQUAL_HEX16(before.sr, faulted.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), faulted.pc);
+    }
+    {
+        const uint8_t program[] = {0x4au, 0x20u}; /* TST.B -(A0) */
+        family_create();
+        family_load_program(program, sizeof(program));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(family_cpu, &before));
+        before.address_registers[0] = UINT32_C(0x2a2);
+        before.usp = UINT32_C(0x600);
+        before.sr = UINT16_C(0x271f);
+        before.ssp = before.address_registers[7];
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(family_cpu, &before));
+        const size_t reads_before = family_mem.reads;
+        family_mem.fail_read_on = reads_before + 2u;
+        const owned_cpu_run_result fault =
+            owned_cpu_run(family_cpu, UINT64_C(10));
+        owned_cpu_state faulted;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_test_capture_faulted_state(family_cpu,
+                                                               &faulted));
+        family_destroy();
+        TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, fault.reason);
+        TEST_ASSERT_EQUAL_UINT64(0u, fault.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(0u, fault.instructions);
+        TEST_ASSERT_EQUAL_UINT(reads_before + 2u, family_mem.reads);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x2a1),
+                                faulted.address_registers[0]);
+        TEST_ASSERT_EQUAL_HEX16(before.sr, faulted.sr);
+    }
+}
+
+/* The named neighbors stay closed with the exact unsupported status: TST.W
+ * memory at the measured postincrement encoding, TST.L memory, and TST.B
+ * PC-relative and An-direct. */
+static void tst_byte_data_alterable_memory_neighbors_stay_unsupported(void) {
+    static const uint8_t tst_word_postincrement[] = {0x4au, 0x58u};
+    static const uint8_t tst_long_postincrement[] = {0x4au, 0x98u};
+    static const uint8_t tst_byte_pc_relative[] = {
+        0x4au, 0x3au, 0x00u, 0x04u};
+    static const uint8_t tst_byte_address_register_direct[] = {0x4au, 0x0au};
+    family_assert_neighbor_unsupported(tst_word_postincrement,
+                                       sizeof(tst_word_postincrement));
+    family_assert_neighbor_unsupported(tst_long_postincrement,
+                                       sizeof(tst_long_postincrement));
+    family_assert_neighbor_unsupported(tst_byte_pc_relative,
+                                       sizeof(tst_byte_pc_relative));
+    family_assert_neighbor_unsupported(tst_byte_address_register_direct,
+                                       sizeof(tst_byte_address_register_direct));
+}
+
+/* The named mutation control: the same postincrement path runs its documented
+ * 8 clocks but deliberately expects 9. It must fail exactly the elapsed-cycle
+ * assertion with a one-case denominator. */
+static void tst_byte_data_alterable_memory_wrong_postincrement_cycle_expectation(void) {
+    family_tst_byte_case(UINT16_C(0x4a18), NULL, 0u, 0u, UINT32_C(0x2a1),
+                         UINT32_C(0x2a1), UINT8_C(0x80), UINT32_C(0x2a2),
+                         UINT64_C(8), UINT64_C(9));
+}
+
 /* --- Unity registry tests ------------------------------------------------ */
 
 void setUp(void) {}
@@ -1238,6 +1512,10 @@ static int run_tests(int argc, char **argv) {
         RUN_TEST(move_pc_indexed_to_displacement_covers_widths_destinations_and_indexes);
         RUN_TEST(move_pc_indexed_to_displacement_alignment_and_fault_boundaries);
         RUN_TEST(move_pc_indexed_to_displacement_neighbors_stay_unsupported);
+        RUN_TEST(tst_byte_data_alterable_memory_covers_seven_eas);
+        RUN_TEST(tst_byte_postincrement_and_predecrement_step_a7_by_two);
+        RUN_TEST(tst_byte_postincrement_and_predecrement_host_fault_ordering);
+        RUN_TEST(tst_byte_data_alterable_memory_neighbors_stay_unsupported);
         return UNITY_END();
     }
     if (argc == 3 && strcmp(argv[1], "--test") == 0) {
@@ -1262,6 +1540,16 @@ static int run_tests(int argc, char **argv) {
             RUN_TEST(move_pc_indexed_to_displacement_neighbors_stay_unsupported);
         else if (strcmp(argv[2], "move_pc_indexed_to_displacement_wrong_cycle_expectation") == 0)
             RUN_TEST(move_pc_indexed_to_displacement_wrong_cycle_expectation);
+        else if (strcmp(argv[2], "tst_byte_data_alterable_memory_covers_seven_eas") == 0)
+            RUN_TEST(tst_byte_data_alterable_memory_covers_seven_eas);
+        else if (strcmp(argv[2], "tst_byte_postincrement_and_predecrement_step_a7_by_two") == 0)
+            RUN_TEST(tst_byte_postincrement_and_predecrement_step_a7_by_two);
+        else if (strcmp(argv[2], "tst_byte_postincrement_and_predecrement_host_fault_ordering") == 0)
+            RUN_TEST(tst_byte_postincrement_and_predecrement_host_fault_ordering);
+        else if (strcmp(argv[2], "tst_byte_data_alterable_memory_neighbors_stay_unsupported") == 0)
+            RUN_TEST(tst_byte_data_alterable_memory_neighbors_stay_unsupported);
+        else if (strcmp(argv[2], "tst_byte_data_alterable_memory_wrong_postincrement_cycle_expectation") == 0)
+            RUN_TEST(tst_byte_data_alterable_memory_wrong_postincrement_cycle_expectation);
         return UNITY_END();
     }
     return -1;
@@ -1283,6 +1571,21 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "--mutate-family-move-pc-indexed") == 0 && argc == 2) {
         UNITY_BEGIN();
         RUN_TEST(move_pc_indexed_to_displacement_wrong_cycle_expectation);
+        const int failures = UNITY_END();
+        puts("Unity denominator: expected=1 observed=1");
+        return failures;
+    }
+    if (strcmp(argv[1], "--family-test-byte") == 0 && argc == 2) {
+        UNITY_BEGIN();
+        RUN_TEST(tst_byte_data_alterable_memory_covers_seven_eas);
+        RUN_TEST(tst_byte_postincrement_and_predecrement_step_a7_by_two);
+        RUN_TEST(tst_byte_postincrement_and_predecrement_host_fault_ordering);
+        RUN_TEST(tst_byte_data_alterable_memory_neighbors_stay_unsupported);
+        return UNITY_END();
+    }
+    if (strcmp(argv[1], "--mutate-family-test-byte") == 0 && argc == 2) {
+        UNITY_BEGIN();
+        RUN_TEST(tst_byte_data_alterable_memory_wrong_postincrement_cycle_expectation);
         const int failures = UNITY_END();
         puts("Unity denominator: expected=1 observed=1");
         return failures;
@@ -1319,6 +1622,7 @@ int main(int argc, char **argv) {
             "--matrix-check PATH | --matrix-diff OLD NEW [--expect-family NAME] | "
             "--matrix-diff-baseline PATH [--expect-family NAME] | "
             "--emit-family-map [PATH] | --family-move-pc-indexed | "
-            "--mutate-family-move-pc-indexed\n");
+            "--mutate-family-move-pc-indexed | --family-test-byte | "
+            "--mutate-family-test-byte\n");
     return 2;
 }
