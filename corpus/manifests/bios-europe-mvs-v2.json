@@ -81,12 +81,13 @@
       "size": 131072
     }
   ],
-  "schema": "mvs-set-manifest/v2",
-  "schema_version": 2,
+  "schema": "mvs-set-manifest/v3",
+  "schema_version": 3,
   "set_id": "europe-mvs-v2",
   "system_bios": {
     "display_name": "Europe MVS (Ver. 2)",
     "id": "euro",
     "index": 0
-  }
+  },
+  "transforms": []
 }

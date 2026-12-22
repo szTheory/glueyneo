@@ -194,7 +194,8 @@
       "size": 131072
     }
   ],
-  "schema": "mvs-set-manifest/v2",
-  "schema_version": 2,
-  "set_id": "mslug"
+  "schema": "mvs-set-manifest/v3",
+  "schema_version": 3,
+  "set_id": "mslug",
+  "transforms": []
 }

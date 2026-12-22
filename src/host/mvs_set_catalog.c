@@ -3,11 +3,12 @@
 
 #include <string.h>
 
-/* The v2 include pulls the frozen v1 table include exactly once and then adds
- * the extended catalog arrays. It is compiled here rather than in the
- * normalizer so the engine consumes a catalog view. Including the v1 include
- * directly as well would redefine every legacy table in this translation
- * unit. */
+/* The v3 include pulls the frozen v1 table include exactly once and then adds
+ * the extended catalog arrays, including the whole-region transform rows. It
+ * is compiled here rather than in the normalizer so the engine consumes a
+ * catalog view. Including the v1 include directly as well would redefine every
+ * legacy table in this translation unit. The v2 include stays generated and
+ * pinned as the compatibility oracle but is not compiled. */
 typedef gn_mvs_catalog_member source_member;
 /* The generator emits bare `TRANSFORM_<NAME>` tokens for every manifest
  * transform name, so each one must be defined in this translation unit (the
@@ -28,7 +29,22 @@ enum {
 };
 _Static_assert(TRANSFORM_WORD32_SWAP == GN_MVS_TRANSFORM_WORD32_SWAP,
                "generated word32_swap symbol must match the persisted id");
-#include "../../corpus/generated/mvs_set_catalog_v2.inc"
+/* Region rows use their own persisted id space. A region id is never a
+ * placement id, so these symbols are deliberately distinct. */
+enum {
+    TRANSFORM_REGION_CMC42_GFX = GN_MVS_REGION_TRANSFORM_CMC42_GFX,
+    TRANSFORM_REGION_CMC50_GFX = GN_MVS_REGION_TRANSFORM_CMC50_GFX,
+    TRANSFORM_REGION_SFIX_GENERATE = GN_MVS_REGION_TRANSFORM_SFIX_GENERATE,
+    TRANSFORM_REGION_SFIX_GENERATE_512K = GN_MVS_REGION_TRANSFORM_SFIX_GENERATE_512K,
+    TRANSFORM_REGION_KOF98_PROT = GN_MVS_REGION_TRANSFORM_KOF98_PROT,
+    TRANSFORM_REGION_SMA_PROT = GN_MVS_REGION_TRANSFORM_SMA_PROT,
+    TRANSFORM_REGION_K2K2_PROT = GN_MVS_REGION_TRANSFORM_K2K2_PROT,
+    TRANSFORM_REGION_CMC50_M1 = GN_MVS_REGION_TRANSFORM_CMC50_M1,
+};
+_Static_assert(TRANSFORM_REGION_SFIX_GENERATE ==
+                   GN_MVS_REGION_TRANSFORM_SFIX_GENERATE,
+               "generated region symbol must match the persisted id");
+#include "../../corpus/generated/mvs_set_catalog_v3.inc"
 
 #define CATALOG_COUNT(table) (sizeof(table) / sizeof((table)[0]))
 

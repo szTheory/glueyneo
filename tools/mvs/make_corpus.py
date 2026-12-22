@@ -94,6 +94,27 @@ TRANSFORM_C_NAME = {
     "byte32_lane0": "BYTE32_LANE0", "byte32_lane1": "BYTE32_LANE1",
     "byte32_lane2": "BYTE32_LANE2", "byte32_lane3": "BYTE32_LANE3",
 }
+# Whole-region transform ids. Append-only and separate from TRANSFORM_NUMBER:
+# a region id is never a placement id, and vice versa.
+REGION_TRANSFORM_NUMBER = {
+    "cmc42_gfx": 0, "cmc50_gfx": 1, "sfix_generate": 2,
+    "sfix_generate_512k": 3, "kof98_prot": 4, "sma_prot": 5,
+    "k2k2_prot": 6, "cmc50_m1": 7,
+}
+REGION_TRANSFORM_C_NAME = {
+    "cmc42_gfx": "CMC42_GFX", "cmc50_gfx": "CMC50_GFX",
+    "sfix_generate": "SFIX_GENERATE",
+    "sfix_generate_512k": "SFIX_GENERATE_512K",
+    "kof98_prot": "KOF98_PROT", "sma_prot": "SMA_PROT",
+    "k2k2_prot": "K2K2_PROT", "cmc50_m1": "CMC50_M1",
+}
+# Only the CMC gfx transforms consume a key byte. Every other transform must
+# carry a zero key so a stray value cannot silently change the applied bytes.
+REGION_TRANSFORMS_WITH_KEY = ("cmc42_gfx", "cmc50_gfx")
+# Sizes a CMC gfx transform must never accept: their geometry is not a plain
+# power-of-two word span.
+CMC_FORBIDDEN_SIZES = (0x3000000, 0x6000000)
+MAX_REGION_TRANSFORMS_PER_SET = 8
 # Written-span stride: how many destination bytes one source byte occupies.
 SPAN_FACTOR = {
     "copy": 1, "word_swap": 1, "even": 2, "odd": 2,
@@ -134,9 +155,14 @@ GNSET_V2_VERSION = 2
 GNSET_V2_HEADER_BYTES = 72
 GNSET_PLACEMENT_RECORD_BYTES = 18
 GNSET_FILL_RECORD_BYTES = 12
+# v3 appends a region-transform section before the string blob and extends the
+# header to 76 bytes with the region-transform count at offset 72.
+GNSET_V3_VERSION = 3
+GNSET_V3_HEADER_BYTES = 76
+GNSET_REGION_TRANSFORM_RECORD_BYTES = 12
 
-SCHEMA_NAME = "mvs-set-manifest/v2"
-SCHEMA_VERSION = 2
+SCHEMA_NAME = "mvs-set-manifest/v3"
+SCHEMA_VERSION = 3
 
 
 class CorpusError(RuntimeError):
@@ -395,6 +421,108 @@ def region_sizes(members: list[dict[str, object]],
     return sizes
 
 
+def _positive_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _power_of_two_words(size: int) -> bool:
+    if size <= 0 or size % 2 != 0:
+        return False
+    words = size // 2
+    return words != 0 and (words & (words - 1)) == 0
+
+
+def resolve_region_transforms(set_id: str, declared: object,
+                              sizes: dict[str, int]) -> list[dict[str, object]]:
+    """Resolve and validate one set's declared whole-region transform list.
+
+    Every rejection is a ``CorpusError`` raised before any artifact is
+    written. There is no default transform and no copy fallback: an absent or
+    unknown name fails closed. ``sizes`` is the final written-span extent per
+    role, including the shared board capacities.
+    """
+    if declared is None:
+        declared = []
+    if not isinstance(declared, list):
+        raise CorpusError(f"set {set_id}: transforms is not a list")
+    if len(declared) > MAX_REGION_TRANSFORMS_PER_SET:
+        raise CorpusError(
+            f"set {set_id}: more than {MAX_REGION_TRANSFORMS_PER_SET} region transforms")
+    resolved: list[dict[str, object]] = []
+    seen_roles: set[str] = set()
+    for item in declared:
+        if not isinstance(item, dict):
+            raise CorpusError(f"set {set_id}: region transform entry is malformed")
+        name = item.get("transform")
+        if name not in REGION_TRANSFORM_NUMBER:
+            raise CorpusError(
+                f"set {set_id}: unknown region transform {name!r}")
+        role = item.get("role")
+        if role not in ROLE_NUMBER:
+            raise CorpusError(
+                f"set {set_id}: transform {name} has an unknown target role {role!r}")
+        if role not in sizes:
+            raise CorpusError(
+                f"set {set_id}: transform {name} target role {role} is absent from the set")
+        source_role = item.get("source_role", role)
+        if source_role not in ROLE_NUMBER:
+            raise CorpusError(
+                f"set {set_id}: transform {name} has an unknown source role {source_role!r}")
+        if source_role not in sizes:
+            raise CorpusError(
+                f"set {set_id}: transform {name} source role {source_role} is absent from the set")
+        if name == "sfix_generate" and source_role == role:
+            raise CorpusError(
+                f"set {set_id}: sfix_generate needs a source role distinct from {role}")
+        if role in seen_roles:
+            raise CorpusError(
+                f"set {set_id}: duplicate region transform target role {role}")
+        seen_roles.add(role)
+        key = item.get("key", 0)
+        if not isinstance(key, int) or isinstance(key, bool) or not 0 <= key <= 255:
+            raise CorpusError(
+                f"set {set_id}: transform {name} key must be an integer 0-255")
+        if name not in REGION_TRANSFORMS_WITH_KEY and key != 0:
+            raise CorpusError(
+                f"set {set_id}: transform {name} takes no key but declares {key}")
+        size = item.get("size", sizes[role])
+        if not _positive_int(size):
+            raise CorpusError(
+                f"set {set_id}: transform {name} size must be a positive integer")
+        if size > sizes[role]:
+            raise CorpusError(
+                f"set {set_id}: transform {name} size exceeds the {role} region")
+        if name == "sfix_generate":
+            if size % 32 != 0:
+                raise CorpusError(
+                    f"set {set_id}: sfix_generate size must be a multiple of 32")
+            if size > sizes[source_role]:
+                raise CorpusError(
+                    f"set {set_id}: sfix_generate size exceeds the {source_role} region")
+        elif name == "sfix_generate_512k":
+            if size % 32 != 0:
+                raise CorpusError(
+                    f"set {set_id}: sfix_generate_512k size must be a multiple of 32")
+        elif name in REGION_TRANSFORMS_WITH_KEY:
+            if size != sizes[role]:
+                raise CorpusError(
+                    f"set {set_id}: {name} size must equal the {role} region")
+            if size in CMC_FORBIDDEN_SIZES:
+                raise CorpusError(
+                    f"set {set_id}: {name} does not accept size 0x{size:x}")
+            if not _power_of_two_words(size):
+                raise CorpusError(
+                    f"set {set_id}: {name} size must be a power-of-two word count")
+        resolved.append({
+            "role": role,
+            "source_role": source_role,
+            "transform": name,
+            "key": key,
+            "size": size,
+        })
+    return resolved
+
+
 def _provenance(declaration: str) -> dict[str, object]:
     return {
         "source": "mame",
@@ -473,6 +601,7 @@ def build_model(source_dir: Path, config_path: Path) -> dict[str, object]:
         # importer agree on the audio-BIOS and Y-zoom regions.
         sizes["audio_bios"] = max(sizes.get("audio_bios", 0), SHARED_REGION_BYTES)
         sizes["y_zoom"] = max(sizes.get("y_zoom", 0), SHARED_REGION_BYTES)
+        transforms = resolve_region_transforms(set_id, entry.get("transforms"), sizes)
         regions = [{"role": role, "size": sizes[role]} for role in
                    ("program", "fixed", "audio_program", "samples", "sprites",
                     "audio_bios", "y_zoom") if role in sizes]
@@ -488,6 +617,7 @@ def build_model(source_dir: Path, config_path: Path) -> dict[str, object]:
             "fills": fills,
             "optional_members": parsed["optional_members"],
             "board_roles": parsed["board_roles"],
+            "transforms": transforms,
             "annotations": parsed["annotations"],
             "members": members,
         })
@@ -508,6 +638,7 @@ def build_model(source_dir: Path, config_path: Path) -> dict[str, object]:
         "fills": [],
         "optional_members": [],
         "board_roles": [],
+        "transforms": [],
         "members": shared,
     }
     return {"sets": sets, "bios": bios}
@@ -526,6 +657,7 @@ def manifest_for(entry: dict[str, object]) -> dict[str, object]:
         "fills": entry["fills"],
         "optional_members": entry["optional_members"],
         "board_roles": entry["board_roles"],
+        "transforms": entry.get("transforms", []),
         "members": entry["members"],
     }
     if entry["kind"] == "set":
@@ -733,6 +865,89 @@ def generate_catalog_v2(model: dict[str, object]) -> bytes:
     return header + body
 
 
+def generate_catalog_v3(model: dict[str, object]) -> bytes:
+    catalog_sets = list(model["sets"]) + [model["bios"]]
+    names: list[str] = [str(entry["set_id"]) for entry in catalog_sets]
+    members_flat: list[tuple[int, dict[str, object]]] = []
+    for set_index, entry in enumerate(catalog_sets):
+        for member in entry["members"]:
+            names.append(str(member["name"]))
+            members_flat.append((set_index, member))
+    blob, offsets = _string_blob(names)
+
+    set_records = bytearray()
+    member_offset = 0
+    for entry in catalog_sets:
+        set_id = str(entry["set_id"])
+        id_off, id_len = offsets[set_id]
+        set_records.extend(struct.pack(
+            "<HHBBH8II", id_off, id_len, PROFILE_NUMBER[str(entry["profile"])],
+            len(entry["members"]), member_offset, *_region_size_array(entry), 0))
+        member_offset += len(entry["members"])
+
+    member_records = bytearray()
+    for set_index, member in members_flat:
+        name = str(member["name"])
+        name_off, name_len = offsets[name]
+        placement = _first_placement(member)
+        member_records.extend(struct.pack(
+            "<HHII20sBBHII", name_off, name_len, int(member["size"]),
+            int(str(member["crc32"]), 16), bytes.fromhex(str(member["sha1"])),
+            ROLE_NUMBER[str(member["role"])],
+            TRANSFORM_NUMBER[str(placement["transform"])], set_index,
+            int(placement["destination"]), 0))
+
+    index_rows = sorted(
+        (int(member["size"]), int(str(member["crc32"]), 16), index)
+        for index, (_, member) in enumerate(members_flat))
+    index_records = bytearray()
+    for size, crc, member_index in index_rows:
+        index_records.extend(struct.pack("<IIHH", size, crc, member_index, 0))
+
+    placement_records = bytearray()
+    placement_count = 0
+    for member_index, (set_index, member) in enumerate(members_flat):
+        if not _is_new_set(catalog_sets[set_index]):
+            continue
+        for placement in member["placements"]:
+            placement_records.extend(struct.pack(
+                "<HIIIB3x", member_index, int(placement["source_offset"]),
+                int(placement["size"]), int(placement["destination"]),
+                TRANSFORM_NUMBER[str(placement["transform"])]))
+            placement_count += 1
+
+    fill_records = bytearray()
+    fill_count = 0
+    for set_index, entry in enumerate(catalog_sets):
+        for fill in entry["fills"]:
+            fill_records.extend(struct.pack(
+                "<HBxIB3x", set_index, ROLE_NUMBER[str(fill["role"])],
+                int(fill["size"]), int(fill["value"])))
+            fill_count += 1
+
+    region_records = bytearray()
+    region_count = 0
+    for set_index, entry in enumerate(catalog_sets):
+        for transform in entry.get("transforms", []):
+            region_records.extend(struct.pack(
+                "<HBBBBHI", set_index,
+                ROLE_NUMBER[str(transform["role"])],
+                ROLE_NUMBER[str(transform["source_role"])],
+                REGION_TRANSFORM_NUMBER[str(transform["transform"])],
+                int(transform["key"]), 0, int(transform["size"])))
+            region_count += 1
+
+    body = bytes(set_records + member_records + index_records
+                 + placement_records + fill_records + region_records + blob)
+    header = struct.pack(
+        "<6sHHIIIIIH32sIII", GNSET_MAGIC, GNSET_V3_VERSION, 0,
+        GNSET_V3_HEADER_BYTES, len(catalog_sets), len(members_flat),
+        len(index_rows), len(blob), GNSET_PROBE_BUDGET,
+        hashlib.sha256(body).digest(), placement_count, fill_count,
+        region_count)
+    return header + body
+
+
 def _c_placement_rows(model: dict[str, object]) -> tuple[list[str], dict[str, tuple[int, int]]]:
     catalog_sets = list(model["sets"]) + [model["bios"]]
     rows: list[str] = []
@@ -881,6 +1096,152 @@ def generate_table_include_v2(model: dict[str, object]) -> bytes:
     return ("\n".join(lines).rstrip("\n") + "\n").encode("utf-8")
 
 
+def _c_region_transform_rows(
+        model: dict[str, object]) -> tuple[list[str], dict[str, tuple[int, int]]]:
+    catalog_sets = list(model["sets"]) + [model["bios"]]
+    rows: list[str] = []
+    offsets: dict[str, tuple[int, int]] = {}
+    running = 0
+    for set_index, entry in enumerate(catalog_sets):
+        set_id = str(entry["set_id"])
+        start = running
+        for transform in entry.get("transforms", []):
+            name = REGION_TRANSFORM_C_NAME[str(transform["transform"])]
+            rows.append(
+                f"    {{{set_index}u, {ROLE_NUMBER[str(transform['role'])]}u, "
+                f"{ROLE_NUMBER[str(transform['source_role'])]}u, "
+                f"TRANSFORM_REGION_{name}, {int(transform['key'])}u, "
+                f"0x{int(transform['size']):08x}u}}")
+            running += 1
+        offsets[set_id] = (start, running - start)
+    return rows, offsets
+
+
+def generate_table_include_v3(model: dict[str, object]) -> bytes:
+    catalog_sets = list(model["sets"]) + [model["bios"]]
+    new_sets = [entry for entry in model["sets"] if _is_new_set(entry)]
+    placement_rows, placement_offsets = _c_placement_rows(model)
+    fill_rows, fill_offsets = _c_fill_rows(model)
+    region_rows, region_offsets = _c_region_transform_rows(model)
+
+    lines = [
+        "/* Generated by tools/mvs/make_corpus.py from pinned MAME metadata.",
+        " * Do not edit; regenerate with `python3 tools/mvs/make_corpus.py generate`.",
+        " * The five frozen tables are included exactly once; the extended catalog",
+        " * follows. The shared BIOS set record is last and exposes its rows through",
+        " * gn_generated_bios_members rather than a contiguous member array. The",
+        " * region-transform rows are applied once per set after every member. */",
+        "",
+        '#include "mvs_set_tables_v1.inc"',
+        "",
+    ]
+    for entry in new_sets:
+        name = f"gn_generated_{entry['c_table']}"
+        lines.append(f"static const source_member {name}[] = {{")
+        for member in entry["members"]:
+            lines.append(_c_member(member) + ",")
+        lines.append("};")
+        lines.append("")
+
+    lines.append("static const gn_mvs_catalog_placement gn_generated_placements[] = {")
+    if placement_rows:
+        lines.extend(row + "," for row in placement_rows)
+    else:
+        lines.append("    {0u, 0u, 0u, 0u, TRANSFORM_COPY},")
+    lines.append("};")
+    lines.append("")
+
+    lines.append("static const gn_mvs_catalog_fill gn_generated_fills[] = {")
+    if fill_rows:
+        lines.extend(row + "," for row in fill_rows)
+    else:
+        lines.append("    {0u, 0u, 0u, 0u},")
+    lines.append("};")
+    lines.append("")
+
+    lines.append(
+        "static const gn_mvs_catalog_region_transform gn_generated_region_transforms[] = {")
+    if region_rows:
+        lines.extend(row + "," for row in region_rows)
+    else:
+        lines.append("    {0u, 0u, 0u, TRANSFORM_REGION_CMC42_GFX, 0u, 0u},")
+    lines.append("};")
+    lines.append("")
+
+    lines.append("static const gn_mvs_catalog_member *const gn_generated_bios_members[] = {")
+    lines.append("    &gn_generated_selected_bios,")
+    lines.append("    &gn_generated_selected_audio_bios,")
+    lines.append("    &gn_generated_selected_y_zoom,")
+    lines.append("};")
+    lines.append("")
+
+    member_offset = 0
+    lines.append("static const gn_mvs_catalog_set gn_generated_sets[] = {")
+    for entry in catalog_sets:
+        set_id = str(entry["set_id"])
+        profile = PROFILE_NUMBER[str(entry["profile"])]
+        profile_name = {
+            0: "GN_MVS_CATALOG_PROFILE_SHARED",
+            1: "GN_MVS_CATALOG_PROFILE_MSX",
+            2: "GN_MVS_CATALOG_PROFILE_LB2",
+            3: "GN_MVS_CATALOG_PROFILE_GENERIC",
+        }[profile]
+        if entry["kind"] == "bios":
+            members_name = "NULL"
+        else:
+            members_name = f"gn_generated_{entry['c_table']}"
+        placement_start, placement_count = placement_offsets[set_id]
+        fill_start, fill_count = fill_offsets[set_id]
+        region_start, region_count = region_offsets[set_id]
+        placement_ptr = ("NULL" if placement_count == 0
+                         else f"gn_generated_placements + {placement_start}u")
+        fill_ptr = ("NULL" if fill_count == 0
+                    else f"gn_generated_fills + {fill_start}u")
+        region_ptr = ("NULL" if region_count == 0
+                      else f"gn_generated_region_transforms + {region_start}u")
+        region = ", ".join(f"0x{value:08x}u" for value in _region_size_array(entry))
+        lines.append(
+            f'    {{.set_id = "{set_id}", .profile = {profile_name},')
+        lines.append(
+            f"     .member_count = {len(entry['members'])}u, "
+            f".first_member = {member_offset}u,")
+        lines.append(f"     .members = {members_name},")
+        lines.append(f"     .region_size = {{{region}}},")
+        lines.append(
+            f"     .placements = {placement_ptr}, .placement_count = {placement_count}u,")
+        lines.append(f"     .fills = {fill_ptr}, .fill_count = {fill_count}u,")
+        lines.append(
+            f"     .region_transforms = {region_ptr}, "
+            f".region_transform_count = {region_count}u}},")
+        member_offset += len(entry["members"])
+    lines.append("};")
+    lines.append("")
+
+    members_flat = [(set_index, member) for set_index, entry in enumerate(catalog_sets)
+                    for member in entry["members"]]
+    index_rows = sorted(
+        (int(member["size"]), int(str(member["crc32"]), 16), index)
+        for index, (_, member) in enumerate(members_flat))
+    lines.append("static const gn_mvs_catalog_index gn_generated_index[] = {")
+    for size, crc, member_index in index_rows:
+        lines.append(f"    {{0x{size:08x}u, 0x{crc:08x}u, {member_index}u, 0u}},")
+    lines.append("};")
+    lines.append("")
+
+    lines.append("static const gn_mvs_set_catalog gn_generated_catalog = {")
+    lines.append("    gn_generated_sets,")
+    lines.append("    sizeof(gn_generated_sets) / sizeof(gn_generated_sets[0]),")
+    lines.append("    gn_generated_bios_members,")
+    lines.append("    sizeof(gn_generated_bios_members) / sizeof(gn_generated_bios_members[0]),")
+    bios_first_member = sum(len(entry["members"]) for entry in model["sets"])
+    lines.append(f"    {bios_first_member}u,")
+    lines.append("    gn_generated_index,")
+    lines.append("    sizeof(gn_generated_index) / sizeof(gn_generated_index[0]),")
+    lines.append("    GN_MVS_CATALOG_PROBE_BUDGET,")
+    lines.append("};")
+    return ("\n".join(lines).rstrip("\n") + "\n").encode("utf-8")
+
+
 def generate_all(source_dir: Path, config_path: Path) -> tuple[dict[str, bytes], bytes, bytes]:
     model = build_model(source_dir, config_path)
     return generate_manifests(model), generate_table_include(model), generate_catalog(model)
@@ -893,8 +1254,19 @@ def generate_v2_all(source_dir: Path,
             generate_catalog_v2(model))
 
 
+def generate_v3_all(source_dir: Path,
+                    config_path: Path) -> tuple[dict[str, bytes], bytes, bytes]:
+    model = build_model(source_dir, config_path)
+    return (generate_manifests(model), generate_table_include_v3(model),
+            generate_catalog_v3(model))
+
+
 def _write_outputs(manifests: dict[str, bytes], table: bytes, catalog: bytes,
-                   manifests_dir: Path, tables_path: Path, catalog_path: Path) -> None:
+                   manifests_dir: Path, tables_path: Path, catalog_path: Path,
+                   table_v3: bytes | None = None,
+                   catalog_v3: bytes | None = None,
+                   tables_v3_path: Path | None = None,
+                   catalog_v3_path: Path | None = None) -> None:
     manifests_dir.mkdir(parents=True, exist_ok=True)
     for name, data in manifests.items():
         (manifests_dir / name).write_bytes(data)
@@ -902,13 +1274,27 @@ def _write_outputs(manifests: dict[str, bytes], table: bytes, catalog: bytes,
     tables_path.write_bytes(table)
     catalog_path.parent.mkdir(parents=True, exist_ok=True)
     catalog_path.write_bytes(catalog)
+    if table_v3 is not None and tables_v3_path is not None:
+        tables_v3_path.parent.mkdir(parents=True, exist_ok=True)
+        tables_v3_path.write_bytes(table_v3)
+    if catalog_v3 is not None and catalog_v3_path is not None:
+        catalog_v3_path.parent.mkdir(parents=True, exist_ok=True)
+        catalog_v3_path.write_bytes(catalog_v3)
 
 
 def command_generate(args: argparse.Namespace) -> int:
-    manifests, table, catalog = generate_v2_all(args.source, args.config)
-    _write_outputs(manifests, table, catalog, args.manifests, args.tables, args.catalog)
+    model = build_model(args.source, args.config)
+    manifests = generate_manifests(model)
+    table = generate_table_include_v2(model)
+    catalog = generate_catalog_v2(model)
+    table_v3 = generate_table_include_v3(model)
+    catalog_v3 = generate_catalog_v3(model)
+    _write_outputs(manifests, table, catalog, args.manifests, args.tables,
+                   args.catalog, table_v3, catalog_v3, args.tables_v3,
+                   args.catalog_v3)
     result: dict[str, object] = {"outcome": "pass", "manifests": sorted(manifests),
-                                 "catalog_sha256": sha256_bytes(catalog)}
+                                 "catalog_sha256": sha256_bytes(catalog),
+                                 "catalog_v3_sha256": sha256_bytes(catalog_v3)}
     if args.oracle_config is not None:
         _, oracle_table, oracle_catalog = generate_all(args.source, args.oracle_config)
         args.oracle_tables.parent.mkdir(parents=True, exist_ok=True)
@@ -929,7 +1315,12 @@ def _compare_file(path: Path, expected: bytes, label: str,
 
 
 def command_verify(args: argparse.Namespace) -> int:
-    manifests, table, catalog = generate_v2_all(args.source, args.config)
+    model = build_model(args.source, args.config)
+    manifests = generate_manifests(model)
+    table = generate_table_include_v2(model)
+    catalog = generate_catalog_v2(model)
+    table_v3 = generate_table_include_v3(model)
+    catalog_v3 = generate_catalog_v3(model)
     failures: list[str] = []
     for name, expected in sorted(manifests.items()):
         path = args.manifests / name
@@ -939,8 +1330,11 @@ def command_verify(args: argparse.Namespace) -> int:
             failures.append(f"manifest drift: {name}")
     _compare_file(args.tables, table, "catalog include", failures)
     _compare_file(args.catalog, catalog, "catalog", failures)
+    _compare_file(args.tables_v3, table_v3, "v3 catalog include", failures)
+    _compare_file(args.catalog_v3, catalog_v3, "v3 catalog", failures)
     result: dict[str, object] = {"outcome": "pass", "manifests": sorted(manifests),
-                                 "catalog_sha256": sha256_bytes(catalog)}
+                                 "catalog_sha256": sha256_bytes(catalog),
+                                 "catalog_v3_sha256": sha256_bytes(catalog_v3)}
     if args.oracle_config is not None:
         _, oracle_table, oracle_catalog = generate_all(args.source, args.oracle_config)
         _compare_file(args.oracle_tables, oracle_table, "oracle table include", failures)
@@ -1030,6 +1424,10 @@ def build_parser() -> argparse.ArgumentParser:
                          default=Path("corpus/generated/mvs_set_catalog_v2.inc"))
         sub.add_argument("--catalog", type=Path,
                          default=Path("corpus/generated/gnset-v2.bin"))
+        sub.add_argument("--tables-v3", type=Path,
+                         default=Path("corpus/generated/mvs_set_catalog_v3.inc"))
+        sub.add_argument("--catalog-v3", type=Path,
+                         default=Path("corpus/generated/gnset-v3.bin"))
         sub.add_argument("--oracle-config", type=Path, default=None,
                          help="frozen five-set config that regenerates the v1 oracle")
         sub.add_argument("--oracle-tables", type=Path,

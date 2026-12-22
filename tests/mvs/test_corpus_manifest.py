@@ -28,16 +28,20 @@ GENERATED = ROOT / "corpus/generated"
 SOURCE = ROOT / "corpus/source/mame-31e52312"
 CONFIG = ROOT / "corpus/sets.json"
 ORACLE_CONFIG = ROOT / "corpus/sets-oracle-v1.json"
-SCHEMA_PATH = ROOT / "corpus/schema/mvs-set-manifest-v2.schema.json"
+SCHEMA_PATH = ROOT / "corpus/schema/mvs-set-manifest-v3.schema.json"
 DOCS = ROOT / "docs/mvs-media.md"
 TABLES = GENERATED / "mvs_set_tables_v1.inc"
 CATALOG = GENERATED / "gnset-v1.bin"
 CATALOG_V2 = GENERATED / "mvs_set_catalog_v2.inc"
 CATALOG_V2_BIN = GENERATED / "gnset-v2.bin"
+CATALOG_V3 = GENERATED / "mvs_set_catalog_v3.inc"
+CATALOG_V3_BIN = GENERATED / "gnset-v3.bin"
 
 PINNED_GNSET_SHA256 = "156b440c8076c3c9ebfeccd9c1d3c8bb2d7f50e3f2788c1dff2a6b3e4e3bf023"
 PINNED_GNSET_V2_SHA256 = "0a5308150bffba018d3f3121676889232846bcca78dad4a230ca91242eb38974"
 PINNED_CATALOG_V2_INCLUDE_SHA256 = "bdff42acfd5be3d78188063f7d60d2daed537fc63dc7fa1e60f553de874c4ee2"
+PINNED_GNSET_V3_SHA256 = "d9b52d0d4a4562dddb4612d9e06a8e0acdf1fb850c5aa6a074a1c44e7da6bf4c"
+PINNED_CATALOG_V3_INCLUDE_SHA256 = "8a1403423fba9d476a83566c7e4f5ae672dbc8ee41ecea71aad4633453fc3088"
 SET_ORDER = (
     "mslugx", "lastbld2", "lresort", "neobombe", "lastblad",
     "aof", "blazstar", "fatfury1", "kof2002", "kof98", "magdrop3",
@@ -235,6 +239,13 @@ class CorpusManifestTests(unittest.TestCase):
         self.assertEqual(schema["$defs"]["placement"]["properties"]["transform"]["enum"],
                          list(make_corpus.TRANSFORM_NUMBER))
         self.assertIn("placements", schema["$defs"]["member"]["required"])
+        self.assertIn("transforms", schema["required"])
+        self.assertEqual(schema["$defs"]["region_transform"]["properties"]["transform"]["enum"],
+                         list(make_corpus.REGION_TRANSFORM_NUMBER))
+        self.assertFalse(schema["$defs"]["region_transform"]["additionalProperties"])
+        self.assertEqual(schema["$defs"]["region_transform"]["required"],
+                         ["role", "transform"])
+        self.assertEqual(schema["properties"]["transforms"]["maxItems"], 8)
         self.assertEqual(schema["properties"]["provenance"]["$ref"], "#/$defs/provenance")
         for key in ("fills", "optional_members", "board_roles", "system_bios"):
             self.assertIn(key, schema["properties"])
@@ -266,10 +277,11 @@ class CorpusManifestTests(unittest.TestCase):
         self.assertEqual(CATALOG.read_bytes(), oracle_catalog)
         self.assertEqual(hashlib.sha256(oracle_catalog).hexdigest(), PINNED_GNSET_SHA256)
 
-    def test_lresort_manifest_is_the_v2_shape(self) -> None:
+    def test_lresort_manifest_is_the_v3_shape(self) -> None:
         manifest = self.manifests["lresort"]
-        self.assertEqual(manifest["schema"], "mvs-set-manifest/v2")
-        self.assertEqual(manifest["schema_version"], 2)
+        self.assertEqual(manifest["schema"], "mvs-set-manifest/v3")
+        self.assertEqual(manifest["schema_version"], 3)
+        self.assertEqual(manifest["transforms"], [])
         expected = {
             "024-p1.p1": (0, "word_swap"),
             "024-s1.s1": (0, "copy"),
@@ -525,6 +537,61 @@ class CorpusManifestTests(unittest.TestCase):
                          + fill_count * 12 + string_bytes)
         self.assertEqual(hashlib.sha256(body).digest(), body_sha)
 
+    def test_v3_catalog_regenerates_byte_identically(self) -> None:
+        manifests, table, catalog = make_corpus.generate_v3_all(SOURCE, CONFIG)
+        for name, data in manifests.items():
+            with self.subTest(manifest=name):
+                self.assertEqual((MANIFESTS / name).read_bytes(), data)
+        self.assertEqual(CATALOG_V3.read_bytes(), table)
+        self.assertEqual(CATALOG_V3_BIN.read_bytes(), catalog)
+        self.assertEqual(hashlib.sha256(table).hexdigest(),
+                         PINNED_CATALOG_V3_INCLUDE_SHA256)
+        self.assertEqual(hashlib.sha256(catalog).hexdigest(),
+                         PINNED_GNSET_V3_SHA256)
+
+    def test_v3_catalog_include_pulls_the_v1_tables_once(self) -> None:
+        text = CATALOG_V3.read_text(encoding="utf-8")
+        self.assertEqual(text.count('#include "mvs_set_tables_v1.inc"'), 1)
+        self.assertNotIn("mvs_set_catalog_v2.inc", text)
+        self.assertIn(
+            "static const gn_mvs_catalog_region_transform gn_generated_region_transforms[]",
+            text)
+        self.assertIn(".region_transforms =", text)
+        self.assertIn(".region_transform_count =", text)
+        self.assertIn("TRANSFORM_REGION_", text)
+        self.assertIn("static const gn_mvs_set_catalog gn_generated_catalog", text)
+
+    def test_v3_catalog_header_counts(self) -> None:
+        data = CATALOG_V3_BIN.read_bytes()
+        self.assertEqual(data[:6], b"GNSET\0")
+        fields = __import__("struct").unpack_from("<6sHHIIIIIH32sIII", data, 0)
+        (_, version, flags, header_bytes, set_count, member_count, index_count,
+         string_bytes, probe_budget, body_sha, placement_count, fill_count,
+         region_count) = fields
+        self.assertEqual((version, flags, header_bytes), (3, 0, 76))
+        self.assertEqual(set_count, len(SET_ORDER) + 1)
+        expected_members = sum(len(self.manifests[set_id]["members"]) for set_id in SET_ORDER)
+        expected_members += len(self.manifests[self.bios_id]["members"])
+        self.assertEqual(member_count, expected_members)
+        self.assertEqual(index_count, member_count)
+        expected_placements = sum(
+            len(member["placements"])
+            for set_id in SET_ORDER if set_id not in ORACLE_SETS
+            for member in self.manifests[set_id]["members"])
+        self.assertEqual(placement_count, expected_placements)
+        expected_fills = sum(len(self.manifests[set_id]["fills"])
+                             for set_id in SET_ORDER)
+        self.assertEqual(fill_count, expected_fills)
+        expected_regions = sum(len(self.manifests[set_id]["transforms"])
+                               for set_id in list(SET_ORDER) + [self.bios_id])
+        self.assertEqual(region_count, expected_regions)
+        self.assertGreaterEqual(probe_budget, 256)
+        body = data[header_bytes:]
+        self.assertEqual(len(body), set_count * 44 + member_count * 44
+                         + index_count * 12 + placement_count * 18
+                         + fill_count * 12 + region_count * 12 + string_bytes)
+        self.assertEqual(hashlib.sha256(body).digest(), body_sha)
+
     def test_docs_tables_agree_with_manifests(self) -> None:
         text = DOCS.read_text(encoding="utf-8")
         self._check_msx_docs(text)
@@ -555,10 +622,10 @@ class CorpusManifestTests(unittest.TestCase):
     def _validate_manifest(self, manifest: dict) -> None:
         required = {"schema", "schema_version", "kind", "set_id", "display_name",
                     "profile", "provenance", "regions", "fills", "optional_members",
-                    "board_roles", "members"}
+                    "board_roles", "transforms", "members"}
         self.assertTrue(required <= set(manifest))
-        self.assertEqual(manifest["schema"], "mvs-set-manifest/v2")
-        self.assertEqual(manifest["schema_version"], 2)
+        self.assertEqual(manifest["schema"], "mvs-set-manifest/v3")
+        self.assertEqual(manifest["schema_version"], 3)
         self.assertIn(manifest["kind"], ("set", "bios"))
         self.assertRegex(manifest["set_id"], r"^[a-z0-9][a-z0-9-]*$")
         self.assertIn(manifest["profile"], ("msx", "lb2", "generic", "shared"))
@@ -604,6 +671,19 @@ class CorpusManifestTests(unittest.TestCase):
         else:
             self.assertFalse(member_roles & set(SHARED_ROLES))
         self.assertEqual(regions, _expected_region_sizes(manifest))
+
+        transforms = manifest["transforms"]
+        self.assertLessEqual(len(transforms), 8)
+        transform_roles: set[str] = set()
+        for transform in transforms:
+            self.assertIn(transform["role"], make_corpus.ROLE_NUMBER)
+            self.assertIn(transform["source_role"], make_corpus.ROLE_NUMBER)
+            self.assertIn(transform["transform"], make_corpus.REGION_TRANSFORM_NUMBER)
+            self.assertNotIn(transform["role"], transform_roles)
+            transform_roles.add(transform["role"])
+            self.assertGreater(transform["size"], 0)
+            self.assertGreaterEqual(transform["key"], 0)
+            self.assertLessEqual(transform["key"], 255)
 
     def _check_msx_docs(self, text: str) -> None:
         rows = _markdown_rows(text, ("Source members", "GNMV region", "Mapping"))
