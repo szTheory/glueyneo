@@ -5962,6 +5962,51 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_byte_flags(cpu, value);
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a18)) {
+        /* TST.B (An)+ (measured family completion, plan 25-03). Byte
+         * addressing permits an odd An value and never enters vector 3. PRM
+         * §4 TST pp. 4-192 to 4-193 sets N/Z from the byte, clears V/C and
+         * preserves X. UM Rev. 9.1 Table 8-6 p. 8-6 gives 4(1/0); Table 8-1
+         * p. 8-2 adds 4(1/0) for (An)+, totaling 8 clocks. The address
+         * register advances by one (two for A7) only after a successful read;
+         * a host read failure leaves the base unapplied. */
+        const unsigned address_register = (unsigned)(*opcode & 7u);
+        const uint32_t address = cpu->address_registers[address_register];
+        const uint32_t step = address_register == 7u ? UINT32_C(2) : UINT32_C(1);
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t value = 0u;
+        status = read_byte(cpu, address, &value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        write_address_register(cpu, address_register, address + step);
+        set_move_byte_flags(cpu, value);
+        *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a20)) {
+        /* TST.B -(An) (measured family completion, plan 25-03). Byte
+         * addressing permits an odd An value and never enters vector 3. PRM
+         * §4 TST pp. 4-192 to 4-193 sets N/Z from the byte, clears V/C and
+         * preserves X. UM Rev. 9.1 Table 8-6 p. 8-6 gives 4(1/0); Table 8-1
+         * p. 8-2 adds 6(1/0) for -(An), totaling 10 clocks. The base is
+         * decremented by one (two for A7) and committed before the read. */
+        const unsigned address_register = (unsigned)(*opcode & 7u);
+        const uint32_t step = address_register == 7u ? UINT32_C(2) : UINT32_C(1);
+        const uint32_t address = cpu->address_registers[address_register] - step;
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(10), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        write_address_register(cpu, address_register, address);
+        uint8_t value = 0u;
+        status = read_byte(cpu, address, &value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_byte_flags(cpu, value);
+        *cycles = UINT64_C(10);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a50)) {
         /* TST.W (An) (selected guest continuation, plan 05-02 task 2). This
          * admits only the word address-indirect form. PRM section 4 TST,

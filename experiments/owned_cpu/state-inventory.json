@@ -548,7 +548,7 @@
     "tests/owned_cpu/test_timing.c",
     "third_party/unity/src/unity.c"
   ],
-  "core_identity_sha256": "617396eef1a2381632417ab548438c6b19b2fc58355c28ec740a782546033589",
+  "core_identity_sha256": "8026c3d02aa41fc0f8d738d477caa75acc9683282d146995fa0578d0b5f6469a",
   "fields": [
     {
       "capture_disposition": "excluded from guest state; destination bus userdata/read16/write16 bindings remain attached",
@@ -1254,7 +1254,7 @@
       }
     ],
     "core_identity": "full SHA-256 of experiments/owned_cpu/cpu.c; format version is checked separately",
-    "core_identity_sha256": "617396eef1a2381632417ab548438c6b19b2fc58355c28ec740a782546033589",
+    "core_identity_sha256": "8026c3d02aa41fc0f8d738d477caa75acc9683282d146995fa0578d0b5f6469a",
     "excluded_or_reconstructed": [
       "bus and allocator are destination-rebound",
       "ready is reconstructed to one only on successful restore",
@@ -1415,8 +1415,8 @@
   "scope": "Private MC68000 owned-core acceptance experiment; current compile closure only.",
   "source_hashes": {
     "experiments/owned_cpu/CMakeLists.txt": "76489e6c0fc6221d0c68a247bfb5069b5f33489c115fc54eb8e168b61c60ebaf",
-    "experiments/owned_cpu/cpu.c": "617396eef1a2381632417ab548438c6b19b2fc58355c28ec740a782546033589",
-    "experiments/owned_cpu/cpu.h": "c6faa0f8aa118d6cf79a4e2a1bd238d246764e3fceec33688e826a9a0d6bf6f3",
+    "experiments/owned_cpu/cpu.c": "8026c3d02aa41fc0f8d738d477caa75acc9683282d146995fa0578d0b5f6469a",
+    "experiments/owned_cpu/cpu.h": "18c3f99bf539ad673de1b7fc735821339f5028e3e5a5fbf6725874426c4606fc",
     "experiments/owned_cpu/opcode-classification-v1.txt": "9ede94e2ea4f716437f3d49545ec180ac249f6d3f078c19bc9657a26ba35b28d",
     "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
     "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c",
