@@ -1861,6 +1861,16 @@ The family delta recomputes every count from the two v2 aggregates and records
 `new_families`; it never trusts a caller-supplied count. The tracked artifacts
 remain path-free and scanner-clean; the private matrix stays outside Git and CI.
 
+Local observation, 2026-12-22 (batch `25-02`, the measured
+`move_pc_indexed_to_displacement` family): the rerun moved that family from 4
+faults to 0 and recorded `closed_families: ["move_pc_indexed_to_displacement"]`.
+Two titles that had faulted on it surfaced the new `shift_rotate` and `tst`
+families, and the classification counts moved from 9 to 7
+`unsupported_cpu_encoding` with `board_fault` rising from 2 to 4; `pass` stayed
+at 5. This is a fault-count delta, not a title-pass claim: a title that stops
+faulting on one family may fault on a new opcode or reach a different boundary,
+and the private matrix behind this observation stays outside Git and CI.
+
 The sanitizer lanes select an explicit `sdk_*` regex and do not collect any
 corpus case, so `SANITIZER_EXPECTED_TESTS` stays at its current 13/3. The generator
 itself (`python3 tools/mvs/make_corpus.py verify`) is offline and reads only the
