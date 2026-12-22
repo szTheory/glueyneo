@@ -36017,7 +36017,9 @@ static void move_word_pc_indexed_source_to_absolute_long_uses_26_cycles(void) {
  * byte size, PC displacement, absolute-short destination, indirect and
  * displacement destinations, and a non-brief/full-format source extension.
  * Each returns OWNED_CPU_UNSUPPORTED_OPCODE with zero cycles, instructions and
- * writes and unchanged PC/SR/registers. */
+ * writes and unchanged PC/SR/registers. The d16(An) destination (0x317B) moved
+ * into the admitted move_pc_indexed_to_displacement family and is covered by
+ * the family tests, so it is no longer a neighbor here. */
 static void move_word_pc_indexed_source_to_absolute_long_neighbors_stay_unsupported(void) {
     static const uint8_t byte_pc_indexed_to_absolute_long[] = {
         0x13u, 0xfbu, 0x00u, 0x06u, 0x00u, 0x00u, 0x02u, 0x00u
@@ -36030,9 +36032,6 @@ static void move_word_pc_indexed_source_to_absolute_long_neighbors_stay_unsuppor
     };
     static const uint8_t pc_indexed_to_address_indirect[] = {
         0x30u, 0xbbu, 0x00u, 0x06u
-    };
-    static const uint8_t pc_indexed_to_displacement[] = {
-        0x31u, 0x7bu, 0x00u, 0x06u, 0x00u, 0x10u
     };
     static const uint8_t pc_indexed_nonbrief_extension[] = {
         0x33u, 0xfbu, 0x01u, 0x06u, 0x00u, 0x00u, 0x02u, 0x00u
@@ -36048,8 +36047,6 @@ static void move_word_pc_indexed_source_to_absolute_long_neighbors_stay_unsuppor
     assert_unobserved_encoding_has_no_side_effect(
         pc_indexed_to_address_indirect,
         sizeof(pc_indexed_to_address_indirect));
-    assert_unobserved_encoding_has_no_side_effect(
-        pc_indexed_to_displacement, sizeof(pc_indexed_to_displacement));
     assert_unobserved_encoding_has_no_side_effect_after_fetches(
         pc_indexed_nonbrief_extension,
         sizeof(pc_indexed_nonbrief_extension), 2u);
