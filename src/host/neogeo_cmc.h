@@ -23,11 +23,15 @@
 /* Decrypt one CMC42 or CMC50 graphics region in place.
  *
  * `region` holds `region_size` encrypted bytes; `scratch` must hold at least
- * `region_size` bytes and is overwritten. The pinned two-pass algorithm first
- * fills `scratch` with the data-XOR result, then writes `region` from
- * `scratch` using the address permutation. `key` is the board's extra XOR
- * byte. The caller owns both buffers; this function allocates nothing and
- * never permutes `region` in place.
+ * `region_size` bytes and is overwritten. `region` and `scratch` must not
+ * overlap: the data pass would otherwise overwrite bytes it has not read yet.
+ * The pinned two-pass algorithm first fills `scratch` with the data-XOR
+ * result, then writes `region` from `scratch` using the address permutation.
+ * `key` is the board's extra XOR byte. The caller owns both buffers; this
+ * function allocates nothing and never permutes `region` in place. No scratch
+ * length is passed, so an undersized `scratch` is a caller contract violation
+ * rather than a returned error; the normalizer sizes one scratch buffer to the
+ * largest CMC target region.
  *
  * Returns GN_NEOGEO_CMC_OK, GN_NEOGEO_CMC_INVALID for a null pointer, a zero
  * size, a size that is not a multiple of 4 or a word count that is not a

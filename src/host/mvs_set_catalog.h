@@ -49,8 +49,11 @@ typedef struct {
 #define GN_MVS_TRANSFORM_BYTE32_LANE1 7u
 #define GN_MVS_TRANSFORM_BYTE32_LANE2 8u
 #define GN_MVS_TRANSFORM_BYTE32_LANE3 9u
-/* Ids 10 and above are reserved for named protected-board transforms. */
-#define GN_MVS_TRANSFORM_NAMED_BASE 10u
+/* Ids 10 and above are reserved for future placement transforms and remain
+ * unassigned; an id outside the table above is an unknown placement id, never
+ * a recognized-unimplemented one. Whole-region transforms are a separate,
+ * append-only id space (below) and never share a number with a placement
+ * transform. */
 #define GN_MVS_TRANSFORM_UNKNOWN UINT32_MAX
 
 /* Named whole-region transform ids. Append-only and separate from the
