@@ -5134,6 +5134,95 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_byte_flags(cpu, 0u);
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4218)) {
+        /* CLR.B (An)+ (measured family completion, plan 25-04). Byte
+         * addressing permits an odd An value and never enters vector 3. PRM
+         * §4 CLR pp. 4-73 to 4-74 requires the destination read before the
+         * byte write, N/V/C clear, Z set and X preserved. UM Rev. 9.1 Table
+         * 8-6 p. 8-6 gives CLR byte memory 8(1/1); Table 8-1 p. 8-2 adds
+         * 4(1/0) for (An)+, totaling 12 clocks. The base advances by one
+         * (two for A7) only after a successful read; a host read failure
+         * leaves the base unapplied, and the active stack bank follows A7. */
+        const unsigned base_register = (unsigned)(*opcode & 7u);
+        const uint32_t destination = cpu->address_registers[base_register];
+        const uint32_t step = base_register == 7u ? UINT32_C(2) : UINT32_C(1);
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t discarded = 0u;
+        status = read_byte(cpu, destination, &discarded);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        write_address_register(cpu, base_register, destination + step);
+        status = write_byte(cpu, destination, 0u);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_byte_flags(cpu, 0u);
+        *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4220)) {
+        /* CLR.B -(An) (measured family completion, plan 25-04). Byte
+         * addressing permits an odd An value and never enters vector 3. PRM
+         * §4 CLR pp. 4-73 to 4-74 requires the destination read before the
+         * byte write, N/V/C clear, Z set and X preserved. UM Rev. 9.1 Table
+         * 8-6 p. 8-6 gives CLR byte memory 8(1/1); Table 8-1 p. 8-2 adds
+         * 6(1/0) for -(An), totaling 14 clocks. The base is decremented by
+         * one (two for A7) and committed after timing preflight and before
+         * the read; the active stack bank follows A7. */
+        const unsigned base_register = (unsigned)(*opcode & 7u);
+        const uint32_t step = base_register == 7u ? UINT32_C(2) : UINT32_C(1);
+        const uint32_t destination =
+            cpu->address_registers[base_register] - step;
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(14), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        write_address_register(cpu, base_register, destination);
+        uint8_t discarded = 0u;
+        status = read_byte(cpu, destination, &discarded);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = write_byte(cpu, destination, 0u);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_byte_flags(cpu, 0u);
+        *cycles = UINT64_C(14);
+    } else if ((*opcode & UINT16_C(0xffff)) == UINT16_C(0x4238)) {
+        /* CLR.B (xxx).W (measured family completion, plan 25-04). The
+         * absolute-short extension is sign extended and byte accesses permit
+         * odd addresses without entering vector 3. PRM §4 CLR pp. 4-73 to
+         * 4-74 requires the destination read before the byte write, N/V/C
+         * clear, Z set and X preserved. UM Rev. 9.1 Table 8-6 p. 8-6 gives
+         * CLR byte memory 8(1/1); Table 8-1 p. 8-2 adds 8(2/0) for (xxx).W,
+         * totaling 16 clocks. */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t destination = sign_extend_word(extension);
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t discarded = 0u;
+        status = read_byte(cpu, destination, &discarded);
+        if (status == OWNED_CPU_OK) status = write_byte(cpu, destination, 0u);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_byte_flags(cpu, 0u);
+        *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4228)) {
         /* CLR.B (d16,An): size byte, mode 101 (guest demanded, plan 05-11).
          * Word size and every other mode stay unsupported. */
