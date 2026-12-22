@@ -455,12 +455,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/fixture/rights-manifest.json",
-      "sha256": "9b82e72fed84f7962696d670687c3f0672e5cf40eeafc94b4eafbab887d24907",
+      "sha256": "70f1b190bebb90feae7389783443daa4f4b3d5b64f00896315a1871787b0df90",
       "bytes": 62770,
       "kind": "fixture-rights-manifest",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "988a9fcd74c3b532c2c02fc178ca8ec4bc38db83",
+      "source_revision": "df1b9fe2a055e09613c51f801638b7f7222c6907",
       "provenance": "Original Glueyneo public fixture source, assertion, generated artifact identity, and affirmative rights record, with current save, Phase 08 ZIP adapter/loading-matrix, Phase 09 LB2 validator/docs, Phase 10 README, docs/first-play, docs/releasing, docs/testing and public-content rows, CI, source-documentation fingerprints, the Phase 17 provider load-route source rows, the Phase 18 provider play-path and rebound identity rows, the Phase 19 provider snapshot, save-topology, checked-lifecycle and stock-media source rows, the Phase 21 installed delivery, integration guide and claims-matrix rows, the Phase 21 sanitizer-control and provider-link rows, the additive libfuturo ABI transcription provenance section, and the Phase 22 frontend fuzz-lane and 14-case inventory rows, and the Phase 22 corpus-ownership and PR-only exclusion rows, and the Phase 22 release-concurrency, cancellation, and synthetic-lane contract rows, and the Phase 22 measured-throughput documentation row, and the Phase 22 review-repair source rows, and the Phase 22 pin-only post-squash history-allowlist tolerance, and the Phase 22 outer-rights checked-head fallback, and the Phase 23 corpus inventory, aggregate, baseline and 44-name lane rows, the Phase 24 v2 baseline, generic-cap and delta evidence rows, the Phase 24 plan-08 timed-slice measurement row, and the plan-08 rerun baseline record",
       "notice": "LICENSE"
     },
@@ -690,12 +690,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/mvs/test_mvs_catalog.c",
-      "sha256": "0e5a3d0ea0ccdd407876054448a867310e95e257ff0becefc020a5457a7f9460",
-      "bytes": 73053,
+      "sha256": "2652dcc3ccffc2dfc91c81fb8f49a3265f9e7af259911949201b711adae18a4d",
+      "bytes": 83967,
       "kind": "test-source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "21f1fa3dec21929de8953beddac389c7fb21896e",
+      "source_revision": "d8e59e8313f3e92227ae541f6c1ec10b07776bf9",
       "provenance": "Original Glueyneo catalog contract, bounded GNSET loader and whole-region transform controls; synthetic public fixtures only, no game or production BIOS bytes.",
       "notice": "LICENSE"
     },
@@ -1808,12 +1808,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/mvs/test_corpus_manifest.py",
-      "sha256": "d3ffda261746be2c4940aae83113e3fcb18e94c72281de2412780d371433f985",
-      "bytes": 38876,
+      "sha256": "11d10a6eeb6d7f22af9badab0c9daa11f9bd220187d6b27edc9c88cfeb9a02ec",
+      "bytes": 43550,
       "kind": "source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "5650f2d95ce95f1c96049d3cc8ec75ae9c80d3d1",
+      "source_revision": "0a0d099afe63249c96610f8afebfc1e496edb58f",
       "provenance": "original Glueyneo test work",
       "notice": "LICENSE"
     },
