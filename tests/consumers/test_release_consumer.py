@@ -968,6 +968,31 @@ class ReleaseConsumerTests(unittest.TestCase):
         self.assertEqual(
             (source_root / "third_party/zlib/LICENSE").read_bytes(), canonical_zlib_license,
         )
+        # The shipped archive must configure and build with the private owned-CPU
+        # experiment ON even though third_party/musashi is intentionally not
+        # shipped. The experiment's own documented Clang/GNU compiler gate is the
+        # only accepted exception; a missing experiment source fails here.
+        experiment_build = Path(self.temp.name) / "experiment-build"
+        experiment_configure = subprocess.run(
+            ["cmake", "-S", str(source_root), "-B", str(experiment_build),
+             "-DBUILD_TESTING=OFF", "-DGLUEYNEO_BUILD_TESTS=OFF",
+             "-DGLUEYNEO_CPU_EXPERIMENT=OFF",
+             "-DGLUEYNEO_OWNED_CPU_EXPERIMENT=ON",
+             "-DCMAKE_BUILD_TYPE=Release"],
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            check=False, timeout=120,
+        )
+        if "requires a Clang or GNU C compiler" not in experiment_configure.stdout:
+            self.assertEqual(experiment_configure.returncode, 0,
+                             experiment_configure.stdout)
+            experiment_build_result = subprocess.run(
+                ["cmake", "--build", str(experiment_build), "--target", "owned_cpu",
+                 "--config", "Release", "--parallel", "2"],
+                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                check=False, timeout=180,
+            )
+            self.assertEqual(experiment_build_result.returncode, 0,
+                             experiment_build_result.stdout)
         source_build = Path(self.temp.name) / "offline-build"
         configure = subprocess.run(
             ["cmake", "-S", str(source_root), "-B", str(source_build),

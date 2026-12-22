@@ -113,26 +113,44 @@ target_compile_definitions(owned_cpu_singlestep PRIVATE OWNED_CPU_TEST_HOOKS=1)
 # inherit OWNED_CPU_SANITIZER_FLAGS or any preset sanitizer flag. No Musashi
 # object, symbol or header enters the owned runtime, the installed SDK or a
 # release artifact.
-add_executable(owned_cpu_musashi_differential
-  ../../tests/owned_cpu/musashi_differential.c
-  cpu.c
-  ../cpu/cpu_adapter.c
-  ../../third_party/musashi/m68kcpu.c
-  ../../third_party/musashi/m68kops.c)
-target_include_directories(owned_cpu_musashi_differential PRIVATE
-  ${CMAKE_CURRENT_SOURCE_DIR}
-  ${CMAKE_CURRENT_SOURCE_DIR}/../cpu
-  ${PROJECT_SOURCE_DIR}/third_party/musashi)
-target_compile_definitions(owned_cpu_musashi_differential PRIVATE
-  OWNED_CPU_TEST_HOOKS=1)
-set_target_properties(owned_cpu_musashi_differential PROPERTIES
-  C_STANDARD 17
-  C_STANDARD_REQUIRED YES
-  C_EXTENSIONS NO)
-target_compile_options(owned_cpu_musashi_differential PRIVATE
-  ${OWNED_CPU_OPTIMIZATION_FLAGS})
-set_source_files_properties(../../tests/owned_cpu/musashi_differential.c
-  PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror")
+#
+# The experimental Musashi tree is intentionally absent from the release source
+# archive (the candidate was not admitted), so guard the target on its exact
+# sources. A shipped archive must still configure with this experiment ON; the
+# full checkout keeps the target and its inventory/differential gates because
+# third_party/musashi is present there.
+set(OWNED_CPU_MUSASHI_ROOT "${PROJECT_SOURCE_DIR}/third_party/musashi")
+if(EXISTS "${OWNED_CPU_MUSASHI_ROOT}/m68kcpu.c"
+   AND EXISTS "${OWNED_CPU_MUSASHI_ROOT}/m68kops.c")
+  set(OWNED_CPU_MUSASHI_DIFFERENTIAL_AVAILABLE ON)
+else()
+  set(OWNED_CPU_MUSASHI_DIFFERENTIAL_AVAILABLE OFF)
+  message(STATUS
+    "owned CPU: Musashi differential disabled (third_party/musashi is not present)")
+endif()
+
+if(OWNED_CPU_MUSASHI_DIFFERENTIAL_AVAILABLE)
+  add_executable(owned_cpu_musashi_differential
+    ../../tests/owned_cpu/musashi_differential.c
+    cpu.c
+    ../cpu/cpu_adapter.c
+    ../../third_party/musashi/m68kcpu.c
+    ../../third_party/musashi/m68kops.c)
+  target_include_directories(owned_cpu_musashi_differential PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../cpu
+    ${PROJECT_SOURCE_DIR}/third_party/musashi)
+  target_compile_definitions(owned_cpu_musashi_differential PRIVATE
+    OWNED_CPU_TEST_HOOKS=1)
+  set_target_properties(owned_cpu_musashi_differential PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO)
+  target_compile_options(owned_cpu_musashi_differential PRIVATE
+    ${OWNED_CPU_OPTIMIZATION_FLAGS})
+  set_source_files_properties(../../tests/owned_cpu/musashi_differential.c
+    PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror")
+endif()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME owned_cpu_negative
@@ -581,29 +599,31 @@ set_tests_properties(owned_cpu_singlestep_controls PROPERTIES
   LABELS "owned-cpu;owned-diagnostic-control"
   WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
   TIMEOUT 180)
-add_test(NAME owned_cpu_musashi_differential
-  COMMAND owned_cpu_musashi_differential
-          --exclusions
-          ${PROJECT_SOURCE_DIR}/tests/owned_cpu/musashi_differential_exclusions.json)
-set_tests_properties(owned_cpu_musashi_differential PROPERTIES
-  LABELS "owned-cpu;owned-diagnostic"
-  TIMEOUT 120)
-add_test(NAME owned_cpu_musashi_differential_controls
-  COMMAND ${CMAKE_COMMAND} -E env
-          OWNED_CPU_MUSASHI_DIFFERENTIAL=$<TARGET_FILE:owned_cpu_musashi_differential>
-          ${Python3_EXECUTABLE} -m unittest tests.owned_cpu.test_differential -v)
-set_tests_properties(owned_cpu_musashi_differential_controls PROPERTIES
-  LABELS "owned-cpu;owned-diagnostic-control"
-  WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
-  TIMEOUT 180)
-add_test(NAME owned_cpu_differential_audit
-  COMMAND ${Python3_EXECUTABLE}
-          ${PROJECT_SOURCE_DIR}/tools/owned_cpu/differential_audit.py
-          --build-dir ${CMAKE_BINARY_DIR} --nm "${CMAKE_NM}")
-set_tests_properties(owned_cpu_differential_audit PROPERTIES
-  LABELS "owned-cpu;owned-diagnostic"
-  TIMEOUT 120
-  SKIP_RETURN_CODE 77)
+if(OWNED_CPU_MUSASHI_DIFFERENTIAL_AVAILABLE)
+  add_test(NAME owned_cpu_musashi_differential
+    COMMAND owned_cpu_musashi_differential
+            --exclusions
+            ${PROJECT_SOURCE_DIR}/tests/owned_cpu/musashi_differential_exclusions.json)
+  set_tests_properties(owned_cpu_musashi_differential PROPERTIES
+    LABELS "owned-cpu;owned-diagnostic"
+    TIMEOUT 120)
+  add_test(NAME owned_cpu_musashi_differential_controls
+    COMMAND ${CMAKE_COMMAND} -E env
+            OWNED_CPU_MUSASHI_DIFFERENTIAL=$<TARGET_FILE:owned_cpu_musashi_differential>
+            ${Python3_EXECUTABLE} -m unittest tests.owned_cpu.test_differential -v)
+  set_tests_properties(owned_cpu_musashi_differential_controls PROPERTIES
+    LABELS "owned-cpu;owned-diagnostic-control"
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+    TIMEOUT 180)
+  add_test(NAME owned_cpu_differential_audit
+    COMMAND ${Python3_EXECUTABLE}
+            ${PROJECT_SOURCE_DIR}/tools/owned_cpu/differential_audit.py
+            --build-dir ${CMAKE_BINARY_DIR} --nm "${CMAKE_NM}")
+  set_tests_properties(owned_cpu_differential_audit PROPERTIES
+    LABELS "owned-cpu;owned-diagnostic"
+    TIMEOUT 120
+    SKIP_RETURN_CODE 77)
+endif()
 add_test(NAME owned_cpu_differential_audit_controls
   COMMAND ${Python3_EXECUTABLE}
           ${PROJECT_SOURCE_DIR}/tools/owned_cpu/differential_audit.py

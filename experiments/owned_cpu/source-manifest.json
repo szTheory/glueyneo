@@ -70,7 +70,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/CMakeLists.txt",
-      "sha256": "ec74dcbeef4b08f911eb2e5aad07171a9cacb884b7f69ba6e0cf9cfbeb26eb87",
+      "sha256": "d3150cdbaeaa97bae5962ae35bae59254f1db87d710539c811e236401d2d3820",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -238,7 +238,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/state-inventory.json",
-      "sha256": "b65c75a3190fa84e799bd953d34077e012c834b3cdf66a074e133f90b3e529e4",
+      "sha256": "e4e60a82d9c26942a47a28da0b3c9da277004c921086e2a0eb04ced46f5a2a81",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
