@@ -246,8 +246,7 @@ class Sengoku3DeclarationTests(unittest.TestCase):
             ("sprites", "sprites", "cmc42_gfx", 254, self.SPRITES_SIZE),
             ("fixed", "sprites", "sfix_generate", 0, self.FIXED_SIZE),
         ])
-        self.assertEqual(header["region_count"], sum(
-            1 for record in records if record["set_index"] == index))
+        self.assertEqual(header["region_count"], len(records))
 
     def test_generated_include_carries_the_same_ordered_records(self) -> None:
         text = CATALOG_V3_INCLUDE.read_text(encoding="utf-8")
@@ -268,6 +267,138 @@ class Sengoku3DeclarationTests(unittest.TestCase):
             ("sprites", "sprites", "cmc42_gfx", 254, self.SPRITES_SIZE),
             ("fixed", "sprites", "sfix_generate", 0, self.FIXED_SIZE),
         ])
+
+
+def _c_region_transform_table() -> dict[str, int]:
+    """The named region-transform table with each id's implemented flag."""
+    text = (ROOT / "src/host/mvs_set_catalog.c").read_text(encoding="utf-8")
+    block = re.search(
+        r"static const named_region_transform named_region_transforms\[\]\s*=\s*"
+        r"\{(.*?)\};", text, re.DOTALL)
+    if block is None:
+        raise AssertionError("the C region-transform table is absent")
+    rows = re.findall(
+        r'\{"([a-z0-9_]+)",\s*GN_MVS_REGION_TRANSFORM_[A-Z0-9_]+,\s*([01])\}',
+        block.group(1))
+    return {name: int(implemented) for name, implemented in rows}
+
+
+class DeferredBoardDeclarationTests(unittest.TestCase):
+    """KOF98, Garou, Metal Slug 3 and KOF2002 declare the full
+    recognized-unimplemented transform set their pinned boards require, so
+    every one of them fails closed at import instead of being admitted with
+    encrypted program or sprite bytes."""
+
+    SPRITES_SIZE = 0x4000000
+    DEFERRED_IDS = ("sfix_generate_512k", "kof98_prot", "sma_prot",
+                    "k2k2_prot", "cmc50_m1")
+    EXPECTED = {
+        "kof98": [
+            {"role": "program", "source_role": "program",
+             "transform": "kof98_prot", "key": 0, "size": 0x600000},
+        ],
+        "garou": [
+            {"role": "program", "source_role": "program",
+             "transform": "sma_prot", "key": 0, "size": 0x900000},
+            {"role": "sprites", "source_role": "sprites",
+             "transform": "cmc42_gfx", "key": 6, "size": 0x4000000},
+            {"role": "fixed", "source_role": "sprites",
+             "transform": "sfix_generate_512k", "key": 0, "size": 0x80000},
+        ],
+        "mslug3": [
+            {"role": "program", "source_role": "program",
+             "transform": "sma_prot", "key": 0, "size": 0x900000},
+            {"role": "sprites", "source_role": "sprites",
+             "transform": "cmc42_gfx", "key": 173, "size": 0x4000000},
+            {"role": "fixed", "source_role": "sprites",
+             "transform": "sfix_generate_512k", "key": 0, "size": 0x80000},
+        ],
+        "kof2002": [
+            {"role": "program", "source_role": "program",
+             "transform": "k2k2_prot", "key": 0, "size": 0x500000},
+            {"role": "sprites", "source_role": "sprites",
+             "transform": "cmc50_gfx", "key": 236, "size": 0x4000000},
+            {"role": "audio_program", "source_role": "audio_program",
+             "transform": "cmc50_m1", "key": 0, "size": 0x20000},
+        ],
+    }
+
+    def setUp(self) -> None:
+        self.manifests = _manifests()
+
+    def test_each_deferred_board_declares_its_exact_transform_set(self) -> None:
+        for set_id, expected in self.EXPECTED.items():
+            with self.subTest(set_id=set_id):
+                self.assertEqual(self.manifests[set_id]["transforms"], expected)
+
+    def test_each_deferred_board_keeps_its_members_and_fills(self) -> None:
+        # The declarations are additive: no member placement or fill changes.
+        expected_fills = {
+            "kof98": [],
+            "garou": [{"role": "fixed", "size": 0x80000, "value": 0}],
+            "mslug3": [{"role": "fixed", "size": 0x80000, "value": 0}],
+            "kof2002": [{"role": "fixed", "size": 0x20000, "value": 0}],
+        }
+        for set_id, fills in expected_fills.items():
+            with self.subTest(set_id=set_id):
+                self.assertEqual(self.manifests[set_id]["fills"], fills)
+        self.assertEqual(
+            self.manifests["kof2002"]["annotations"],
+            {"audio_protection": "k2k2-deferred"})
+
+    def test_every_declared_id_exists_in_the_c_region_table(self) -> None:
+        table = _c_region_transform_table()
+        self.assertEqual(set(table), set(make_corpus.REGION_TRANSFORM_NUMBER))
+        for set_id, expected in self.EXPECTED.items():
+            for transform in expected:
+                with self.subTest(set_id=set_id, transform=transform["transform"]):
+                    self.assertIn(transform["transform"], table)
+
+    def test_the_five_deferred_ids_remain_unimplemented(self) -> None:
+        table = _c_region_transform_table()
+        for name in self.DEFERRED_IDS:
+            with self.subTest(transform=name):
+                self.assertEqual(table[name], 0)
+        # The two ids this phase did implement stay implemented.
+        self.assertEqual(table["cmc42_gfx"], 1)
+        self.assertEqual(table["cmc50_gfx"], 1)
+
+    def test_catalog_and_include_carry_the_deferred_records(self) -> None:
+        _, set_ids, records, _ = _parse_v3(CATALOG_V3.read_bytes())
+        text = CATALOG_V3_INCLUDE.read_text(encoding="utf-8")
+        block = re.search(
+            r"static const gn_mvs_catalog_region_transform "
+            r"gn_generated_region_transforms\[\]\s*=\s*\{(.*?)\};",
+            text, re.DOTALL)
+        self.assertIsNotNone(block)
+        include_rows = re.findall(
+            r"\{(\d+)u,\s*(\d+)u,\s*(\d+)u,\s*(TRANSFORM_REGION_[A-Z0-9_]+),\s*"
+            r"(\d+)u,\s*(0x[0-9a-f]+)u\}", block.group(1))
+        for set_id, expected in self.EXPECTED.items():
+            with self.subTest(set_id=set_id):
+                index = set_ids.index(set_id)
+                actual = [(ROLE_NAME_BY_ID[record["role"]],
+                           ROLE_NAME_BY_ID[record["source_role"]],
+                           REGION_NAME_BY_ID[record["transform"]],
+                           record["key"], record["size"])
+                          for record in records if record["set_index"] == index]
+                wanted = [(transform["role"], transform["source_role"],
+                           transform["transform"], transform["key"],
+                           transform["size"]) for transform in expected]
+                self.assertEqual(actual, wanted)
+                include = [(ROLE_NAME_BY_ID[int(role)],
+                            ROLE_NAME_BY_ID[int(source)],
+                            name[len("TRANSFORM_REGION_"):].lower(),
+                            int(key), int(size, 16))
+                           for set_index, role, source, name, key, size
+                           in include_rows if int(set_index) == index]
+                self.assertEqual(include, wanted)
+
+    def test_an_unknown_region_name_still_raises_corpus_error(self) -> None:
+        sizes = {"program": 0x200000, "sprites": 0x4000000, "fixed": 0x20000}
+        with self.assertRaises(make_corpus.CorpusError):
+            make_corpus.resolve_region_transforms(
+                "kof98", [{"role": "program", "transform": "kof98_typo"}], sizes)
 
 
 class GenerationControlTests(unittest.TestCase):

@@ -302,5 +302,27 @@
   "schema": "mvs-set-manifest/v3",
   "schema_version": 3,
   "set_id": "mslug3",
-  "transforms": []
+  "transforms": [
+    {
+      "key": 0,
+      "role": "program",
+      "size": 9437184,
+      "source_role": "program",
+      "transform": "sma_prot"
+    },
+    {
+      "key": 173,
+      "role": "sprites",
+      "size": 67108864,
+      "source_role": "sprites",
+      "transform": "cmc42_gfx"
+    },
+    {
+      "key": 0,
+      "role": "fixed",
+      "size": 524288,
+      "source_role": "sprites",
+      "transform": "sfix_generate_512k"
+    }
+  ]
 }

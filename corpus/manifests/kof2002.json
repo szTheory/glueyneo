@@ -260,5 +260,27 @@
   "schema": "mvs-set-manifest/v3",
   "schema_version": 3,
   "set_id": "kof2002",
-  "transforms": []
+  "transforms": [
+    {
+      "key": 0,
+      "role": "program",
+      "size": 5242880,
+      "source_role": "program",
+      "transform": "k2k2_prot"
+    },
+    {
+      "key": 236,
+      "role": "sprites",
+      "size": 67108864,
+      "source_role": "sprites",
+      "transform": "cmc50_gfx"
+    },
+    {
+      "key": 0,
+      "role": "audio_program",
+      "size": 131072,
+      "source_role": "audio_program",
+      "transform": "cmc50_m1"
+    }
+  ]
 }

@@ -1438,8 +1438,12 @@ static void check_loader(const char *path) {
             CHECK(catalog->sets[20].profile == GN_MVS_CATALOG_PROFILE_SHARED);
             CHECK(catalog->sets[5].placement_count == 190u);
             CHECK(catalog->sets[5].fill_count == 4u);
-            /* Sengoku 3 is the first declared protected board: the two
-             * ordered records load through the same generic path. */
+            /* Sengoku 3 is the first declared protected board; the four
+             * deferred boards declare their recognized-unimplemented
+             * transforms. Every record loads through the same generic path. */
+            static const char *const declared[] = {
+                "sengoku3", "kof98", "garou", "mslug3", "kof2002"};
+            static const size_t declared_counts[] = {2u, 1u, 3u, 3u, 3u};
             size_t sengoku = catalog->set_count;
             for (size_t set = 0u; set < catalog->set_count; ++set) {
                 if (strcmp(catalog->sets[set].set_id, "sengoku3") == 0) {
@@ -1448,13 +1452,16 @@ static void check_loader(const char *path) {
             }
             CHECK(sengoku < catalog->set_count);
             for (size_t set = 0u; set < catalog->set_count; ++set) {
-                if (set == sengoku) {
-                    CHECK(catalog->sets[set].region_transform_count == 2u);
-                    CHECK(catalog->sets[set].region_transforms != NULL);
-                    continue;
+                size_t expected = 0u;
+                for (size_t entry = 0u;
+                     entry < sizeof(declared) / sizeof(declared[0]); ++entry) {
+                    if (strcmp(catalog->sets[set].set_id, declared[entry]) == 0) {
+                        expected = declared_counts[entry];
+                    }
                 }
-                CHECK(catalog->sets[set].region_transforms == NULL);
-                CHECK(catalog->sets[set].region_transform_count == 0u);
+                CHECK(catalog->sets[set].region_transform_count == expected);
+                CHECK((catalog->sets[set].region_transforms == NULL) ==
+                      (expected == 0u));
             }
             if (sengoku < catalog->set_count &&
                 catalog->sets[sengoku].region_transforms != NULL) {
@@ -1650,14 +1657,21 @@ static void check_loader(const char *path) {
                     }
                 }
                 CHECK(sengoku < view->set_count);
+                static const char *const declared[] = {
+                    "sengoku3", "kof98", "garou", "mslug3", "kof2002"};
+                static const size_t declared_counts[] = {2u, 1u, 3u, 3u, 3u};
                 for (size_t set = 1u; set < view->set_count; ++set) {
-                    if (set == sengoku) {
-                        CHECK(view->sets[set].region_transform_count == 2u);
-                        CHECK(view->sets[set].region_transforms != NULL);
-                        continue;
+                    size_t expected = 0u;
+                    for (size_t entry = 0u;
+                         entry < sizeof(declared) / sizeof(declared[0]);
+                         ++entry) {
+                        if (strcmp(view->sets[set].set_id, declared[entry]) == 0) {
+                            expected = declared_counts[entry];
+                        }
                     }
-                    CHECK(view->sets[set].region_transforms == NULL);
-                    CHECK(view->sets[set].region_transform_count == 0u);
+                    CHECK(view->sets[set].region_transform_count == expected);
+                    CHECK((view->sets[set].region_transforms == NULL) ==
+                          (expected == 0u));
                 }
             }
             gn_mvs_set_catalog_file_dispose(loaded);

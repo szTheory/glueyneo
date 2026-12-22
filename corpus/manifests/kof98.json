@@ -296,5 +296,13 @@
   "schema": "mvs-set-manifest/v3",
   "schema_version": 3,
   "set_id": "kof98",
-  "transforms": []
+  "transforms": [
+    {
+      "key": 0,
+      "role": "program",
+      "size": 6291456,
+      "source_role": "program",
+      "transform": "kof98_prot"
+    }
+  ]
 }

@@ -75,7 +75,22 @@
       "display_name": "The King of Fighters 2002 (NGM-2650 ~ NGH-2650)",
       "profile": "generic",
       "declaration": "kof2002",
-      "c_table": "selected_kof2002_sources"
+      "c_table": "selected_kof2002_sources",
+      "transforms": [
+        {
+          "role": "program",
+          "transform": "k2k2_prot"
+        },
+        {
+          "role": "sprites",
+          "transform": "cmc50_gfx",
+          "key": 236
+        },
+        {
+          "role": "audio_program",
+          "transform": "cmc50_m1"
+        }
+      ]
     },
     {
       "set_id": "kof98",
@@ -83,7 +98,13 @@
       "display_name": "The King of Fighters '98 - The Slugfest / King of Fighters '98 - Dream Match Never Ends (NGM-2420)",
       "profile": "generic",
       "declaration": "kof98",
-      "c_table": "selected_kof98_sources"
+      "c_table": "selected_kof98_sources",
+      "transforms": [
+        {
+          "role": "program",
+          "transform": "kof98_prot"
+        }
+      ]
     },
     {
       "set_id": "magdrop3",
@@ -139,7 +160,24 @@
       "display_name": "Garou - Mark of the Wolves (NGM-2530)",
       "profile": "generic",
       "declaration": "garou",
-      "c_table": "selected_garou_sources"
+      "c_table": "selected_garou_sources",
+      "transforms": [
+        {
+          "role": "program",
+          "transform": "sma_prot"
+        },
+        {
+          "role": "sprites",
+          "transform": "cmc42_gfx",
+          "key": 6
+        },
+        {
+          "role": "fixed",
+          "source_role": "sprites",
+          "transform": "sfix_generate_512k",
+          "size": 524288
+        }
+      ]
     },
     {
       "set_id": "lbowling",
@@ -155,7 +193,24 @@
       "display_name": "Metal Slug 3 (NGM-2560)",
       "profile": "generic",
       "declaration": "mslug3",
-      "c_table": "selected_mslug3_sources"
+      "c_table": "selected_mslug3_sources",
+      "transforms": [
+        {
+          "role": "program",
+          "transform": "sma_prot"
+        },
+        {
+          "role": "sprites",
+          "transform": "cmc42_gfx",
+          "key": 173
+        },
+        {
+          "role": "fixed",
+          "source_role": "sprites",
+          "transform": "sfix_generate_512k",
+          "size": 524288
+        }
+      ]
     },
     {
       "set_id": "sengoku3",
