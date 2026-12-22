@@ -46,7 +46,7 @@ SOURCE_PATHS = (
 # source archive; its generated outputs are tracked and shipped instead.
 REPOSITORY_PATHS = SOURCE_PATHS + (
     ".github/workflows", "release-please-config.json", ".gitattributes", "corpus/source",
-    "tools")
+    "third_party/singlestep-m68000", "tools")
 TEST_SOURCE_PATHS = frozenset({
     "tests/cmake/test_state_test_metadata.py",
     "tests/consumers/CMakeLists.txt", "tests/consumers/check_package.py",
