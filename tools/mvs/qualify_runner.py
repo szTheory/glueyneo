@@ -47,6 +47,9 @@ MAX_SCRIPT_START_FRAME = 600
 MIN_SCRIPT_START_FRAME = 2
 MAX_SOUND_WINDOWS = 4
 MAX_SOUND_WINDOW_FRAMES = 120
+# Mirrors GN_MVS_INPUT_SUPPORTED_MASK: the 20 defined P1/P2/coin/start bits.
+INPUT_SUPPORTED_MASK = 0x000FFFFF
+SOUND_WINDOW_NAMES = frozenset({"music", "fire", "control", "release"})
 AUDIO_CAPACITY_FRAMES = 812
 MAX_SOUND_WINDOW_AUDIO_FRAMES = MAX_SOUND_WINDOW_FRAMES * AUDIO_CAPACITY_FRAMES
 IMPORT_TIMEOUT_SECONDS = 120
@@ -261,6 +264,18 @@ def validate_plan(plan: dict[str, Any]) -> None:
             raise PlanError("frame_inputs is not a bounded frame:mask list")
         if active is None:
             raise PlanError("frame_inputs requires active_frames")
+        previous_frame: int | None = None
+        for item in frame_inputs.split(","):
+            frame_text, _, mask_text = item.partition(":")
+            frame = int(frame_text)
+            mask = int(mask_text, 16)
+            if frame >= active:
+                raise PlanError("frame_inputs frames must lie inside active_frames")
+            if previous_frame is not None and frame <= previous_frame:
+                raise PlanError("frame_inputs frames must be strictly increasing")
+            if mask & ~INPUT_SUPPORTED_MASK:
+                raise PlanError("frame_inputs mask has unsupported bits")
+            previous_frame = frame
     captures = plan["capture_frames"]
     if captures is not None:
         if (not isinstance(captures, list) or not captures or
@@ -283,10 +298,16 @@ def validate_plan(plan: dict[str, Any]) -> None:
         if active is None:
             raise PlanError("sound_windows requires active_frames")
         for window in sound_windows.split(","):
-            _name, _, span = window.partition(":")
+            name, _, span = window.partition(":")
             first, _, last = span.partition("-")
-            if not 0 <= int(first) <= int(last) < active:
+            if name not in SOUND_WINDOW_NAMES:
+                raise PlanError("sound_windows name must be music, fire, "
+                                "control or release")
+            first_frame, last_frame = int(first), int(last)
+            if not 0 <= first_frame <= last_frame < active:
                 raise PlanError("sound_windows span is outside active_frames")
+            if last_frame - first_frame >= MAX_SOUND_WINDOW_FRAMES:
+                raise PlanError("sound_windows span exceeds the frame cap")
     if not _is_bool(plan["video_required"]) or not _is_bool(plan["audio_required"]):
         raise PlanError("video_required and audio_required must be booleans")
     if plan["video_required"] and active is not None and not captures:

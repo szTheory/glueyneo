@@ -320,6 +320,21 @@ class PlanValidationTests(unittest.TestCase):
                 with self.assertRaises(runner.PlanError):
                     runner.validate_plan(_plan(**override))
 
+    def test_plan_rejects_qualifier_only_grammar(self) -> None:
+        """WR-04: validate_plan applies the qualifier's window-name allowlist,
+        span cap, strictly-increasing in-range frame_inputs and input mask."""
+        for override in (
+            {"sound_windows": "effects:0-1"},
+            {"active_frames": 200, "capture_frames": [0],
+             "sound_windows": "music:0-120"},
+            {"frame_inputs": "1:0x0,0:0x0"},
+            {"frame_inputs": "0:0x0,2:0x0"},
+            {"frame_inputs": "0:0x100000"},
+        ):
+            with self.subTest(override=override):
+                with self.assertRaises(runner.PlanError):
+                    runner.validate_plan(_plan(**override))
+
     def test_attract_plan_is_valid(self) -> None:
         runner.validate_plan(_plan(
             active_frames=None, frame_inputs=None, capture_frames=None,
