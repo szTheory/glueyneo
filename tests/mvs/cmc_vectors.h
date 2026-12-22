@@ -21,6 +21,16 @@
 #define GN_CMC_VECTOR_CMC50_STRIDE 53u
 #define GN_CMC_VECTOR_CMC50_OFFSET 29u
 
+/* The positioned vector: a 512 KiB input generated from the documented
+ * formula and checked through its FNV-1a 64 checksum, so the high-order
+ * table lookups and the (rpos >> 16) invert term are exercised without
+ * 512 KiB of literal bytes. */
+#define GN_CMC_POSITIONED_BYTES 524288u
+#define GN_CMC_POSITIONED_STRIDE 59u
+#define GN_CMC_POSITIONED_OFFSET 23u
+#define GN_CMC_POSITIONED_KEY 0x5au
+#define GN_CMC_POSITIONED_FNV1A64 UINT64_C(0x393e30724d5808fd)
+
 static const uint8_t gn_cmc42_input[GN_CMC_VECTOR_BYTES] = {
     0x0b, 0x30, 0x55, 0x7a, 0x9f, 0xc4, 0xe9, 0x0e, 0x33, 0x58, 0x7d, 0xa2, 0xc7, 0xec, 0x11, 0x36,
     0x5b, 0x80, 0xa5, 0xca, 0xef, 0x14, 0x39, 0x5e, 0x83, 0xa8, 0xcd, 0xf2, 0x17, 0x3c, 0x61, 0x86,

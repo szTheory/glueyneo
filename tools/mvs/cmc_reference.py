@@ -27,6 +27,20 @@ DEFAULT_VECTORS = "tests/mvs/cmc_vectors.h"
 
 VECTOR_BYTES = 4096
 SFIX_BYTES = 128
+# A second, positioned vector large enough that the word index reaches the
+# high-order table lookups: 512 KiB is 0x20000 32-bit words, so the data-pass
+# index `(rpos >> 8) & 0xff` spans 0-255 and the `(rpos >> 16)` invert term
+# takes both values. Its expected output is pinned as a checksum rather than
+# 512 KiB of literal bytes; the independent implementation above is the
+# oracle and the self-test's index-expression controls prove the checksum
+# discriminates them.
+POSITIONED_BYTES = 0x80000
+POSITIONED_STRIDE = 59
+POSITIONED_OFFSET = 23
+POSITIONED_KEY = 0x5A
+FNV1A64_OFFSET = 0xCBF29CE484222325
+FNV1A64_PRIME = 0x100000001B3
+FNV1A64_MASK = 0xFFFFFFFFFFFFFFFF
 CMC42_KEY = 0xFE
 CMC50_KEY = 0x1E
 CMC42_STRIDE = 37
@@ -145,6 +159,11 @@ def _address(tables: dict[str, list[int]], rpos: int, key: int) -> int:
     return baser
 
 
+def _invert_term(tables: dict[str, list[int]], rpos: int) -> int:
+    return ((rpos >> 16) ^
+            tables["address_16_23_xor2"][(rpos >> 8) & 0xFF]) & 1
+
+
 def validate_geometry(size: int) -> int:
     """Return the 32-bit word count, failing closed on unsupported geometry."""
     if size == 0x3000000 or size == 0x6000000:
@@ -165,33 +184,42 @@ def _tables_for(chip: str, tables: dict[str, list[int]] | None = None) -> dict[s
     return {suffix: parsed[f"{prefix}_{suffix}"] for suffix in TABLE_SUFFIXES}
 
 
-def gfx_decrypt(chip: str, data: bytes, key: int,
-                tables: dict[str, list[int]] | None = None) -> bytes:
-    """Apply the pinned two-pass data and address permutation."""
+def _decrypt_with(tables: dict[str, list[int]], data: bytes, key: int,
+                  address=_address,
+                  invert_term=_invert_term) -> bytes:
+    """The pinned two-pass transform with replaceable index expressions.
+
+    ``address`` and ``invert_term`` are the only two places an index
+    expression can be mutated; the defaults are the pinned algorithm and the
+    self-test's controls differ only there.
+    """
     words = validate_geometry(len(data))
-    table = _tables_for(chip, tables)
     scratch = bytearray(len(data))
     for rpos in range(words):
         offset = 4 * rpos
         out0, out3 = _decrypt_pair(
-            table, rpos, data[offset], data[offset + 3],
+            tables, rpos, data[offset], data[offset + 3],
             "type0_t03", "type0_t12", "type1_t03", (rpos >> 8) & 1)
         scratch[offset] = out0
         scratch[offset + 3] = out3
-        invert = ((rpos >> 16) ^
-                  table["address_16_23_xor2"][(rpos >> 8) & 0xFF]) & 1
         out1, out2 = _decrypt_pair(
-            table, rpos, data[offset + 1], data[offset + 2],
-            "type0_t12", "type0_t03", "type1_t12", invert)
+            tables, rpos, data[offset + 1], data[offset + 2],
+            "type0_t12", "type0_t03", "type1_t12", invert_term(tables, rpos))
         scratch[offset + 1] = out1
         scratch[offset + 2] = out2
     result = bytearray(len(data))
     mask = words - 1
     for rpos in range(words):
-        source = 4 * (_address(table, rpos, key) & mask)
+        source = 4 * (address(tables, rpos, key) & mask)
         destination = 4 * rpos
         result[destination:destination + 4] = scratch[source:source + 4]
     return bytes(result)
+
+
+def gfx_decrypt(chip: str, data: bytes, key: int,
+                tables: dict[str, list[int]] | None = None) -> bytes:
+    """Apply the pinned two-pass data and address permutation."""
+    return _decrypt_with(_tables_for(chip, tables), data, key)
 
 
 def sfix(source: bytes, fixed_size: int) -> bytes:
@@ -209,8 +237,29 @@ def _sfix_permutation(index: int) -> int:
             ((~index & 8) >> 2) + ((index & 0x10) >> 4))
 
 
-def vector_input(stride: int, offset: int) -> bytes:
-    return bytes((i * stride + offset) & 0xFF for i in range(VECTOR_BYTES))
+def vector_input(stride: int, offset: int,
+                 size: int = VECTOR_BYTES) -> bytes:
+    return bytes((i * stride + offset) & 0xFF for i in range(size))
+
+
+def positioned_input() -> bytes:
+    return vector_input(POSITIONED_STRIDE, POSITIONED_OFFSET, POSITIONED_BYTES)
+
+
+def fnv1a64(data: bytes) -> int:
+    """64-bit FNV-1a, so a 512 KiB expectation fits one header constant."""
+    value = FNV1A64_OFFSET
+    for byte in data:
+        value ^= byte
+        value = (value * FNV1A64_PRIME) & FNV1A64_MASK
+    return value
+
+
+def positioned_checksum(tables: dict[str, list[int]] | None = None) -> int:
+    """The FNV-1a 64 checksum of the positioned vector's decrypted bytes."""
+    parsed = parse_tables(read_snapshot()) if tables is None else tables
+    decrypted = gfx_decrypt("cmc42", positioned_input(), POSITIONED_KEY, parsed)
+    return fnv1a64(decrypted)
 
 
 def vectors() -> dict[str, bytes]:
@@ -261,6 +310,17 @@ def render_vectors() -> bytes:
         f"#define GN_CMC_VECTOR_CMC42_OFFSET {CMC42_OFFSET}u",
         f"#define GN_CMC_VECTOR_CMC50_STRIDE {CMC50_STRIDE}u",
         f"#define GN_CMC_VECTOR_CMC50_OFFSET {CMC50_OFFSET}u",
+        "",
+        "/* The positioned vector: a 512 KiB input generated from the documented",
+        " * formula and checked through its FNV-1a 64 checksum, so the high-order",
+        " * table lookups and the (rpos >> 16) invert term are exercised without",
+        " * 512 KiB of literal bytes. */",
+        f"#define GN_CMC_POSITIONED_BYTES {POSITIONED_BYTES}u",
+        f"#define GN_CMC_POSITIONED_STRIDE {POSITIONED_STRIDE}u",
+        f"#define GN_CMC_POSITIONED_OFFSET {POSITIONED_OFFSET}u",
+        f"#define GN_CMC_POSITIONED_KEY 0x{POSITIONED_KEY:02x}u",
+        f"#define GN_CMC_POSITIONED_FNV1A64 "
+        f"UINT64_C(0x{positioned_checksum():016x})",
         "",
     ]
     for name in ("cmc42_input", "cmc42_expected", "cmc50_input",
@@ -334,6 +394,46 @@ def _mutant_byte_offset(tables: dict[str, list[int]], data: bytes,
     return bytes(result)
 
 
+def _address_high_byte_mutant(tables: dict[str, list[int]], rpos: int,
+                              key: int) -> int:
+    """Control: index address_8_15_xor1 with `baser >> 24`, not `baser >> 16`."""
+    baser = rpos ^ key
+    baser ^= tables["address_8_15_xor1"][(baser >> 24) & 0xFF] << 8
+    baser ^= tables["address_8_15_xor2"][baser & 0xFF] << 8
+    baser ^= tables["address_16_23_xor1"][baser & 0xFF] << 16
+    baser ^= tables["address_16_23_xor2"][(baser >> 8) & 0xFF] << 16
+    baser ^= tables["address_0_7_xor"][(baser >> 8) & 0xFF]
+    return baser
+
+
+def _invert_term_without_rpos_high(tables: dict[str, list[int]],
+                                   rpos: int) -> int:
+    """Control: drop the `(rpos >> 16)` term from the second invert."""
+    return tables["address_16_23_xor2"][(rpos >> 8) & 0xFF] & 1
+
+
+def _positioned_coverage(tables: dict[str, list[int]]) -> None:
+    """Prove the positioned vector reaches the indices the controls mutate.
+
+    Without this, an index-expression control could pass by coincidence at a
+    single index. Every assertion here is a property of the pinned algorithm
+    and the vector, not of a table value.
+    """
+    words = validate_geometry(POSITIONED_BYTES)
+    data_indices = {((rpos >> 8) & 0xFF) for rpos in range(words)}
+    if min(data_indices) != 0 or max(data_indices) != 0xFF:
+        raise ReferenceError(
+            "positioned vector does not span the data-pass index byte")
+    if not any((rpos >> 16) & 1 for rpos in range(words)):
+        raise ReferenceError(
+            "positioned vector never sets the rpos>>16 invert term")
+    address_indices = {(_address(tables, rpos, POSITIONED_KEY) >> 16) & 0xFF
+                       for rpos in range(words)}
+    if max(address_indices) < 1:
+        raise ReferenceError(
+            "positioned vector only ever indexes the address table at 0")
+
+
 def self_test() -> None:
     tables = parse_tables(read_snapshot())
     data = vectors()
@@ -354,6 +454,28 @@ def self_test() -> None:
             raise ReferenceError(f"mutation {label} still matches the vector")
     if sfix(cmc42_input, SFIX_BYTES) == data["sfix_expected"]:
         raise ReferenceError("sfix applied before the decrypt still matches")
+
+    # The positioned vector's index expressions are the only oracle for the
+    # high-order lookups, so a control that differs only in one expression
+    # must change its checksum.
+    table = _tables_for("cmc42", tables)
+    _positioned_coverage(table)
+    positioned = gfx_decrypt("cmc42", positioned_input(), POSITIONED_KEY, tables)
+    expected_checksum = fnv1a64(positioned)
+    if expected_checksum != positioned_checksum(tables):
+        raise ReferenceError("positioned checksum is not reproducible")
+    expression_mutants = {
+        "address-high-byte": _decrypt_with(
+            table, positioned_input(), POSITIONED_KEY,
+            address=_address_high_byte_mutant),
+        "invert-without-rpos-high": _decrypt_with(
+            table, positioned_input(), POSITIONED_KEY,
+            invert_term=_invert_term_without_rpos_high),
+    }
+    for label, mutant in expression_mutants.items():
+        if fnv1a64(mutant) == expected_checksum:
+            raise ReferenceError(
+                f"index-expression mutation {label} still matches the vector")
 
 
 def display_path(path: Path) -> str:
