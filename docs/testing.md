@@ -2165,6 +2165,56 @@ non-canonical receipt and malformed JSON. The gate adds no new state contract;
 it proves the existing fresh-process, two-instance, GNST and GNSV suites at this
 head.
 
+### Phase 27 protected-board gate
+
+Measured at source revision `f35fd64c` on 2026-12-22; the only later change is
+this documentation subsection and its rights rebind, which do not touch runtime
+or generated code. The gate set and outcomes:
+
+- `ctest --preset owned-debug-isolated --no-tests=error -L mvs
+  --output-on-failure`: 44 of 44 cases passed (822.25 s of case time, 431.88 s
+  wall clock). The label inventory still has exactly 44 names.
+- `python3 -m unittest tests.mvs.test_corpus_manifest
+  tests.mvs.test_corpus_protection tests.mvs.test_corpus_run`: 92 tests passed.
+- `python3 tests/sdk/test_matrix_evidence.py`: 24 tests passed. It is run as a
+  script because it imports the adjacent `tests/sdk/controls.py`.
+- `python3 tools/mvs/make_corpus.py verify --oracle-config
+  corpus/sets-oracle-v1.json`: pass; the v3 catalog digest is
+  `a149086de0feca2aa249e66c2a82da83ca3c62e022398ed698a9fecd85f065be` and the
+  frozen v2 catalog digest is
+  `0a5308150bffba018d3f3121676889232846bcca78dad4a230ca91242eb38974`.
+- `python3 tools/mvs/make_cmc_tables.py --check
+  corpus/generated/neogeo_cmc_tables.h`, `python3 tools/mvs/cmc_reference.py
+  --check tests/mvs/cmc_vectors.h` and `--self-test`: pass.
+- `python3 tools/public_content.py --root . --history-base <origin/main>`:
+  pass, 186 inventory items, zero findings.
+- `python3 -m unittest tests.workflow.test_public_content`: 39 tests passed.
+- `python3 tools/verify_playable.py --check-docs`: pass, with the documented
+  `unverifiable-history` notes for pre-squash rows.
+- `python3 tools/verify_playable.py --history-allowlist ci --base origin/main`:
+  pass; it tolerates the rights-manifest row rebind against the current
+  inventory item. The plain `check` form cannot regenerate the allowlist in this
+  checkout because an unrelated history-absent row needs the existing allowlist
+  (the same limitation recorded for plan 27-03); the pin is still proven by the
+  `ci` delta and by `--check-docs`.
+- `python3 -m unittest tests.consumers.test_release_consumer`: 43 tests passed.
+- `git rev-list --count 93f64970..HEAD -- src/mvs src/instance.c
+  include/glueyneo`: 0. The native core, instance code and public media caps are
+  unchanged in this phase.
+
+The phase proves: both CMC42 and CMC50 graphics decrypts and the generated fixed
+layer match an independent reference on synthetic vectors; Sengoku 3 imports,
+loads and runs through the generic pipeline with the v3 catalog, with its
+bounded receipt and fixed-layer check preserved privately; the four deferred
+boards fail closed with `transform_unsupported`; the runtime has no set-id
+branch; and the existing regressions are unchanged.
+
+Explicit limits: agreement with MAME is source provenance, not hardware truth;
+this phase makes no breadth or playability claim; KOF98, SMA/Garou/Metal Slug 3
+and K2K2 remain unadmitted; CMC50 M1, 512 KiB fixed-layer banking and the two
+special CMC region sizes remain recognized-unimplemented; and no new instruction
+family or title outcome beyond the admitted protected board is claimed.
+
 ### SingleStepTests/m68000 comparison (test-only, MAME-derived)
 
 The pinned MIT `SingleStepTests/m68000` subset under
