@@ -83,6 +83,55 @@ uint32_t gn_mvs_transform_span(uint32_t id) {
     return transform == NULL ? 0u : transform->span;
 }
 
+/* The region-transform table is separate from the placement table. Only
+ * `sfix_generate` is implemented here; every other named id is recognized so
+ * the importer can fail closed with its distinct transform-unsupported
+ * outcome instead of treating it as an unknown id. */
+typedef struct {
+    const char *name;
+    uint32_t id;
+    int implemented;
+} named_region_transform;
+
+static const named_region_transform named_region_transforms[] = {
+    {"cmc42_gfx", GN_MVS_REGION_TRANSFORM_CMC42_GFX, 0},
+    {"cmc50_gfx", GN_MVS_REGION_TRANSFORM_CMC50_GFX, 0},
+    {"sfix_generate", GN_MVS_REGION_TRANSFORM_SFIX_GENERATE, 1},
+    {"sfix_generate_512k", GN_MVS_REGION_TRANSFORM_SFIX_GENERATE_512K, 0},
+    {"kof98_prot", GN_MVS_REGION_TRANSFORM_KOF98_PROT, 0},
+    {"sma_prot", GN_MVS_REGION_TRANSFORM_SMA_PROT, 0},
+    {"k2k2_prot", GN_MVS_REGION_TRANSFORM_K2K2_PROT, 0},
+    {"cmc50_m1", GN_MVS_REGION_TRANSFORM_CMC50_M1, 0},
+};
+
+static const named_region_transform *named_region_transform_lookup(uint32_t id) {
+    for (size_t index = 0u;
+         index < CATALOG_COUNT(named_region_transforms); ++index) {
+        if (named_region_transforms[index].id == id)
+            return &named_region_transforms[index];
+    }
+    return NULL;
+}
+
+uint32_t gn_mvs_region_transform_id(const char *name) {
+    if (name == NULL) return GN_MVS_REGION_TRANSFORM_UNKNOWN;
+    for (size_t index = 0u;
+         index < CATALOG_COUNT(named_region_transforms); ++index) {
+        if (strcmp(named_region_transforms[index].name, name) == 0)
+            return named_region_transforms[index].id;
+    }
+    return GN_MVS_REGION_TRANSFORM_UNKNOWN;
+}
+
+int gn_mvs_region_transform_known(uint32_t id) {
+    return named_region_transform_lookup(id) != NULL;
+}
+
+int gn_mvs_region_transform_implemented(uint32_t id) {
+    const named_region_transform *transform = named_region_transform_lookup(id);
+    return transform != NULL && transform->implemented;
+}
+
 const gn_mvs_set_catalog *gn_mvs_set_catalog_builtin(void) {
     return &gn_generated_catalog;
 }

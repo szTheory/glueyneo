@@ -373,6 +373,8 @@ static void check_transforms(void) {
     CHECK(!gn_mvs_transform_implemented(GN_MVS_TRANSFORM_UNKNOWN));
 }
 
+static void check_region_transforms(void);
+
 static void check_contract(void) {
     static const struct {
         const char *name;
@@ -453,6 +455,7 @@ static void check_contract(void) {
     free(bios_zip);
     for (size_t index = 0u; index < 9u; ++index) free(game_payloads[index]);
     for (size_t index = 0u; index < 3u; ++index) free(bios_payloads[index]);
+    check_region_transforms();
 }
 
 static uint32_t get32be(const uint8_t *p) {
@@ -815,6 +818,184 @@ static void check_word32_swap(void) {
     CHECK(odd_destination.status == GN_MVS_ARCHIVE_MALFORMED);
     gn_mvs_archive_result_dispose(&odd_destination);
 }
+
+enum {
+    REGION_FIXED_BYTES = 0x20000u,
+    REGION_SPRITE_BYTES = 4096u,
+    REGION_FIXED_TAIL = 128u
+};
+
+/* Build the same two-set catalog shape as make_placement_catalog, but with a
+ * fixed (role 3) and sprite (role 6) region and a declared region-transform
+ * list. The BIOS roles keep their required sizes. */
+static void make_region_catalog(
+    gn_mvs_catalog_member *game_member,
+    const gn_mvs_catalog_placement *placements, size_t placement_count,
+    uint32_t sprite_region,
+    const gn_mvs_catalog_region_transform *region_transforms,
+    size_t region_transform_count,
+    gn_mvs_catalog_member *bios_members,
+    const gn_mvs_catalog_member *const *bios_ptrs,
+    gn_mvs_catalog_set sets[2], gn_mvs_catalog_index index[4],
+    gn_mvs_set_catalog *catalog) {
+    make_placement_catalog(game_member, placements, placement_count, 0u,
+                           bios_members, bios_ptrs, sets, index, catalog);
+    sets[0].region_size[2] = REGION_FIXED_BYTES; /* role 3 fixed */
+    sets[0].region_size[5] = sprite_region;      /* role 6 sprites */
+    sets[0].region_transforms = region_transforms;
+    sets[0].region_transform_count = region_transform_count;
+}
+
+/* Independently written sfix permutation. It mirrors the pinned MAME rule but
+ * is authored here so the module is checked against a second implementation,
+ * not against itself. */
+static void sfix_reference(const uint8_t *source, uint32_t source_size,
+                           uint8_t *fixed, uint32_t fixed_size) {
+    const uint8_t *tail = source + (source_size - fixed_size);
+    for (uint32_t i = 0u; i < fixed_size; ++i) {
+        const uint32_t source_index =
+            (i & ~UINT32_C(0x1f)) + ((i & UINT32_C(7)) << 2) +
+            ((~i & UINT32_C(8)) >> 2) + ((i & UINT32_C(0x10)) >> 4);
+        fixed[i] = tail[source_index];
+    }
+}
+
+/* A synthetic protected set proves the region-transform pipeline end to end:
+ * a copy placement fills the sprite region, one sfix_generate descriptor
+ * generates the fixed layer from the sprite tail, and the bundle carries the
+ * exact 32-byte-block permutation. No private ROM bytes are used. */
+static void check_region_transforms(void) {
+    static uint8_t sprite_payload[REGION_SPRITE_BYTES];
+    static uint8_t bios_payloads[3][REGION_FIXED_BYTES];
+    fill_payload(sprite_payload, REGION_SPRITE_BYTES, 0x51u);
+    for (size_t index = 0u; index < 3u; ++index)
+        fill_payload(bios_payloads[index], REGION_FIXED_BYTES,
+                     0x71u + (uint32_t)index);
+    char sprite_sha1[41];
+    sha1_of(sprite_payload, REGION_SPRITE_BYTES, sprite_sha1);
+    char bios_sha1[3][41];
+    for (size_t index = 0u; index < 3u; ++index)
+        sha1_of(bios_payloads[index], REGION_FIXED_BYTES, bios_sha1[index]);
+    gn_mvs_catalog_member bios_members[3] = {
+        {"sp-s2.sp1", REGION_FIXED_BYTES, 1u, 0u, GN_MVS_TRANSFORM_COPY,
+         crc_of(bios_payloads[0], REGION_FIXED_BYTES), bios_sha1[0]},
+        {"sm1.sm1", REGION_FIXED_BYTES, 7u, 0u, GN_MVS_TRANSFORM_COPY,
+         crc_of(bios_payloads[1], REGION_FIXED_BYTES), bios_sha1[1]},
+        {"000-lo.lo", REGION_FIXED_BYTES, 8u, 0u, GN_MVS_TRANSFORM_COPY,
+         crc_of(bios_payloads[2], REGION_FIXED_BYTES), bios_sha1[2]},
+    };
+    const gn_mvs_catalog_member *bios_ptrs[3] = {
+        &bios_members[0], &bios_members[1], &bios_members[2]};
+    zip_member bios_entries[3] = {
+        {"sp-s2.sp1", bios_payloads[0], REGION_FIXED_BYTES},
+        {"sm1.sm1", bios_payloads[1], REGION_FIXED_BYTES},
+        {"000-lo.lo", bios_payloads[2], REGION_FIXED_BYTES}};
+    gn_mvs_catalog_member game_member = {
+        "sprites.bin", REGION_SPRITE_BYTES, 6u, 0u, GN_MVS_TRANSFORM_COPY,
+        crc_of(sprite_payload, REGION_SPRITE_BYTES), sprite_sha1};
+    zip_member game_entry = {"sprites.bin", sprite_payload,
+                             REGION_SPRITE_BYTES};
+    gn_mvs_catalog_placement placements[1] = {
+        {0u, 0u, REGION_SPRITE_BYTES, 0u, GN_MVS_TRANSFORM_COPY}};
+    gn_mvs_catalog_region_transform transforms[1];
+    gn_mvs_catalog_set sets[2];
+    gn_mvs_catalog_index index[4];
+    gn_mvs_set_catalog catalog;
+
+    /* Case 1: one sfix_generate descriptor generates the fixed layer from the
+     * last 128 bytes of the sprite region. */
+    transforms[0] = (gn_mvs_catalog_region_transform){
+        0u, 3u, 6u, GN_MVS_REGION_TRANSFORM_SFIX_GENERATE, 0u,
+        REGION_FIXED_TAIL};
+    make_region_catalog(&game_member, placements, 1u, REGION_SPRITE_BYTES,
+                        transforms, 1u, bios_members, bios_ptrs, sets, index,
+                        &catalog);
+    gn_mvs_archive_result generated = normalize_one(&catalog, &game_entry,
+                                                    bios_entries);
+    CHECK(generated.status == GN_MVS_ARCHIVE_OK);
+    if (generated.status == GN_MVS_ARCHIVE_OK) {
+        size_t region_size = 0u;
+        const uint8_t *fixed = bundle_region(generated.bytes, generated.size,
+                                             3u, &region_size);
+        CHECK(fixed != NULL && region_size == REGION_FIXED_BYTES);
+        if (fixed != NULL) {
+            uint8_t expected[REGION_FIXED_TAIL];
+            sfix_reference(sprite_payload, REGION_SPRITE_BYTES, expected,
+                           REGION_FIXED_TAIL);
+            CHECK(memcmp(fixed, expected, REGION_FIXED_TAIL) == 0);
+            int remainder_zero = 1;
+            for (size_t byte = REGION_FIXED_TAIL; byte < REGION_FIXED_BYTES;
+                 ++byte) {
+                if (fixed[byte] != 0u) {
+                    remainder_zero = 0;
+                    break;
+                }
+            }
+            CHECK(remainder_zero);
+        }
+        size_t sprite_size = 0u;
+        const uint8_t *sprites = bundle_region(generated.bytes, generated.size,
+                                               6u, &sprite_size);
+        CHECK(sprites != NULL && sprite_size == REGION_SPRITE_BYTES);
+        if (sprites != NULL)
+            CHECK(memcmp(sprites, sprite_payload, REGION_SPRITE_BYTES) == 0);
+    }
+    gn_mvs_archive_result_dispose(&generated);
+
+    /* Case 2: the no-descriptor control leaves the fixed region zero. */
+    make_region_catalog(&game_member, placements, 1u, REGION_SPRITE_BYTES,
+                        NULL, 0u, bios_members, bios_ptrs, sets, index,
+                        &catalog);
+    gn_mvs_archive_result control = normalize_one(&catalog, &game_entry,
+                                                  bios_entries);
+    CHECK(control.status == GN_MVS_ARCHIVE_OK);
+    if (control.status == GN_MVS_ARCHIVE_OK) {
+        size_t region_size = 0u;
+        const uint8_t *fixed = bundle_region(control.bytes, control.size, 3u,
+                                             &region_size);
+        CHECK(fixed != NULL && region_size == REGION_FIXED_BYTES);
+        if (fixed != NULL) {
+            int all_zero = 1;
+            for (size_t byte = 0u; byte < REGION_FIXED_BYTES; ++byte) {
+                if (fixed[byte] != 0u) {
+                    all_zero = 0;
+                    break;
+                }
+            }
+            CHECK(all_zero);
+        }
+    }
+    gn_mvs_archive_result_dispose(&control);
+
+    /* Case 3: a 32-byte descriptor writes only its first 32 bytes. */
+    transforms[0].size = 32u;
+    make_region_catalog(&game_member, placements, 1u, REGION_SPRITE_BYTES,
+                        transforms, 1u, bios_members, bios_ptrs, sets, index,
+                        &catalog);
+    gn_mvs_archive_result short_size = normalize_one(&catalog, &game_entry,
+                                                     bios_entries);
+    CHECK(short_size.status == GN_MVS_ARCHIVE_OK);
+    if (short_size.status == GN_MVS_ARCHIVE_OK) {
+        size_t region_size = 0u;
+        const uint8_t *fixed = bundle_region(short_size.bytes, short_size.size,
+                                             3u, &region_size);
+        CHECK(fixed != NULL && region_size == REGION_FIXED_BYTES);
+        if (fixed != NULL) {
+            uint8_t expected[32];
+            sfix_reference(sprite_payload, REGION_SPRITE_BYTES, expected, 32u);
+            CHECK(memcmp(fixed, expected, 32u) == 0);
+            int remainder_zero = 1;
+            for (size_t byte = 32u; byte < REGION_FIXED_BYTES; ++byte) {
+                if (fixed[byte] != 0u) {
+                    remainder_zero = 0;
+                    break;
+                }
+            }
+            CHECK(remainder_zero);
+        }
+    }
+    gn_mvs_archive_result_dispose(&short_size);
+}
 #endif
 
 #if !defined(MVS_IMPORT_TEST_IDENTITIES)
@@ -1059,7 +1240,7 @@ static void check_index_and_probe(void) {
             game_set_ids[index_value], GN_MVS_CATALOG_PROFILE_GENERIC, 1u,
             (uint16_t)index_value, &game_members[index_value],
             {0x20000u, PAYLOAD, 0u, 0u, 0u, 0u, 0x20000u, 0x20000u},
-            NULL, 0u, NULL, 0u};
+            NULL, 0u, NULL, 0u, NULL, 0u};
         index[index_value] = (gn_mvs_catalog_index){
             PAYLOAD, game_members[index_value].crc,
             (uint16_t)index_value, 0u};
@@ -1082,7 +1263,7 @@ static void check_index_and_probe(void) {
     sets[GAME_COUNT] = (gn_mvs_catalog_set){
         "shared", GN_MVS_CATALOG_PROFILE_SHARED, 3u, (uint16_t)GAME_COUNT,
         bios_members, {0x20000u, 0u, 0u, 0u, 0u, 0u, 0x20000u, 0x20000u},
-        NULL, 0u, NULL, 0u};
+        NULL, 0u, NULL, 0u, NULL, 0u};
     for (size_t left = 0u; left < GAME_COUNT + 3u; ++left) {
         for (size_t right = left + 1u; right < GAME_COUNT + 3u; ++right) {
             gn_mvs_catalog_index *a = &index[left];
@@ -1153,12 +1334,12 @@ static void check_index_and_probe(void) {
             "probe", GN_MVS_CATALOG_PROFILE_GENERIC, (uint16_t)alias_count,
             0u, aliases,
             {0x20000u, PAYLOAD, 0u, 0u, 0u, 0u, 0x20000u, 0x20000u},
-            NULL, 0u, NULL, 0u};
+            NULL, 0u, NULL, 0u, NULL, 0u};
         probe_sets[1] = (gn_mvs_catalog_set){
             "shared", GN_MVS_CATALOG_PROFILE_SHARED, 3u, (uint16_t)alias_count,
             bios_members,
             {0x20000u, 0u, 0u, 0u, 0u, 0u, 0x20000u, 0x20000u},
-            NULL, 0u, NULL, 0u};
+            NULL, 0u, NULL, 0u, NULL, 0u};
         for (size_t left = 0u; left < alias_count + 3u; ++left) {
             for (size_t right = left + 1u; right < alias_count + 3u; ++right) {
                 gn_mvs_catalog_index *a = &alias_index[left];

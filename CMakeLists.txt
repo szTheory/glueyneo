@@ -187,7 +187,8 @@ glueyneo_apply_sdk_sanitizer(glueyneo_mvs_zlib)
 add_library(glueyneo_mvs_archive STATIC
   src/host/mvs_archive.c
   src/host/mvs_set_catalog.c
-  src/host/mvs_set_catalog_file.c)
+  src/host/mvs_set_catalog_file.c
+  src/host/neogeo_cmc.c)
 target_compile_features(glueyneo_mvs_archive PRIVATE c_std_17)
 target_include_directories(glueyneo_mvs_archive PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/third_party/zlib
@@ -879,7 +880,8 @@ if(GLUEYNEO_BUILD_TESTS)
   add_library(glueyneo_mvs_archive_test STATIC
     src/host/mvs_archive.c
     src/host/mvs_set_catalog.c
-    src/host/mvs_set_catalog_file.c)
+    src/host/mvs_set_catalog_file.c
+    src/host/neogeo_cmc.c)
   target_include_directories(glueyneo_mvs_archive_test PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/zlib
     ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -1086,7 +1088,8 @@ if(GLUEYNEO_BUILD_TESTS)
   # identities. Compile a test-only copy into mvs_test; tools and installed
   # targets continue to link the production archive library above.
   target_sources(mvs_test PRIVATE src/host/mvs_archive.c
-    src/host/mvs_set_catalog.c src/host/mvs_set_catalog_file.c)
+    src/host/mvs_set_catalog.c src/host/mvs_set_catalog_file.c
+    src/host/neogeo_cmc.c)
   target_sources(mvs_test PRIVATE tests/fixture/public_guest.c)
   target_include_directories(mvs_test PRIVATE
     src third_party/libretro third_party/zlib third_party/chips)
@@ -1186,7 +1189,7 @@ if(GLUEYNEO_BUILD_TESTS)
   # proves the sorted index, probe budget and fail-closed parser.
   add_executable(mvs_catalog_contract_test tests/mvs/test_mvs_catalog.c
     src/host/mvs_archive.c src/host/mvs_set_catalog.c
-    src/host/mvs_set_catalog_file.c)
+    src/host/mvs_set_catalog_file.c src/host/neogeo_cmc.c)
   target_include_directories(mvs_catalog_contract_test PRIVATE
     src src/host include third_party/zlib corpus/generated)
   target_compile_features(mvs_catalog_contract_test PRIVATE c_std_17)
@@ -1197,7 +1200,7 @@ if(GLUEYNEO_BUILD_TESTS)
     C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
   add_executable(mvs_catalog_loader_test tests/mvs/test_mvs_catalog.c
     src/host/mvs_archive.c src/host/mvs_set_catalog.c
-    src/host/mvs_set_catalog_file.c)
+    src/host/mvs_set_catalog_file.c src/host/neogeo_cmc.c)
   target_include_directories(mvs_catalog_loader_test PRIVATE
     src src/host include third_party/zlib)
   target_compile_features(mvs_catalog_loader_test PRIVATE c_std_17)
@@ -1306,7 +1309,7 @@ if(GLUEYNEO_BUILD_TESTS)
 
   add_executable(mvs_import_fuzz tests/mvs/fuzz_import.c tools/mvs/mvs_import.c
     src/host/mvs_archive.c src/host/mvs_set_catalog.c
-    src/host/mvs_set_catalog_file.c)
+    src/host/mvs_set_catalog_file.c src/host/neogeo_cmc.c)
   target_compile_features(mvs_import_fuzz PRIVATE c_std_17)
   target_compile_definitions(mvs_import_fuzz PRIVATE MVS_IMPORT_NO_MAIN
     MVS_IMPORT_TEST_IDENTITIES GLUEYNEO_SDK_TEST_HOOKS)

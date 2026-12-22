@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "mvs_archive.h"
 #include "mvs_set_catalog.h"
+#include "neogeo_cmc.h"
 #include "glueyneo/glueyneo.h"
 #include <zlib.h>
 
@@ -1155,6 +1156,80 @@ static int source_image_write(const gn_mvs_catalog_set *set,
                             regions, failure_role);
 }
 
+/* Validate the whole region-transform list before applying any of it. A
+ * later defect must prevent every earlier transform, so this pass writes no
+ * byte. A recognized-unimplemented id is its own media outcome; an unknown
+ * id, a bad role, key, size, duplicate target or geometry is malformed. */
+static int region_transforms_validate(const gn_mvs_catalog_set *set,
+                                      gn_mvs_archive_role *failure_role) {
+    if (set->region_transform_count == 0u) return IMPORT_OK;
+    if (set->region_transforms == NULL ||
+        set->region_transform_count > GN_MVS_CATALOG_MAX_REGION_TRANSFORMS)
+        return IMPORT_MALFORMED;
+    for (size_t index = 0u; index < set->region_transform_count; ++index) {
+        const gn_mvs_catalog_region_transform *transform =
+            &set->region_transforms[index];
+        const uint32_t role = transform->role;
+        const uint32_t source_role = transform->source_role;
+        if (failure_role != NULL) *failure_role = (gn_mvs_archive_role)role;
+        if (role == 0u || role > SELECTED_ROLE_MAX ||
+            source_role == 0u || source_role > SELECTED_ROLE_MAX ||
+            role == source_role)
+            return IMPORT_MALFORMED;
+        if (set->region_size[role - 1u] == 0u ||
+            set->region_size[source_role - 1u] == 0u)
+            return IMPORT_MALFORMED;
+        for (size_t prior = 0u; prior < index; ++prior) {
+            if (set->region_transforms[prior].role == transform->role)
+                return IMPORT_MALFORMED;
+        }
+        if (!gn_mvs_region_transform_known(transform->transform))
+            return IMPORT_MALFORMED;
+        if (!gn_mvs_region_transform_implemented(transform->transform))
+            return IMPORT_TRANSFORM_UNSUPPORTED;
+        if (transform->size == 0u ||
+            (transform->size & UINT32_C(0x1f)) != 0u ||
+            transform->size > set->region_size[source_role - 1u] ||
+            transform->size > set->region_size[role - 1u])
+            return IMPORT_MALFORMED;
+        if (transform->transform == GN_MVS_REGION_TRANSFORM_SFIX_GENERATE &&
+            transform->key != 0u)
+            return IMPORT_MALFORMED;
+    }
+    return IMPORT_OK;
+}
+
+/* Apply every validated descriptor once, in declared order. The source is
+ * read-only; the transform writes the target region in place. No member
+ * placement can express or trigger these writes. */
+static int region_transforms_apply(
+    const gn_mvs_catalog_set *set,
+    uint8_t *const regions[SELECTED_ROLE_MAX + 1u],
+    gn_mvs_archive_role *failure_role) {
+    if (set == NULL) return IMPORT_MALFORMED;
+    const int validation = region_transforms_validate(set, failure_role);
+    if (validation != IMPORT_OK) return validation;
+    for (size_t index = 0u; index < set->region_transform_count; ++index) {
+        const gn_mvs_catalog_region_transform *transform =
+            &set->region_transforms[index];
+        uint8_t *target = regions[transform->role];
+        const uint8_t *source = regions[transform->source_role];
+        if (failure_role != NULL)
+            *failure_role = (gn_mvs_archive_role)transform->role;
+        if (target == NULL || source == NULL) return IMPORT_MALFORMED;
+        if (transform->transform == GN_MVS_REGION_TRANSFORM_SFIX_GENERATE) {
+            if (gn_neogeo_sfix_generate(
+                    source, set->region_size[transform->source_role - 1u],
+                    target, transform->size) != 0)
+                return IMPORT_MALFORMED;
+        } else {
+            /* Validation rejects every other id, so this is unreachable. */
+            return IMPORT_MALFORMED;
+        }
+    }
+    return IMPORT_OK;
+}
+
 static int source_image_matches(const gn_mvs_catalog_set *set,
                                 uint16_t member_index,
                                 const gn_mvs_catalog_member *member,
@@ -1802,6 +1877,10 @@ static int normalize_selected_profile(
             goto selected_fail;
         }
     }
+    /* Region transforms run once over whole roles after every member is
+     * written and before the bundle is published, in declared order. */
+    status = region_transforms_apply(set, regions, failure_role);
+    if (status != IMPORT_OK) goto selected_fail;
     put32(bundle + 4u, GNMV_VERSION_Y_ZOOM);
     put32(bundle + 12u, output_count);
     *out_bundle = bundle; *out_size = output_size;
