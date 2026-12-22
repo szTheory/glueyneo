@@ -176,6 +176,10 @@ def check_family_map(executable: Path, baseline: Path, committed: Path | None,
             for key in ("families", "patterns", "ranges"):
                 require(committed_document.get(key) == document.get(key),
                         f"committed family map {key} differs from the registry")
+            # The committed provenance must track the same source identity, not
+            # only the table; a cpu.c-only change would otherwise leave it stale.
+            require(committed_document.get("source") == document.get("source"),
+                    "committed family map source identity differs from the current cpu.c")
 
 
 def run_family_matrix(arguments: list[str], cwd: Path) -> subprocess.CompletedProcess:
