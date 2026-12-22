@@ -455,12 +455,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/fixture/rights-manifest.json",
-      "sha256": "a8e38f37ba9bbeaeed640ba0d4d38aa7a0ddca7a1af3e5725f0c5f18d7a737a3",
+      "sha256": "8a5f745b0b6f86386b2578d979fc0908e9fa95aa1c70db2121262d0780a6b0e8",
       "bytes": 62770,
       "kind": "fixture-rights-manifest",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "d958e2e7bfa2c3ef64bd7a53b37a22ddafb00b15",
+      "source_revision": "8b14f002efd86866bda0b8c51ed5fcb4348a2d78",
       "provenance": "Original Glueyneo public fixture source, assertion, generated artifact identity, and affirmative rights record, with current save, Phase 08 ZIP adapter/loading-matrix, Phase 09 LB2 validator/docs, Phase 10 README, docs/first-play, docs/releasing, docs/testing and public-content rows, CI, source-documentation fingerprints, the Phase 17 provider load-route source rows, the Phase 18 provider play-path and rebound identity rows, the Phase 19 provider snapshot, save-topology, checked-lifecycle and stock-media source rows, the Phase 21 installed delivery, integration guide and claims-matrix rows, the Phase 21 sanitizer-control and provider-link rows, the additive libfuturo ABI transcription provenance section, and the Phase 22 frontend fuzz-lane and 14-case inventory rows, and the Phase 22 corpus-ownership and PR-only exclusion rows, and the Phase 22 release-concurrency, cancellation, and synthetic-lane contract rows, and the Phase 22 measured-throughput documentation row, and the Phase 22 review-repair source rows, and the Phase 22 pin-only post-squash history-allowlist tolerance, and the Phase 22 outer-rights checked-head fallback, and the Phase 23 corpus inventory, aggregate, baseline and 44-name lane rows, the Phase 24 v2 baseline, generic-cap and delta evidence rows, the Phase 24 plan-08 timed-slice measurement row, and the plan-08 rerun baseline record",
       "notice": "LICENSE"
     },
@@ -1871,6 +1871,138 @@ file, in addition to fixture recipes with separate provenance.
       "source_revision": "af9895272b256278b90a72db43d5db049f2d3073",
       "provenance": "original Glueyneo corpus test fixture",
       "notice": "LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/LICENSE",
+      "sha256": "9b9e332ee11019f131e945d40e20ab0c48b52921754dc03fe62cc85b579e6c61",
+      "bytes": 1072,
+      "kind": "dependency-notice",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/PROVENANCE.md",
+      "sha256": "268dc9cb6d38d0d88ab4bbe001cb48bea6186c216fd2fabe9d24dd1fe100195e",
+      "bytes": 3333,
+      "kind": "dependency-provenance",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "a7034c6ae57cf369efb32b10a8a9600cd9cf9430",
+      "provenance": "original Glueyneo provenance for SingleStepTests/m68000 commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/decode.py",
+      "sha256": "ff1302cd475840765c5afa86563c90c42bce47a6684c208b7f2df1efed1e827b",
+      "bytes": 3937,
+      "kind": "test-tool",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/v1/MOVE.b.json.bin",
+      "sha256": "b4400d361e6ef1f6dada70c613e95039161ad8142dfcb64b5cfa27bd5ee24959",
+      "bytes": 1025934,
+      "kind": "test-fixture",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/v1/MOVE.w.json.bin",
+      "sha256": "11c25e839789cb3902d12c0901b707fc5d039008424013375a03d6216efdf653",
+      "bytes": 1464661,
+      "kind": "test-fixture",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/v1/MOVE.l.json.bin",
+      "sha256": "5b3c5b8de96ca76bfc2b12033541f31048d12a17172f6f286f59314450e8cc15",
+      "bytes": 1516956,
+      "kind": "test-fixture",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/v1/TST.b.json.bin",
+      "sha256": "289681ae49b0a58b412663488c288bade03748638399aeeb4ed8fdd64d17dc2d",
+      "bytes": 893652,
+      "kind": "test-fixture",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/v1/CLR.b.json.bin",
+      "sha256": "7f6d569ed57b5bf3e57e422802bb256884f2290e641ca5e6279376e5ee23170c",
+      "bytes": 944546,
+      "kind": "test-fixture",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/v1/BCHG.json.bin",
+      "sha256": "a5508b0dda62f57553e7d4d7a4cb6fd2cf1f16c27d8beb883a6978853ed3a285",
+      "bytes": 964311,
+      "kind": "test-fixture",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/v1/BTST.json.bin",
+      "sha256": "085509a4341a447a3b9c83ffd73bda15402ddb409e30e875e507a290ac32b074",
+      "bytes": 917582,
+      "kind": "test-fixture",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/v1/BCLR.json.bin",
+      "sha256": "2a5ce0b7e656a74c4bf4eb6cf0bf52cf00a3717b34d853cd563545047853902f",
+      "bytes": 963490,
+      "kind": "test-fixture",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/v1/BSET.json.bin",
+      "sha256": "90249455984d1b9fe03f85f4739a7535142653084b472fa8c17246aebdf57bab",
+      "bytes": 967851,
+      "kind": "test-fixture",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
     }
   ]
 }
