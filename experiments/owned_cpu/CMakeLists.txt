@@ -97,6 +97,11 @@ add_executable(owned_cpu_state ../../tests/owned_cpu/test_state.c)
 target_link_libraries(owned_cpu_state PRIVATE owned_cpu owned_cpu_unity)
 target_compile_definitions(owned_cpu_state PRIVATE OWNED_CPU_TEST_HOOKS=1)
 
+add_executable(owned_cpu_families ../../tests/owned_cpu/test_families.c)
+target_link_libraries(owned_cpu_families PRIVATE owned_cpu owned_cpu_unity)
+target_compile_definitions(owned_cpu_families PRIVATE OWNED_CPU_TEST_HOOKS=1
+  OWNED_CPU_SOURCE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/cpu.c")
+
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME owned_cpu_negative
   COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/owned_cpu/negative.py
@@ -107,7 +112,7 @@ add_test(NAME owned_cpu_isolation_negative
 
 set(OWNED_CPU_TARGETS owned_cpu owned_cpu_unity owned_cpu_diagnostic
     owned_cpu_semantics owned_cpu_timing owned_cpu_isolation owned_cpu_cold
-    owned_cpu_faults owned_cpu_state)
+    owned_cpu_faults owned_cpu_state owned_cpu_families)
 foreach(target IN LISTS OWNED_CPU_TARGETS)
   set_target_properties(${target} PROPERTIES
     C_STANDARD 17
@@ -118,7 +123,8 @@ foreach(target IN LISTS OWNED_CPU_TARGETS)
 endforeach()
 
 foreach(target owned_cpu_diagnostic owned_cpu_semantics owned_cpu_timing
-               owned_cpu_isolation owned_cpu_cold owned_cpu_faults owned_cpu_state)
+               owned_cpu_isolation owned_cpu_cold owned_cpu_faults owned_cpu_state
+               owned_cpu_families)
   target_link_options(${target} PRIVATE ${OWNED_CPU_SANITIZER_FLAGS})
 endforeach()
 
@@ -464,6 +470,10 @@ add_test(NAME owned_cpu_state COMMAND owned_cpu_state)
 set_tests_properties(owned_cpu_state PROPERTIES
   LABELS "owned-cpu;owned-state"
   TIMEOUT 30)
+add_test(NAME owned_cpu_families COMMAND owned_cpu_families)
+set_tests_properties(owned_cpu_families PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 120)
 add_test(NAME owned_cpu_inventory
   COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/owned_cpu/test_inventory.py)
 set_tests_properties(owned_cpu_inventory PROPERTIES
