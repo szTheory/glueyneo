@@ -148,7 +148,7 @@
     "section": "## Run and counter policy"
   },
   "observed": {
-    "maximum_clocks": 132,
+    "maximum_clocks": 134,
     "rows_scanned": 170
   },
   "phase": 26,
@@ -157,6 +157,6 @@
   "scope": "Binds the four required ordering and fault-chronology dimensions to existing named assertions and recomputes the maximum instruction-length bound from the admitted timing rows and the run policy. It adds no behavior, no admitted form, no clock value and no assertion.",
   "unbounded_rows": {
     "count": 53,
-    "reason": "Timing rows whose expected-clock cell begins with prose rather than a numeric expression are not scanned by the numeric bound check; the declared bound is therefore a run-policy statement, not a maximum over those rows. The count is recomputed by write and check."
+    "reason": "Timing rows whose expected-clock cell begins with prose rather than a numeric expression, and rows that state a variable-length term such as 8+2n without the count range needed to evaluate it, are not scanned by the numeric bound check; the declared bound is therefore a run-policy statement, not a maximum over those rows. Every scanned variable-length term is evaluated at the maximum count the row documents. The count is recomputed by write and check."
   }
 }

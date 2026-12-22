@@ -16,9 +16,11 @@ The matrix record is canonical JSON. Declared fields are reviewed data; the
 ``observed`` maximum and row counts are measured and may be rewritten only by
 ``write``. ``check`` recomputes every measured field and fails on any mismatch,
 so a renamed or deleted assertion, a shrunk dimension, a failing executable, a
-stale bound or a timing row above the bound is one named finding. A row whose
-expected-clock cell begins with prose instead of a numeric expression is
-disclosed as unbounded rather than silently treated as zero.
+stale bound or a timing row above the bound is one named finding. A variable
+length expression such as ``8+2n`` is evaluated at the maximum count the row
+documents; a row that states a variable expression without a count range, or
+whose expected-clock cell begins with prose, is disclosed as unbounded rather
+than silently treated as zero.
 
 Standard library only. Exit 0 clean, 1 for a finding, 2 for a malformed record
 or unreadable input.
@@ -64,9 +66,20 @@ RUN_TEST = re.compile(r"RUN_TEST\(([A-Za-z0-9_]+)\)")
 DISPATCH_NAME = re.compile(r'strcmp\(argv\[2\],\s*"([A-Za-z0-9_]+)"\)')
 TEST_NAME = re.compile(r"^[A-Za-z0-9_]+$")
 SEPARATOR_CELL = re.compile(r"^:?-{3,}:?$")
-# A leading numeric expression: integers joined by / + -, optionally ending in
-# the register-count form "+ 2n". Anything else is prose and disclosed.
-LEADING_NUMERIC = re.compile(r"^\d+(?:\s*[/+\-]\s*\d+)*(?:\s*\+\s*\d+n)?")
+# A leading numeric expression: integers joined by / + -, where any integer may
+# carry the variable register-count suffix "n" (for example "6+2n"). Anything
+# else is prose and disclosed.
+LEADING_NUMERIC = re.compile(r"^\d+(?:\s*[/+\-]\s*\d+(?:\s*n)?)*")
+# A variable-length term anywhere in the cell: "8+2n" is 8 clocks plus twice the
+# documented maximum count. The scan evaluates every such term, not only the
+# leading one.
+VARIABLE_TERM = re.compile(r"(\d+)\s*\+\s*(\d+)\s*n\b")
+# The documented maximum count for a variable-length term, read from the row
+# itself: a Dm count field reaches 63 (Dm[5:0] modulo 64), an immediate count
+# field or an explicit "n = a..b" range states its own upper bound.
+VARIABLE_COUNT_REGISTER = re.compile(r"Dm\[5:0\]|modulo\s+64")
+VARIABLE_COUNT_RANGE = re.compile(r"(\d+)\s*\.\.\s*(\d+)")
+VARIABLE_COUNT_FIELD = re.compile(r"count field\s+(\d+)\s*[-\u2013]\s*(\d+)")
 MAXIMUM_STATEMENT = re.compile(r"maximum\s+is\s*(\d+)\s*clocks")
 EXCESS_STATEMENT = re.compile(r"at\s+most\s*(\d+)\s*clocks")
 
@@ -256,8 +269,28 @@ def _table_cells(line: str) -> list[str]:
     return [cell.strip() for cell in line.strip().strip("|").split("|")]
 
 
+def variable_count_maximum(row_text: str) -> int | None:
+    """Documented maximum count for a variable-length timing term in a row.
+
+    ``None`` means the row does not state the count range, so the expression
+    cannot be bounded and the row is disclosed as unbounded instead of guessed.
+    """
+    maximum: int | None = None
+    if VARIABLE_COUNT_REGISTER.search(row_text) is not None:
+        maximum = 63
+    for pattern in (VARIABLE_COUNT_RANGE, VARIABLE_COUNT_FIELD):
+        for match in pattern.finditer(row_text):
+            maximum = max(maximum or 0, int(match.group(2)))
+    return maximum
+
+
 def scan_timing_table(text: str, *, clocks: int, label: str) -> dict[str, Any]:
-    """Measure the maximum numeric-prefix value in the ORACLE timing table."""
+    """Measure the maximum clock expression in the ORACLE timing table.
+
+    Every variable-length ``+Nn`` term in a scanned row is evaluated at its
+    documented maximum count, so a row such as ``8+2n`` is compared at its true
+    maximum rather than at its leading constant.
+    """
     region = region_lines(text.splitlines(), TIMING_HEADING, label=label)
     maximum = 0
     scanned = 0
@@ -282,8 +315,18 @@ def scan_timing_table(text: str, *, clocks: int, label: str) -> dict[str, Any]:
         if match is None:
             unbounded += 1
             continue
+        variable_terms = VARIABLE_TERM.findall(cell)
+        count_maximum = variable_count_maximum(" ".join(cells)) if variable_terms else None
+        if variable_terms and count_maximum is None:
+            # The row states a variable-length expression but not its count
+            # range; disclose it rather than silently scanning the constant.
+            unbounded += 1
+            continue
         scanned += 1
-        for value in (int(token) for token in re.findall(r"\d+", match.group(0))):
+        values = [int(token) for token in re.findall(r"\d+", match.group(0))]
+        for base, step in variable_terms:
+            values.append(int(base) + int(step) * (count_maximum or 0))
+        for value in values:
             maximum = max(maximum, value)
             if value > clocks:
                 violations.append({"row": cells[0], "value": value})
@@ -749,6 +792,67 @@ def self_test() -> dict[str, Any]:
         over["maximum_bound"]["excess"] = 158
         result = _run(validate_matrix(over), tree)
         _expect_failure(result, "exceeds bound", "a row above the bound fails", controls)
+
+        oracle_text = tree["oracle"].read_text(encoding="utf-8")
+
+        def oracle_with(row: str) -> Path:
+            path = tree["root"] / "oracle-planted.md"
+            path.write_text(
+                oracle_text.replace("## Named fixture outcomes",
+                                    row + "\n\n## Named fixture outcomes"),
+                encoding="utf-8")
+            return path
+
+        def minimal_oracle(row: str) -> Path:
+            path = tree["root"] / "oracle-minimal.md"
+            path.write_text(
+                "# Synthetic oracle\n\n## Timing table and accounting limits\n\n"
+                "| Fixture operation | Expected clocks | Primary source |\n"
+                "|---|---:|---|\n" + row + "\n\n## Named fixture outcomes\n",
+                encoding="utf-8")
+            return path
+
+        # A variable-length term is evaluated at its documented maximum, so a
+        # row whose constant equals the bound but whose true maximum exceeds it
+        # fails.
+        planted = dict(tree)
+        planted["oracle"] = oracle_with(
+            "| PLANTED-VARIABLE | 160+2n clocks, n = 1..8 | synthetic |")
+        result = _run(record, planted)
+        _expect_failure(result, "exceeds bound",
+                        "a variable-length row above the bound fails", controls)
+        if result["scan"]["maximum"] != 176:
+            raise RuntimeError(
+                "self-test did not evaluate 160+2n at n = 8: "
+                f"maximum {result['scan']['maximum']}")
+
+        # A register-count term reaches Dm[5:0] modulo 64.
+        register = dict(tree)
+        register["oracle"] = minimal_oracle(
+            "| PLANTED-REGISTER | 8+2n clocks, count n from Dm[5:0] modulo 64 | "
+            "synthetic |")
+        result = _run(record, register)
+        if result["scan"]["maximum"] != 134 or result["scan"]["scanned"] != 1:
+            raise RuntimeError(
+                "self-test did not evaluate 8+2n at the register maximum: "
+                f"maximum {result['scan']['maximum']} "
+                f"scanned {result['scan']['scanned']}")
+        controls.append("a register-count term is evaluated at 63")
+
+        # A variable-length row that does not state its count range is disclosed
+        # as unbounded, never silently scanned at its constant.
+        unstated = dict(tree)
+        unstated["oracle"] = minimal_oracle(
+            "| PLANTED-UNSTATED | 8+2n clocks | synthetic |")
+        result = _run(record, unstated)
+        if result["scan"]["unbounded"] != 1 or result["scan"]["scanned"] != 0:
+            raise RuntimeError(
+                "self-test did not disclose a variable row without a stated count: "
+                f"scanned {result['scan']['scanned']} "
+                f"unbounded {result['scan']['unbounded']}")
+        _expect_failure(result, "unbounded_rows count",
+                        "a variable row without a stated count is disclosed",
+                        controls)
 
         # A run-policy section missing the excess value is unreadable (exit 2).
         missing_excess = tree["subset"].with_name("SUBSET-missing-excess.md")
