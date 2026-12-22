@@ -1691,6 +1691,263 @@ static void static_bit_to_data_register_wrong_bchg_cycle_expectation(void) {
                            UINT64_C(12), UINT64_C(13));
 }
 
+/* --- MOVE.W An,<data-alterable memory> family (plan 25-06) --------------- */
+
+/* One MOVE.W An,<data-alterable memory> case. The written value is the low
+ * word of the source address register; the destination is one of the seven
+ * data-alterable memory EAs. The run budget and expected cycle count are
+ * separate parameters so the named mutation control can run the documented
+ * 16-clock absolute-long path while deliberately expecting 17. All assertions
+ * run after the CPU is destroyed, so a failed assertion cannot leak the
+ * instance. */
+static void family_move_word_an_memory_case(
+    uint16_t opcode, const uint8_t *extension, size_t extension_length,
+    unsigned source_reg, int has_base, unsigned base_reg, uint32_t base_value,
+    uint32_t operand_address, uint32_t expected_base_after,
+    uint64_t run_cycles, uint64_t expected_cycles) {
+    uint8_t program[8];
+    const size_t program_length = 2u + extension_length;
+    TEST_ASSERT_EQUAL_UINT(0u, (unsigned)(extension_length % 2u));
+    TEST_ASSERT_LESS_OR_EQUAL_UINT((unsigned)sizeof(program),
+                                   (unsigned)program_length);
+    program[0] = (uint8_t)(opcode >> 8);
+    program[1] = (uint8_t)opcode;
+    for (size_t index = 0u; index < extension_length; ++index)
+        program[2u + index] = extension[index];
+    family_create();
+    family_load_program(program, program_length);
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(family_cpu, &before));
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        before.data_registers[reg] = UINT32_C(0x51000000) + reg;
+        before.address_registers[reg] = UINT32_C(0x300) + reg * UINT32_C(0x20);
+    }
+    if (has_base != 0)
+        before.address_registers[base_reg] = base_value;
+    before.usp = UINT32_C(0x600);
+    before.sr = UINT16_C(0x271f); /* X/N/Z/V/C set before MOVE. */
+    before.ssp = before.address_registers[7];
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_restore_state(family_cpu, &before));
+
+    const uint16_t source_word =
+        (uint16_t)before.address_registers[source_reg];
+    const size_t reads_before = family_mem.reads;
+    const size_t writes_before = family_mem.write_attempts;
+    const owned_cpu_run_result result = owned_cpu_run(family_cpu, run_cycles);
+    owned_cpu_state after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(family_cpu, &after));
+    family_destroy();
+
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(expected_cycles, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    const size_t extension_words = extension_length / 2u;
+    const size_t expected_reads = 1u + extension_words;
+    TEST_ASSERT_EQUAL_UINT(reads_before + expected_reads, family_mem.reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                            family_mem.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_UINT8(2u, family_mem.read_widths[reads_before]);
+    for (size_t word = 0u; word < extension_words; ++word) {
+        TEST_ASSERT_EQUAL_HEX32(
+            UINT32_C(0x102) + (uint32_t)word * UINT32_C(2),
+            family_mem.read_addresses[reads_before + 1u + word]);
+        TEST_ASSERT_EQUAL_UINT8(
+            2u, family_mem.read_widths[reads_before + 1u + word]);
+    }
+    TEST_ASSERT_EQUAL_UINT(writes_before + 1u, family_mem.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(operand_address,
+                            family_mem.write_addresses[writes_before]);
+    TEST_ASSERT_EQUAL_HEX16(source_word,
+                            family_mem.write_values[writes_before]);
+    TEST_ASSERT_EQUAL_UINT(0u, family_mem.byte_write_values[writes_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100) + (uint32_t)program_length,
+                            after.pc);
+    uint16_t expected_sr = UINT16_C(0x2710); /* X preserved; V/C clear. */
+    if (source_word == 0u) expected_sr |= UINT16_C(0x0004);
+    if ((source_word & UINT16_C(0x8000)) != 0u)
+        expected_sr |= UINT16_C(0x0008);
+    TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        const uint32_t expected = (has_base != 0 && reg == base_reg)
+            ? expected_base_after : before.address_registers[reg];
+        TEST_ASSERT_EQUAL_HEX32(expected, after.address_registers[reg]);
+        TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                after.data_registers[reg]);
+    }
+    if (has_base != 0 && base_reg == 7u) {
+        /* SR.S=1 selects the supervisor bank as A7; the inactive bank and
+         * every other address register stay untouched. */
+        TEST_ASSERT_EQUAL_HEX32(expected_base_after, after.ssp);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x600), after.usp);
+    }
+}
+
+/* MC68000 UM Rev. 9.1 Table 8-2 p. 8-2 gives the word An-to-memory totals in
+ * destination order (Am) 8(1/1), (Am)+ 8(1/1), -(Am) 10(1/1), d16(Am) 12(2/1),
+ * brief d8(Am,Xn) 14(2/1), (xxx).W 12(2/1) and (xxx).L 16(3/1). Every source
+ * A0-A7 and every destination base register is covered; the absolute forms
+ * carry only the valid destination registers 0 and 1. */
+static void move_word_address_register_to_memory_covers_seven_eas(void) {
+    static const uint8_t displacement[] = {0x00u, 0x04u};
+    static const uint8_t index_extension[] = {0x00u, 0x04u};
+    static const uint8_t absolute_short[] = {0x04u, 0x00u};
+    static const uint8_t absolute_long[] = {0x00u, 0x00u, 0x04u, 0x00u};
+    for (unsigned source_reg = 0u; source_reg < 8u; ++source_reg) {
+        for (unsigned base_reg = 0u; base_reg < 8u; ++base_reg) {
+            const uint32_t indirect_base =
+                UINT32_C(0x400) + base_reg * UINT32_C(0x20);
+            const uint32_t predecrement_base =
+                UINT32_C(0x402) + base_reg * UINT32_C(0x20);
+            const uint32_t displacement_base =
+                UINT32_C(0x500) + base_reg * UINT32_C(0x20);
+            /* (Am): 8 clocks, base unchanged. */
+            family_move_word_an_memory_case(
+                (uint16_t)(UINT16_C(0x3088) | (base_reg << 9) | source_reg),
+                NULL, 0u, source_reg, 1, base_reg, indirect_base,
+                indirect_base, indirect_base, UINT64_C(8), UINT64_C(8));
+            /* (Am)+: 8 clocks, base advances after the write. */
+            family_move_word_an_memory_case(
+                (uint16_t)(UINT16_C(0x30c8) | (base_reg << 9) | source_reg),
+                NULL, 0u, source_reg, 1, base_reg, indirect_base,
+                indirect_base, indirect_base + UINT32_C(2), UINT64_C(8),
+                UINT64_C(8));
+            /* -(Am): 10 clocks, base committed before the write. */
+            family_move_word_an_memory_case(
+                (uint16_t)(UINT16_C(0x3108) | (base_reg << 9) | source_reg),
+                NULL, 0u, source_reg, 1, base_reg, predecrement_base,
+                predecrement_base - UINT32_C(2), predecrement_base - UINT32_C(2),
+                UINT64_C(10), UINT64_C(10));
+            /* d16(Am): 12 clocks, base unchanged. */
+            family_move_word_an_memory_case(
+                (uint16_t)(UINT16_C(0x3148) | (base_reg << 9) | source_reg),
+                displacement, sizeof(displacement), source_reg, 1, base_reg,
+                displacement_base, displacement_base + UINT32_C(4),
+                displacement_base, UINT64_C(12), UINT64_C(12));
+            /* brief d8(Am,Xn): 14 clocks, D0 word index zero. */
+            family_move_word_an_memory_case(
+                (uint16_t)(UINT16_C(0x3188) | (base_reg << 9) | source_reg),
+                index_extension, sizeof(index_extension), source_reg, 1,
+                base_reg, displacement_base, displacement_base + UINT32_C(4),
+                displacement_base, UINT64_C(14), UINT64_C(14));
+        }
+        /* Absolute short: 12 clocks, sign-extended extension word. */
+        family_move_word_an_memory_case(
+            (uint16_t)(UINT16_C(0x31c8) | source_reg), absolute_short,
+            sizeof(absolute_short), source_reg, 0, 0u, 0u, UINT32_C(0x400),
+            UINT32_C(0x400), UINT64_C(12), UINT64_C(12));
+        /* Absolute long: 16 clocks, two address words. */
+        family_move_word_an_memory_case(
+            (uint16_t)(UINT16_C(0x33c8) | source_reg), absolute_long,
+            sizeof(absolute_long), source_reg, 0, 0u, 0u, UINT32_C(0x400),
+            UINT32_C(0x400), UINT64_C(16), UINT64_C(16));
+    }
+    /* Empty/negative probe: a zero source value and a zero destination word
+     * both execute; N/Z follow the copied word. A0 aliases the (Am) base. */
+    family_move_word_an_memory_case(UINT16_C(0x3088), NULL, 0u, 0u, 1, 0u,
+                                    UINT32_C(0x00000000), UINT32_C(0x00000000),
+                                    UINT32_C(0x00000000), UINT64_C(8),
+                                    UINT64_C(8));
+    family_move_word_an_memory_case(UINT16_C(0x3088), NULL, 0u, 0u, 1, 0u,
+                                    UINT32_C(0x00008000), UINT32_C(0x00008000),
+                                    UINT32_C(0x00008000), UINT64_C(8),
+                                    UINT64_C(8));
+}
+
+/* An odd word destination enters vector 3 before the write. The pending
+ * postincrement or predecrement base update is committed first, matching the
+ * shared memory-to-memory family's owned differential contract; the manuals
+ * specify the address error but not this instruction-specific fault order. */
+static void move_word_address_register_to_memory_odd_destination_commits_base_update(void) {
+    /* -(A1) at odd address: base committed to An-2 before vector 3. */
+    {
+        const uint8_t program[] = {0x33u, 0x08u}; /* MOVE.W A0,-(A1) */
+        family_create();
+        family_load_program(program, sizeof(program));
+        family_set_vector(12u, UINT32_C(0x400));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(family_cpu, &before));
+        before.address_registers[0] = UINT32_C(0x00000320);
+        before.address_registers[1] = UINT32_C(0x00000201);
+        before.address_registers[7] = UINT32_C(0x00001e00);
+        before.ssp = before.address_registers[7];
+        before.usp = UINT32_C(0x00000600);
+        before.sr = UINT16_C(0x271f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(family_cpu, &before));
+        const size_t writes_before = family_mem.write_attempts;
+        const owned_cpu_run_result result =
+            owned_cpu_run(family_cpu, UINT64_C(50));
+        owned_cpu_observation observation;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_observe(family_cpu, &observation));
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(family_cpu, &after));
+        family_destroy();
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x000001ff),
+                                after.address_registers[1]);
+        for (size_t write = writes_before;
+             write < family_mem.write_attempts &&
+             write < FAMILY_MAX_WRITES; ++write)
+            TEST_ASSERT_NOT_EQUAL(UINT32_C(0x000001ff),
+                                  family_mem.write_addresses[write]);
+    }
+    /* (A1)+ at odd address: base committed to An+2 before vector 3. */
+    {
+        const uint8_t program[] = {0x32u, 0xc8u}; /* MOVE.W A0,(A1)+ */
+        family_create();
+        family_load_program(program, sizeof(program));
+        family_set_vector(12u, UINT32_C(0x400));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(family_cpu, &before));
+        before.address_registers[0] = UINT32_C(0x00000320);
+        before.address_registers[1] = UINT32_C(0x00000201);
+        before.address_registers[7] = UINT32_C(0x00001e00);
+        before.ssp = before.address_registers[7];
+        before.usp = UINT32_C(0x00000600);
+        before.sr = UINT16_C(0x271f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(family_cpu, &before));
+        const size_t writes_before = family_mem.write_attempts;
+        const owned_cpu_run_result result =
+            owned_cpu_run(family_cpu, UINT64_C(50));
+        owned_cpu_observation observation;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_observe(family_cpu, &observation));
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(family_cpu, &after));
+        family_destroy();
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x00000203),
+                                after.address_registers[1]);
+        for (size_t write = writes_before;
+             write < family_mem.write_attempts &&
+             write < FAMILY_MAX_WRITES; ++write)
+            TEST_ASSERT_NOT_EQUAL(UINT32_C(0x00000201),
+                                  family_mem.write_addresses[write]);
+    }
+}
+
+/* The named mutation control: the same absolute-long 0x33C9 path runs its
+ * documented 16 clocks but deliberately expects 17. It must fail exactly the
+ * elapsed-cycle assertion with a one-case denominator. */
+static void move_word_address_register_to_memory_wrong_absolute_long_cycle_expectation(void) {
+    static const uint8_t absolute_long[] = {0x00u, 0x00u, 0x02u, 0xa4u};
+    family_move_word_an_memory_case(UINT16_C(0x33c9), absolute_long,
+                                    sizeof(absolute_long), 1u, 0, 0u, 0u,
+                                    UINT32_C(0x2a4), UINT32_C(0x2a4),
+                                    UINT64_C(16), UINT64_C(17));
+}
+
 /* --- Unity registry tests ------------------------------------------------ */
 
 void setUp(void) {}
@@ -1948,6 +2205,8 @@ static int run_tests(int argc, char **argv) {
         RUN_TEST(clr_byte_postincrement_and_predecrement_step_a7_by_two);
         RUN_TEST(clr_byte_postincrement_and_predecrement_host_fault_ordering);
         RUN_TEST(clr_byte_data_alterable_memory_neighbors_stay_unsupported);
+        RUN_TEST(move_word_address_register_to_memory_covers_seven_eas);
+        RUN_TEST(move_word_address_register_to_memory_odd_destination_commits_base_update);
         return UNITY_END();
     }
     if (argc == 3 && strcmp(argv[1], "--test") == 0) {
@@ -1992,6 +2251,12 @@ static int run_tests(int argc, char **argv) {
             RUN_TEST(clr_byte_data_alterable_memory_neighbors_stay_unsupported);
         else if (strcmp(argv[2], "clr_byte_data_alterable_memory_wrong_postincrement_cycle_expectation") == 0)
             RUN_TEST(clr_byte_data_alterable_memory_wrong_postincrement_cycle_expectation);
+        else if (strcmp(argv[2], "move_word_address_register_to_memory_covers_seven_eas") == 0)
+            RUN_TEST(move_word_address_register_to_memory_covers_seven_eas);
+        else if (strcmp(argv[2], "move_word_address_register_to_memory_odd_destination_commits_base_update") == 0)
+            RUN_TEST(move_word_address_register_to_memory_odd_destination_commits_base_update);
+        else if (strcmp(argv[2], "move_word_address_register_to_memory_wrong_absolute_long_cycle_expectation") == 0)
+            RUN_TEST(move_word_address_register_to_memory_wrong_absolute_long_cycle_expectation);
         return UNITY_END();
     }
     return -1;
@@ -2060,6 +2325,19 @@ int main(int argc, char **argv) {
         puts("Unity denominator: expected=1 observed=1");
         return failures;
     }
+    if (strcmp(argv[1], "--family-move-word-an-memory") == 0 && argc == 2) {
+        UNITY_BEGIN();
+        RUN_TEST(move_word_address_register_to_memory_covers_seven_eas);
+        RUN_TEST(move_word_address_register_to_memory_odd_destination_commits_base_update);
+        return UNITY_END();
+    }
+    if (strcmp(argv[1], "--mutate-family-move-word-an-memory") == 0 && argc == 2) {
+        UNITY_BEGIN();
+        RUN_TEST(move_word_address_register_to_memory_wrong_absolute_long_cycle_expectation);
+        const int failures = UNITY_END();
+        puts("Unity denominator: expected=1 observed=1");
+        return failures;
+    }
     if (strcmp(argv[1], "--matrix-emit") == 0 && argc == 3)
         return run_matrix_emit(argv[2]);
     if (strcmp(argv[1], "--matrix-check") == 0 && argc == 3)
@@ -2095,6 +2373,7 @@ int main(int argc, char **argv) {
             "--mutate-family-move-pc-indexed | --family-test-byte | "
             "--mutate-family-test-byte | --family-clear-byte | "
             "--mutate-family-clear-byte | --family-bit-static | "
-            "--mutate-family-bit-static\n");
+            "--mutate-family-bit-static | --family-move-word-an-memory | "
+            "--mutate-family-move-word-an-memory\n");
     return 2;
 }

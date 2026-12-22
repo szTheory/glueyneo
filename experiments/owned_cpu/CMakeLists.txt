@@ -494,6 +494,11 @@ add_test(NAME owned_cpu_family_bit_static
 set_tests_properties(owned_cpu_family_bit_static PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 120)
+add_test(NAME owned_cpu_family_move_word_an_memory
+  COMMAND owned_cpu_families --family-move-word-an-memory)
+set_tests_properties(owned_cpu_family_move_word_an_memory PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 120)
 add_test(NAME owned_cpu_family_negative
   COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/owned_cpu/negative_families.py
           $<TARGET_FILE:owned_cpu_families>)

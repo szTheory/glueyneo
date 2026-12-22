@@ -26,6 +26,10 @@ MUTATIONS = (
      "static_bit_to_data_register_wrong_bchg_cycle_expectation:"
      "FAIL: Expected 13 Was 12",
      "wrong static BCHG family cycle expectation"),
+    ("--mutate-family-move-word-an-memory",
+     "move_word_address_register_to_memory_wrong_absolute_long_cycle_expectation:"
+     "FAIL: Expected 17 Was 16",
+     "wrong MOVE.W An absolute-long family cycle expectation"),
 )
 DENOMINATOR = "Unity denominator: expected=1 observed=1"
 
@@ -63,7 +67,8 @@ def self_test():
                                good + DENOMINATOR + "\n",
                                good.replace("Expected 9", "Expected 10")
                                    .replace("Expected 21", "Expected 22")
-                                   .replace("Expected 13", "Expected 14"),
+                                   .replace("Expected 13", "Expected 14")
+                                   .replace("Expected 17", "Expected 18"),
                                good.replace("tst_byte_data_alterable_memory",
                                             "not_tst_byte_data_alterable_memory")
                                    .replace("move_pc_indexed_to_displacement",
@@ -71,7 +76,9 @@ def self_test():
                                    .replace("clr_byte_data_alterable_memory",
                                             "not_clr_byte_data_alterable_memory")
                                    .replace("static_bit_to_data_register",
-                                            "not_static_bit_to_data_register"),
+                                            "not_static_bit_to_data_register")
+                                   .replace("move_word_address_register_to_memory",
+                                            "not_move_word_address_register_to_memory"),
                                good.replace("1 Tests", "2 Tests"),
                                good.replace("0 Ignored", "1 Ignored"),
                                good.replace("expected=1 observed=1",
