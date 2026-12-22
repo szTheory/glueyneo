@@ -2050,6 +2050,63 @@ dimension, a bound above the documented one, a wrong excess, a row above the
 bound, a missing excess value, a duplicate dimension id, a non-canonical number
 and a failing executable.
 
+### Phase 26 state-continuity gate
+
+`tools/owned_cpu/state_gate.py` binds the four TIME-03 state-continuity
+channels to the dedicated suites that already prove them, in
+`experiments/owned_cpu/state-continuity-26.json`:
+`fresh_process_continuation` (`sdk_state_process`, `sdk_state_continuation`,
+`sdk_cold`, `owned_cpu_cold`), `two_instance_isolation` (`sdk_state_isolation`,
+`mvs_lb2_isolation_contract`, `owned_cpu_isolation`), `gnst_snapshot`
+(`mvs_lb2_state_contract`, `sdk_state_tracer`, `sdk_state_identity`,
+`owned_cpu_state`) and `gnsv_save` (`sdk_save_process`, `sdk_save_api`,
+`sdk_save_lifecycle`, `sdk_save_receipts`, `sdk_save_restore_modes`,
+`sdk_save_registration`, `libfuturo_save_snapshot`,
+`libfuturo_save_topology`, `libfuturo_save_lifecycle`, `libfuturo_save_stock`
+and `sdk_state_machine`).
+
+`write` runs the bound suites once with `ctest --output-junit` into a
+per-invocation temporary directory, reads each case's status from that report
+and deletes it. The report carries the machine hostname and absolute source
+paths, so it is never copied into the repository and never printed. A passed
+case is `pass`; a skipped case is `unsupported` and needs a reason in the
+receipt's `unsupported` array; a failed case stops the write and leaves the
+receipt untouched. On a non-Darwin host the save-process case reports CTest's
+skip return code and is recorded as unsupported with that reason, never as a
+pass.
+
+`check` never re-runs the suites. It recomputes the owned core digest from
+`experiments/owned_cpu/cpu.c`, recomputes the SDK source identity by importing
+`source_identity` from `tests/sdk/test_state_exchange.py`, requires the
+recorded Phase 25 core digest to equal the current core digest, requires every
+bound name to exist in the CTest inventory, requires each channel to be
+non-empty, requires the revision to be an ancestor of the checked head, and
+rejects a non-canonical receipt. A mismatch is one line naming the field with
+the observed and recorded values.
+
+Run the gate and its controls with:
+
+```sh
+python3 tools/owned_cpu/state_gate.py check \
+  --build-dir build/owned-debug-isolated \
+  --receipt experiments/owned_cpu/state-continuity-26.json
+python3 tools/owned_cpu/state_gate.py --list \
+  --receipt experiments/owned_cpu/state-continuity-26.json
+python3 tools/owned_cpu/state_gate.py --self-test
+ctest --preset owned-debug-isolated --no-tests=error \
+  -R '^owned_cpu_state_gate(_controls)?$' --output-on-failure
+```
+
+`owned_cpu_state_gate` runs the recomputing check and
+`owned_cpu_state_gate_controls` runs the self-test, which proves the clean case
+plus an unknown suite name, a suite absent from the CTest inventory, an empty
+channel, a suite bound to the wrong channel, skipped and failed outcomes, an
+unsupported outcome without a reason, a reason on a passing suite, a changed
+core digest, a changed Phase 25 digest, a changed SDK identity, a non-ancestor
+revision, an unknown field, a duplicate suite name, a non-canonical receipt and
+malformed JSON. The gate adds no new state contract; it proves the existing
+fresh-process, two-instance, GNST and GNSV suites at this head.
+
 ### SingleStepTests/m68000 comparison (test-only, MAME-derived)
 
 The pinned MIT `SingleStepTests/m68000` subset under

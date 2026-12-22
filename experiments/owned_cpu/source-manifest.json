@@ -80,7 +80,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/CMakeLists.txt",
-      "sha256": "da159d926de186845c3c6109c6bb455485bae392d7977478b16887fe68365391",
+      "sha256": "fcfe9816073c747807b101dac36848d1939979c39ddb27d5bca2a7d32b6b8c7c",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -260,7 +260,19 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/preservation-gate-26.json",
-      "sha256": "9c64686aeabbf60007dc69e7cfda7299b69cde3ecf406c3577dcf37ed0d17ce4",
+      "sha256": "9e89b0b373dd80c7e63a961d5cf1bf9532a0384c332fbbc075902500aa6489cc",
+      "source": "Glueyneo original; exact bytes identified by SHA-256",
+      "update_owner": "Glueyneo maintainers"
+    },
+    {
+      "compiled": false,
+      "distributed": true,
+      "host_calls": "host-side build/test/evidence only; not runtime",
+      "license": "MIT",
+      "notice": "LICENSE",
+      "origin": "authored",
+      "path": "experiments/owned_cpu/state-continuity-26.json",
+      "sha256": "debad6a2394d8a36e6d88369cba3283d29963a66bdc0a5b6f91d1f121baf29dd",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -272,7 +284,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/state-inventory.json",
-      "sha256": "d5f964f1a7455041504cc38c3cd26593008a816e6377fb68b8546284ae14fcc8",
+      "sha256": "dfed3e640d866596e6bf1fbc51a2da9cfc0288c2fd0d1612f86448aa75283fa3",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -765,6 +777,18 @@
       "origin": "authored",
       "path": "tools/owned_cpu/singlestep.py",
       "sha256": "19c1b88b84406dec0c31dc3c6e0bd83c170b2cc949da5a0095df5155b3dd3d43",
+      "source": "Glueyneo original; exact bytes identified by SHA-256",
+      "update_owner": "Glueyneo maintainers"
+    },
+    {
+      "compiled": false,
+      "distributed": true,
+      "host_calls": "host-side build/test/evidence only; not runtime",
+      "license": "MIT",
+      "notice": "LICENSE",
+      "origin": "authored",
+      "path": "tools/owned_cpu/state_gate.py",
+      "sha256": "8f18054f05532f691ade5358de8b7895646491d6c1bdd392a7dfb07618fe2775",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },

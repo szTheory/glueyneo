@@ -626,6 +626,20 @@ add_test(NAME owned_cpu_ordering_matrix_controls
 set_tests_properties(owned_cpu_ordering_matrix_controls PROPERTIES
   LABELS "owned-cpu;owned-evidence-control"
   TIMEOUT 120)
+add_test(NAME owned_cpu_state_gate
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/state_gate.py
+          check
+          --build-dir ${CMAKE_BINARY_DIR}
+          --receipt ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/state-continuity-26.json)
+set_tests_properties(owned_cpu_state_gate PROPERTIES
+  LABELS "owned-cpu;owned-evidence"
+  TIMEOUT 60)
+add_test(NAME owned_cpu_state_gate_controls
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/state_gate.py
+          --self-test)
+set_tests_properties(owned_cpu_state_gate_controls PROPERTIES
+  LABELS "owned-cpu;owned-evidence-control"
+  TIMEOUT 120)
 add_test(NAME owned_cpu_inventory
   COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/owned_cpu/test_inventory.py)
 set_tests_properties(owned_cpu_inventory PROPERTIES
