@@ -1907,6 +1907,19 @@ opcodes are recorded as open families, not silently treated as closed. This is
 again a fault-count delta, not a title-pass claim, and the private matrix behind
 this observation stays outside Git and CI.
 
+Local observation, 2026-12-22 (batch `25-06`, the measured
+`move_word_address_register_to_memory` family): the rerun moved that family from
+1 fault to 0 and recorded `closed_families:
+["move_word_address_register_to_memory"]`. The single remaining fault had been
+`MOVE.W A1,(xxx).L` (opcode `0x33c9`); the title that had faulted on it advanced
+to a `movea` opcode, so `new_families: ["movea"]` records the newly surfaced
+family rather than silently treating it as closed. The classification totals
+were unchanged at 4 `board_fault`, 3 `budget_exhausted`, 7 `pass` and 5
+`unsupported_cpu_encoding`, because the title remains an
+`unsupported_cpu_encoding` fault on a different opcode. This is again a
+fault-count delta, not a title-pass claim, and the private matrix behind this
+observation stays outside Git and CI.
+
 The sanitizer lanes select an explicit `sdk_*` regex and do not collect any
 corpus case, so `SANITIZER_EXPECTED_TESTS` stays at its current 13/3. The generator
 itself (`python3 tools/mvs/make_corpus.py verify`) is offline and reads only the
