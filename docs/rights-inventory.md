@@ -455,12 +455,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/fixture/rights-manifest.json",
-      "sha256": "c5ddb21167c97e2550540c9d90b9e96d49f16072925571bd5f07085ce911caca",
+      "sha256": "888e3c8adc2bbfc44a77361def6e24cb2ee8b76e2f0051c574e75b5846586a8a",
       "bytes": 62770,
       "kind": "fixture-rights-manifest",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "5fd4e3cb7faf0a09e6e2ea3c2d3bd550bd6d74f2",
+      "source_revision": "28722ac9fb583bae195f53d89085c88918856661",
       "provenance": "Original Glueyneo public fixture source, assertion, generated artifact identity, and affirmative rights record, with current save, Phase 08 ZIP adapter/loading-matrix, Phase 09 LB2 validator/docs, Phase 10 README, docs/first-play, docs/releasing, docs/testing and public-content rows, CI, source-documentation fingerprints, the Phase 17 provider load-route source rows, the Phase 18 provider play-path and rebound identity rows, the Phase 19 provider snapshot, save-topology, checked-lifecycle and stock-media source rows, the Phase 21 installed delivery, integration guide and claims-matrix rows, the Phase 21 sanitizer-control and provider-link rows, the additive libfuturo ABI transcription provenance section, and the Phase 22 frontend fuzz-lane and 14-case inventory rows, and the Phase 22 corpus-ownership and PR-only exclusion rows, and the Phase 22 release-concurrency, cancellation, and synthetic-lane contract rows, and the Phase 22 measured-throughput documentation row, and the Phase 22 review-repair source rows, and the Phase 22 pin-only post-squash history-allowlist tolerance, and the Phase 22 outer-rights checked-head fallback, and the Phase 23 corpus inventory, aggregate, baseline and 44-name lane rows, the Phase 24 v2 baseline, generic-cap and delta evidence rows, the Phase 24 plan-08 timed-slice measurement row, and the plan-08 rerun baseline record",
       "notice": "LICENSE"
     },
@@ -732,12 +732,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/owned_cpu/ORACLE.md",
-      "sha256": "47077fb854d1575f2ea6eaf04b6b19505e89c4436b9f0385bfc5d275adf182fa",
-      "bytes": 295837,
+      "sha256": "8b0368fcd7f794b008c705d01a3740264d7288005d83f9c2254f56c42e230ddb",
+      "bytes": 296432,
       "kind": "test-oracle-documentation",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "d412eff5f9cc7cd3fac6d7bf9f7155e93bbe7b35",
+      "source_revision": "cddab5be0e35e35a6ec764f6574df2ca0e3f3205",
       "provenance": "Original Glueyneo owned CPU acceptance oracle documentation, including the exact two guest instruction forms used by the playable fixture and the later guest-observed encodings with their Motorola citations",
       "notice": "LICENSE"
     },
