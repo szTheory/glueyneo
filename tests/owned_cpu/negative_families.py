@@ -22,6 +22,10 @@ MUTATIONS = (
      "clr_byte_data_alterable_memory_wrong_postincrement_cycle_expectation:"
      "FAIL: Expected 13 Was 12",
      "wrong CLR.B postincrement family cycle expectation"),
+    ("--mutate-family-bit-static",
+     "static_bit_to_data_register_wrong_bchg_cycle_expectation:"
+     "FAIL: Expected 13 Was 12",
+     "wrong static BCHG family cycle expectation"),
 )
 DENOMINATOR = "Unity denominator: expected=1 observed=1"
 
@@ -65,7 +69,9 @@ def self_test():
                                    .replace("move_pc_indexed_to_displacement",
                                             "not_move_pc_indexed_to_displacement")
                                    .replace("clr_byte_data_alterable_memory",
-                                            "not_clr_byte_data_alterable_memory"),
+                                            "not_clr_byte_data_alterable_memory")
+                                   .replace("static_bit_to_data_register",
+                                            "not_static_bit_to_data_register"),
                                good.replace("1 Tests", "2 Tests"),
                                good.replace("0 Ignored", "1 Ignored"),
                                good.replace("expected=1 observed=1",

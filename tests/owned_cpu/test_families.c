@@ -1548,6 +1548,149 @@ static void clr_byte_data_alterable_memory_wrong_postincrement_cycle_expectation
                          UINT64_C(12), UINT64_C(13));
 }
 
+/* --- Static bit-to-data-register family (plan 25-05) --------------------- */
+
+/* One static bit-to-Dn case. The run budget and the expected cycle count are
+ * separate parameters so the named mutation control can run the documented
+ * 12-clock BCHG path while deliberately expecting 13. The instruction reads
+ * the opcode word and the bit-number extension word only; it never touches
+ * memory or an address register. All assertions run after the CPU is
+ * destroyed, so a failed assertion cannot leak the instance. */
+static void family_static_bit_case(uint16_t opcode, uint16_t bit_extension,
+                                   uint32_t initial_dn, uint32_t expected_dn,
+                                   uint16_t initial_sr, uint16_t expected_sr,
+                                   uint64_t run_cycles,
+                                   uint64_t expected_cycles) {
+    const uint8_t program[] = {
+        (uint8_t)(opcode >> 8), (uint8_t)opcode,
+        (uint8_t)(bit_extension >> 8), (uint8_t)bit_extension};
+    family_create();
+    family_load_program(program, sizeof(program));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(family_cpu, &before));
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        before.data_registers[reg] = UINT32_C(0x51000000) + reg;
+        before.address_registers[reg] = UINT32_C(0x300) + reg * UINT32_C(0x20);
+    }
+    const unsigned destination_register = (unsigned)(opcode & 7u);
+    before.data_registers[destination_register] = initial_dn;
+    before.usp = UINT32_C(0x600);
+    before.sr = initial_sr;
+    before.ssp = before.address_registers[7];
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_restore_state(family_cpu, &before));
+    const size_t reads_before = family_mem.reads;
+    const size_t writes_before = family_mem.write_attempts;
+    const owned_cpu_run_result result = owned_cpu_run(family_cpu, run_cycles);
+    owned_cpu_state after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(family_cpu, &after));
+    family_destroy();
+
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(expected_cycles, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 2u, family_mem.reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                            family_mem.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_UINT8(2u, family_mem.read_widths[reads_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                            family_mem.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_UINT8(2u, family_mem.read_widths[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_UINT(writes_before, family_mem.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(expected_dn,
+                            after.data_registers[destination_register]);
+    TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        if (reg == destination_register) continue;
+        TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                after.data_registers[reg]);
+        TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                after.address_registers[reg]);
+    }
+}
+
+/* The four static bit-to-Dn operations across all eight data registers, bit
+ * numbers 0, 1, 15, 16, 31 and 32 (wrapped to 0), a Dn value with and without
+ * the selected bit, Z from the old bit, X/N/V/C preservation, exactly two word
+ * reads and no writes, and the Table 8-8 p. 8-7 clocks: BTST 10, BCHG 12,
+ * BCLR 14, BSET 12. */
+static void static_bit_to_data_register_covers_four_operations(void) {
+    static const struct {
+        uint16_t base_opcode;
+        uint64_t cycles;
+    } operations[] = {
+        {UINT16_C(0x0800), UINT64_C(10)}, /* BTST */
+        {UINT16_C(0x0840), UINT64_C(12)}, /* BCHG */
+        {UINT16_C(0x0880), UINT64_C(14)}, /* BCLR */
+        {UINT16_C(0x08c0), UINT64_C(12)}, /* BSET */
+    };
+    static const unsigned bit_numbers[] = {0u, 1u, 15u, 16u, 31u, 32u};
+    const uint16_t initial_sr = UINT16_C(0x271b); /* X/N/V/C set, Z clear */
+    const uint16_t z_set_sr = UINT16_C(0x271f);
+    const uint32_t base_value = UINT32_C(0xa5a5a5a5);
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        for (size_t op_index = 0u;
+             op_index < sizeof(operations) / sizeof(operations[0]);
+             ++op_index) {
+            const uint16_t opcode =
+                (uint16_t)(operations[op_index].base_opcode | reg);
+            for (size_t bit_index = 0u;
+                 bit_index < sizeof(bit_numbers) / sizeof(bit_numbers[0]);
+                 ++bit_index) {
+                const unsigned bit_number = bit_numbers[bit_index];
+                const unsigned effective_bit = bit_number % 32u;
+                const uint32_t mask = UINT32_C(1) << effective_bit;
+                const uint16_t bit_extension = (uint16_t)bit_number;
+                for (unsigned old_set = 0u; old_set < 2u; ++old_set) {
+                    const uint32_t initial_dn = old_set
+                        ? (base_value | mask) : (base_value & ~mask);
+                    uint32_t expected_dn = initial_dn;
+                    switch (op_index) {
+                    case 1u: expected_dn = initial_dn ^ mask; break; /* BCHG */
+                    case 2u: expected_dn = initial_dn & ~mask; break; /* BCLR */
+                    case 3u: expected_dn = initial_dn | mask; break; /* BSET */
+                    default: break; /* BTST leaves Dn unchanged */
+                    }
+                    const uint16_t expected_sr = old_set ? initial_sr : z_set_sr;
+                    family_static_bit_case(opcode, bit_extension, initial_dn,
+                                           expected_dn, initial_sr, expected_sr,
+                                           operations[op_index].cycles,
+                                           operations[op_index].cycles);
+                }
+            }
+        }
+    }
+}
+
+/* The static BCHG-to-Dn form stays exact-match: An-direct, PC-relative and
+ * immediate destinations are not data-register destinations and return the
+ * exact OWNED_CPU_UNSUPPORTED_OPCODE status. */
+static void static_bit_to_data_register_neighbors_stay_unsupported(void) {
+    static const uint8_t bchg_address_register_direct[] = {
+        0x08u, 0x48u, 0x00u, 0x00u}; /* BCHG #0,A0 */
+    static const uint8_t bchg_pc_relative[] = {
+        0x08u, 0x7au, 0x00u, 0x00u, 0x00u, 0x00u}; /* BCHG #0,(d16,PC) */
+    static const uint8_t bchg_immediate[] = {
+        0x08u, 0x7cu, 0x00u, 0x00u}; /* BCHG #0,#0 */
+    family_assert_neighbor_unsupported(bchg_address_register_direct,
+                                       sizeof(bchg_address_register_direct));
+    family_assert_neighbor_unsupported(bchg_pc_relative,
+                                       sizeof(bchg_pc_relative));
+    family_assert_neighbor_unsupported(bchg_immediate,
+                                       sizeof(bchg_immediate));
+}
+
+/* The named mutation control: the same BCHG path runs its documented 12 clocks
+ * but deliberately expects 13. It must fail exactly the elapsed-cycle
+ * assertion with a one-case denominator. */
+static void static_bit_to_data_register_wrong_bchg_cycle_expectation(void) {
+    family_static_bit_case(UINT16_C(0x0840), UINT16_C(0x0000),
+                           UINT32_C(0x00000000), UINT32_C(0x00000001),
+                           UINT16_C(0x271b), UINT16_C(0x271f),
+                           UINT64_C(12), UINT64_C(13));
+}
+
 /* --- Unity registry tests ------------------------------------------------ */
 
 void setUp(void) {}
@@ -1904,6 +2047,19 @@ int main(int argc, char **argv) {
         puts("Unity denominator: expected=1 observed=1");
         return failures;
     }
+    if (strcmp(argv[1], "--family-bit-static") == 0 && argc == 2) {
+        UNITY_BEGIN();
+        RUN_TEST(static_bit_to_data_register_covers_four_operations);
+        RUN_TEST(static_bit_to_data_register_neighbors_stay_unsupported);
+        return UNITY_END();
+    }
+    if (strcmp(argv[1], "--mutate-family-bit-static") == 0 && argc == 2) {
+        UNITY_BEGIN();
+        RUN_TEST(static_bit_to_data_register_wrong_bchg_cycle_expectation);
+        const int failures = UNITY_END();
+        puts("Unity denominator: expected=1 observed=1");
+        return failures;
+    }
     if (strcmp(argv[1], "--matrix-emit") == 0 && argc == 3)
         return run_matrix_emit(argv[2]);
     if (strcmp(argv[1], "--matrix-check") == 0 && argc == 3)
@@ -1938,6 +2094,7 @@ int main(int argc, char **argv) {
             "--emit-family-map [PATH] | --family-move-pc-indexed | "
             "--mutate-family-move-pc-indexed | --family-test-byte | "
             "--mutate-family-test-byte | --family-clear-byte | "
-            "--mutate-family-clear-byte\n");
+            "--mutate-family-clear-byte | --family-bit-static | "
+            "--mutate-family-bit-static\n");
     return 2;
 }
