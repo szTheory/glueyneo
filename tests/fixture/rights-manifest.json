@@ -725,12 +725,12 @@
       },
       {
         "path": "src/host/mvs_archive.c",
-        "bytes": 94541,
-        "sha256": "37968f4c9574d77899cd0090f303f91f57d31849394cccce58d68e3bb28332c9",
+        "bytes": 97264,
+        "sha256": "63bfbf0f76ec1fa224326df45fd6294f56f396d1cddca6a7b8c94db2e6af5028",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "e0504bdbc7a8341cefefe37ff111883b4f0524f9"
+        "source_revision": "dfda83f4580af270121b230ff82e59b180cf980d"
       },
       {
         "path": "src/host/mvs_archive.h",
