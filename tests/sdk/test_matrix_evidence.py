@@ -925,7 +925,7 @@ def mvs_lane_controls() -> None:
             return lane
 
     lane = collect(output_for(names))
-    assert (lane["ctest_cases"] == len(names) == 44
+    assert (lane["ctest_cases"] == len(names) == 45
             and lane["named_tests"] == names)
     assert lane["source_revision"] == identity["source_revision"]
     verify_sdk.validate_mvs_lane(lane, identity)
@@ -1026,7 +1026,7 @@ class CtestLabelContractTests(unittest.TestCase):
         self.assertIn("-E", arguments)
         self.assertEqual(arguments[arguments.index("-E") + 1], "mvs_import_fuzz_corpus")
         self.assertIn("mvs_import_fuzz_corpus", verify_sdk.CTEST_CASES["mvs"])
-        self.assertEqual(len(verify_sdk.CTEST_CASES["mvs"]), 44)
+        self.assertEqual(len(verify_sdk.CTEST_CASES["mvs"]), 45)
 
     def test_mvs_lane_receipt_accepts_the_pr_only_exclusion(self) -> None:
         excluded = frozenset({"mvs_import_fuzz_corpus"})
@@ -1054,7 +1054,7 @@ class CtestLabelContractTests(unittest.TestCase):
         with mock.patch.object(verify_sdk, "run", return_value=subprocess.CompletedProcess(
                 [], 0, self._mvs_ctest_stream(names), "")):
             total, _ = verify_sdk.run_existing_ctest("mvs", "mvs")
-        self.assertEqual(total, 44)
+        self.assertEqual(total, 45)
         short = [name for name in names if name != "mvs_import_fuzz_corpus"]
         with mock.patch.object(verify_sdk, "run", return_value=subprocess.CompletedProcess(
                 [], 0, self._mvs_ctest_stream(short), "")):
@@ -1221,7 +1221,8 @@ class MvsLaneTests(unittest.TestCase):
             "mvs_lb2_import_contract", "mvs_lb2_state_contract",
             "mvs_lb2_isolation_contract", "mvs_lb2_profile_contract",
             "libretro_lb2_route_contract", "libretro_lb2_fresh_process_contract",
-            "corpus_baseline", "corpus_manifest", "corpus_receipt", "corpus_run",
+            "corpus_baseline", "corpus_breadth", "corpus_manifest",
+            "corpus_receipt", "corpus_run",
             "corpus_tables", "mvs_catalog_contract", "mvs_catalog_loader",
         }
         self.assertEqual(verify_sdk.CTEST_CASES.get("mvs"), expected)

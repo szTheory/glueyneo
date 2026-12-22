@@ -191,7 +191,7 @@ as a separate instrumented execution; that run is not a second normal payment.
 Pull-request matrix `mvs` lanes (`linux-clang`, `linux-gcc`) exclude the corpus
 through the PR-only `GLUEYNEO_CI_EXCLUDE_CORPUS` flag, which `suite_matrix` reads
 only for the `mvs` lane. Release and platform-regression never set that flag, so
-they keep the complete 44-case `mvs` inventory, and the verifier still requires
+they keep the complete 45-case `mvs` inventory, and the verifier still requires
 exact set equality against that inventory when the flag is absent.
 
 ## Provider handoff for libfuturo
@@ -1725,6 +1725,13 @@ mapping, the partial-run contract and the identity binding. It also validates
 the tracked `corpus/inventory/corpus-v1.json`, `corpus/coverage/corpus-v1-aggregate.json`
 and `corpus/baseline/corpus-v1.json` against both privacy scanners.
 
+`corpus_breadth` (label `mvs;corpus`, 120-second bound) runs
+`tests/mvs/test_breadth_ladder.py` with no build inputs. It validates the
+tracked `mvs-corpus-breadth/v1` record `corpus/coverage/corpus-28-breadth.json`
+and proves the five-rung predicate truth table, the previous-observed
+denominator chain, the eight deferred classes, the public-row allow-list and
+the privacy controls; a changed rung count or a reordered rung is rejected.
+
 The `corpus_manifest` case runs both `tests/mvs/test_corpus_manifest.py` and
 `tests/mvs/test_corpus_protection.py`, so the v3 manifest/schema, the generated
 v3 include and catalog, the region descriptors and the fail-closed generation
@@ -1785,6 +1792,33 @@ title cannot be covered, pass `--allow-partial --missing-reason <text>`; the
 baseline then records `missing.count`, `missing.reason` and `partial: true` and
 is never presented as the full baseline. `media_rejected` is a media-capacity
 or identity result, not an emulation failure, and is never counted as one.
+
+The Phase 28 measured run adds the `--breadth` output to the same invocation,
+so the v2 baseline, v2 aggregate, milestone before/after delta and breadth
+record all share one source, core, catalog, inventory, plan and run identity:
+
+```sh
+python3 tools/mvs/corpus_run.py --inventory corpus/inventory/corpus-v1.json \
+  --overlay local/corpus/index.json --catalog corpus/generated/gnset-v3.bin \
+  --importer build/owned-debug-isolated/mvs_importer \
+  --qualifier build/owned-debug-isolated/mvs_qualify \
+  --core build/owned-debug-isolated/libglueyneo.a \
+  --family-map corpus/generated/opcode-families-v1.json \
+  --matrix-dir local/qualification/corpus/<run-id> \
+  --aggregate-v2 corpus/coverage/corpus-28-aggregate.json \
+  --baseline-v2 corpus/baseline/corpus-28.json \
+  --delta corpus/coverage/corpus-delta-v1-28.json \
+  --delta-before corpus/baseline/corpus-v1.json \
+  --breadth corpus/coverage/corpus-28-breadth.json --workers 2
+```
+
+The breadth record's five rungs are media-admitted, boots, attract,
+start-observed and input-driven playable, each measured only over the previous
+rung's observed titles. Input-driven playable additionally requires a completed
+600-frame active run, an observed start and a non-empty input schedule. Attract
+is `unknown` where the receipt cannot distinguish a fault before the start
+handoff from one after it. Per-title rows name only the already-public set IDs;
+the private matrix stays outside Git and CI.
 
 ### Timed one-title slice before a full run
 
@@ -2371,8 +2405,9 @@ reported every exclusion used. The executable completed in about 0.29 s and the
 CTest case in about 0.30 s. These are measurements of this pinned source and
 build revision, not acceptance thresholds.
 
-The corpus-ownership `mvs` inventory is the final 44 names: the 37 names before
+The corpus-ownership `mvs` inventory is the final 45 names: the 37 names before
 Phase 23 plus the seven corpus and catalog cases registered by plans 23-01
-through 23-05. Both exact-inventory consumers (`tests/sdk/test_matrix_evidence.py`
-and `tests/workflow/test_ci_policy.py`) assert 44, and the PR-only exclusion
-derives its 43 from the filtered set rather than a stale literal.
+through 23-05, plus `corpus_breadth` registered by plan 28-02. Both
+exact-inventory consumers (`tests/sdk/test_matrix_evidence.py`
+and `tests/workflow/test_ci_policy.py`) assert 45, and the PR-only exclusion
+derives its 44 from the filtered set rather than a stale literal.

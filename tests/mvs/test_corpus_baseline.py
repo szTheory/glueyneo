@@ -728,7 +728,7 @@ class DocsTests(unittest.TestCase):
 
     def test_testing_doc_documents_the_frozen_workflow(self) -> None:
         text = (ROOT / "docs/testing.md").read_text(encoding="utf-8")
-        for name in ("corpus_baseline", "44-case", "--allow-partial",
+        for name in ("corpus_baseline", "45-case", "--allow-partial",
                      "inventory_id", "--baseline-v2", "--delta-before",
                      "mvs-corpus-delta/v1", "stays frozen"):
             with self.subTest(name=name):
@@ -747,7 +747,7 @@ class DocsTests(unittest.TestCase):
         import verify_sdk  # noqa: E402
 
         self.assertIn("corpus_baseline", verify_sdk.CTEST_CASES["mvs"])
-        self.assertEqual(len(verify_sdk.CTEST_CASES["mvs"]), 44)
+        self.assertEqual(len(verify_sdk.CTEST_CASES["mvs"]), 45)
 
 
 def main() -> int:

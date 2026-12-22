@@ -1418,6 +1418,14 @@ if(GLUEYNEO_BUILD_TESTS)
   set_tests_properties(corpus_baseline PROPERTIES
     LABELS "mvs;corpus" TIMEOUT 300)
 
+  # The tracked breadth record is a path-free, identity-bound claims ladder.
+  # The test validates the record, its five-rung denominator chain, the eight
+  # deferred classes and the privacy controls without any build input.
+  add_test(NAME corpus_breadth
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_breadth_ladder.py)
+  set_tests_properties(corpus_breadth PROPERTIES
+    LABELS "mvs;corpus" TIMEOUT 120)
+
   add_executable(sdk_diagnostic tests/sdk/test_sdk.c tests/sdk/guest_fixture.c)
   target_include_directories(sdk_diagnostic PRIVATE tests/sdk src)
   target_compile_features(sdk_diagnostic PRIVATE c_std_17)
