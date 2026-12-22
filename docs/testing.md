@@ -1882,6 +1882,18 @@ the newly surfaced opcode is recorded as an open family, not silently treated as
 closed. This is again a fault-count delta, not a title-pass claim, and the
 private matrix behind this observation stays outside Git and CI.
 
+Local observation, 2026-12-22 (batch `25-05`, the measured
+`bit_static_to_data_register` family): the rerun moved that family from 1 fault
+to 0 and recorded `closed_families:
+["bit_static_to_data_register"]` with no newly surfaced family. The single
+remaining fault had been `BCHG #imm,Dn` (opcode `0x0845`); the classification
+counts moved from 6 to 5 `unsupported_cpu_encoding` and `pass` rose from 6 to 7,
+while `board_fault` stayed at 4 and `budget_exhausted` stayed at 3. No title
+reached a new unsupported family, so `new_families` is empty; a newly surfaced
+opcode would be recorded here rather than silently treated as closed. This is
+again a fault-count delta, not a title-pass claim, and the private matrix behind
+this observation stays outside Git and CI.
+
 Local observation, 2026-12-22 (batch `25-04`, the measured
 `clear_byte_data_alterable_memory` family): the rerun moved that family from 2
 faults to 0 and recorded `closed_families:

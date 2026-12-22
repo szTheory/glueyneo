@@ -1,6 +1,6 @@
 {
   "schema": "mvs-opcode-families/v1",
-  "source": {"path": "experiments/owned_cpu/cpu.c", "sha256": "f8718d1e687f23fab9613a8e93f0ebbfe99105c2af513df244ff46d96afad63e"},
+  "source": {"path": "experiments/owned_cpu/cpu.c", "sha256": "0908b165a744feab871827059ad406a46ac2e0d1052ca5d432b71cb160d7d3ff"},
   "families": [
     {"id": 1, "name": "move_pc_indexed_to_displacement"},
     {"id": 2, "name": "test_byte_data_alterable_memory"},
