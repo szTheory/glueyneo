@@ -80,7 +80,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/CMakeLists.txt",
-      "sha256": "a3edc330c7a81c35df9283eaf4e3a9ebe87f836f0cbaa5b9902fc9ab88539fff",
+      "sha256": "9a2064dcf40f938c96885d587a4a9308c2247aa001d7756c17e36d5012b31d27",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -247,8 +247,20 @@
       "license": "MIT",
       "notice": "LICENSE",
       "origin": "authored",
+      "path": "experiments/owned_cpu/preservation-gate-26.json",
+      "sha256": "19b51777828b1076b67d8fdf8eeef85008f5d7e5cac1e7b43e8231d9d514221d",
+      "source": "Glueyneo original; exact bytes identified by SHA-256",
+      "update_owner": "Glueyneo maintainers"
+    },
+    {
+      "compiled": false,
+      "distributed": true,
+      "host_calls": "host-side build/test/evidence only; not runtime",
+      "license": "MIT",
+      "notice": "LICENSE",
+      "origin": "authored",
       "path": "experiments/owned_cpu/state-inventory.json",
-      "sha256": "684afdbf2ff2be53833888ee56eedf9184ea88cb3eb44eaf41073a67a7571eaf",
+      "sha256": "041551f6021091e2d554904c58529f3387325fa37da8bf17879c228167e441a0",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -705,6 +717,18 @@
       "origin": "authored",
       "path": "tools/owned_cpu/inventory.py",
       "sha256": "331b403479d35ecfc23cad5a794258de35cfc8ac925894db96cbceaea5e14a64",
+      "source": "Glueyneo original; exact bytes identified by SHA-256",
+      "update_owner": "Glueyneo maintainers"
+    },
+    {
+      "compiled": false,
+      "distributed": true,
+      "host_calls": "host-side build/test/evidence only; not runtime",
+      "license": "MIT",
+      "notice": "LICENSE",
+      "origin": "authored",
+      "path": "tools/owned_cpu/preservation_gate.py",
+      "sha256": "490d706391db141b404824985f0e41f7a97ea9362f29943a22bfa605e08a1de8",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
