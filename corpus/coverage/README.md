@@ -33,3 +33,19 @@ counts because plans 25-07 and 25-08 changed only tests and documentation; its
 `by_classification_delta` value is zero. A newly surfaced family is always
 recorded in `new_families` and `docs/testing.md` as measured next input, never
 silently closed.
+
+Phase 27 records the protected-board fail-closed change as
+`corpus-27-aggregate.json`, the v2 baseline `corpus/baseline/corpus-27.json`
+and the before/after delta `corpus-delta-v2-27.json`. KOF98, Garou, Metal Slug 3
+and KOF2002 now declare their recognized-unimplemented transforms, so each is
+rejected at import with `transform_unsupported` (exit 15) instead of running
+with encrypted program or graphics bytes. That import-stage outcome is counted
+under the existing `media_rejected` baseline class, not `load_rejected`, because
+the established contract reserves `load_rejected` for a catalog-load failure
+after a successful import; the four titles are exactly the four
+`transform_unsupported` classifications in the aggregate. The measured run keeps
+the denominator at 19 and the frozen inventory identity, and the four public
+fixture titles stay `pass` at 600 frames. The aggregate, baseline and delta are
+path-free: they contain no local path, archive name or bytes, private media hash,
+anonymous per-title row, or private matrix cell. The private matrix stays
+outside Git and CI.

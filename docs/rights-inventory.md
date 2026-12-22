@@ -701,12 +701,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/mvs/test_mvs_catalog.c",
-      "sha256": "d1a64a77d43e4409b5db13365122f1740cd0b1ccac98108e600a7c06b8abfdb4",
-      "bytes": 93640,
+      "sha256": "b5cc0e815611f00dd47a3a87b665c6055a29c6e42d42ee7844d4e1ca965bb049",
+      "bytes": 94471,
       "kind": "test-source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "5133c1f39a5b95a45395ea7685c11e0b6294ba8e",
+      "source_revision": "ff913bb6b4be2be12e3d942375cb5cac7088d976",
       "provenance": "Original Glueyneo catalog contract, bounded GNSET loader and whole-region transform controls; synthetic public fixtures only, no game or production BIOS bytes.",
       "notice": "LICENSE"
     },
@@ -1819,24 +1819,24 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/mvs/test_corpus_manifest.py",
-      "sha256": "f9dc453492fa58e5e0f131e538e469156090bb7c386e8b73f0fa03a76041a392",
+      "sha256": "3aa8fd6954109096de369b5c82622632664232a87d31fd7b60394be0bd1bad74",
       "bytes": 43550,
       "kind": "source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "5133c1f39a5b95a45395ea7685c11e0b6294ba8e",
+      "source_revision": "ff913bb6b4be2be12e3d942375cb5cac7088d976",
       "provenance": "original Glueyneo test work",
       "notice": "LICENSE"
     },
     {
       "path": "tests/mvs/test_corpus_protection.py",
-      "sha256": "7097cbd87d8bbf39731da8c4d718c2ee79b27a6859c0378c770f18b45871c8ab",
-      "bytes": 22771,
+      "sha256": "6575068be0abb8430bf78a89120a94b6093321196baece4bf8c2364bf63d60f5",
+      "bytes": 29279,
       "kind": "test-source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "5133c1f39a5b95a45395ea7685c11e0b6294ba8e",
-      "provenance": "Original Glueyneo generation, catalog-agreement, Sengoku 3 declaration and CMC table/vector protection tests; synthetic formula-derived vectors only, no game, BIOS, capture or private media bytes.",
+      "source_revision": "ff913bb6b4be2be12e3d942375cb5cac7088d976",
+      "provenance": "Original Glueyneo generation, catalog-agreement, Sengoku 3 declaration, deferred protected-board declaration and CMC table/vector protection tests; synthetic formula-derived vectors only, no game, BIOS, capture or private media bytes.",
       "notice": "LICENSE"
     },
     {
