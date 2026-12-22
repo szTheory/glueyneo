@@ -262,9 +262,9 @@
     "assertion_sources": [
       {
         "path": "CMakeLists.txt",
-        "sha256": "706fbaec276a1c6b21d353fd40b414a56e7f6be74457e088e1c7b0bd898cc8ef",
-        "bytes": 135926,
-        "source_revision": "e0504bdbc7a8341cefefe37ff111883b4f0524f9",
+        "sha256": "fbf1095f607637e4222e1e39314050a208df05fbc9a46b9a78f43894b8ea6e09",
+        "bytes": 136072,
+        "source_revision": "d8e59e8313f3e92227ae541f6c1ec10b07776bf9",
         "license": "MIT",
         "role": "CMake target and platform registration for the focused save witness."
       },
@@ -590,12 +590,12 @@
       },
       {
         "path": "CMakeLists.txt",
-        "bytes": 135926,
-        "sha256": "706fbaec276a1c6b21d353fd40b414a56e7f6be74457e088e1c7b0bd898cc8ef",
+        "bytes": 136072,
+        "sha256": "fbf1095f607637e4222e1e39314050a208df05fbc9a46b9a78f43894b8ea6e09",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "e0504bdbc7a8341cefefe37ff111883b4f0524f9"
+        "source_revision": "d8e59e8313f3e92227ae541f6c1ec10b07776bf9"
       },
       {
         "path": "README.md",
