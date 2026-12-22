@@ -260,7 +260,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/preservation-gate-26.json",
-      "sha256": "19b51777828b1076b67d8fdf8eeef85008f5d7e5cac1e7b43e8231d9d514221d",
+      "sha256": "9c64686aeabbf60007dc69e7cfda7299b69cde3ecf406c3577dcf37ed0d17ce4",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
