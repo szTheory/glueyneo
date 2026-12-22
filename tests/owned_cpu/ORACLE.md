@@ -707,10 +707,14 @@ Phase 26 binds the four ordering and fault-chronology properties named by
 TIME-02 to existing passing assertions in
 `experiments/owned_cpu/ordering-matrix-26.json`. The record is canonical,
 path-free JSON; `tools/owned_cpu/ordering_matrix.py check` resolves every name
-as an exact `RUN_TEST(<name>)` registration in its declared source, requires at
-least four tests per dimension, runs each owning executable once and fails on a
-nonzero exit. A renamed or deleted assertion, a shrunk dimension or a failing
-executable fails the gate instead of silently shrinking it.
+as an exact `RUN_TEST(<name>)` registration in its declared source's live text,
+requires the declared source to be compiled into the declared executable
+according to the build's compile database, requires at least four tests per
+dimension, runs each owning executable once and fails on a nonzero exit. A
+registration that appears only in a comment or a disabled `#if 0` region never
+runs and does not count. A renamed or deleted assertion, a test bound to the
+wrong executable, a shrunk dimension or a failing executable fails the gate
+instead of silently shrinking it.
 
 | Dimension | Documented contract | Bound assertions (minimum) |
 |---|---|---|
@@ -722,16 +726,20 @@ executable fails the gate instead of silently shrinking it.
 ### Maximum instruction-length bound — recomputed
 
 `check` recomputes the bound instead of trusting the record. At this head the
-numeric-prefix scan of the timing table observes a maximum of **132 clocks**
+clock-expression scan of the timing table observes a maximum of **134 clocks**
 across **170 scanned rows**, below the declared 160-clock bound; the run policy
 still states 160 clocks and 159 excess, and the excess equals the bound minus
 one. The scan covers every row whose expected-clock cell begins with a numeric
 expression, for example `12 (3 word reads...)`, `12/12/12/16/18/16/20` or
-`6+2n`. The **53 rows** whose cell begins with prose rather than a numeric
-expression are disclosed, not treated as zero: the declared bound is a
-run-policy statement, and this scan cannot bound those rows. `write` rewrites
-only the observed maximum and the scanned and unbounded counts, so a reviewer
-sees exactly what is measured versus declared.
+`6+2n`, and evaluates every variable-length term at the maximum count the row
+documents: a `Dm[5:0]` count field reaches 63, so the long register-count forms
+`8+2n` reach 134 clocks, the same value the run policy names. The **53 rows**
+whose cell begins with prose rather than a numeric expression, and any row that
+states a variable-length term without the count range needed to evaluate it,
+are disclosed, not treated as zero: the declared bound is a run-policy
+statement, and this scan cannot bound those rows. `write` rewrites only the
+observed maximum and the scanned and unbounded counts, so a reviewer sees
+exactly what is measured versus declared.
 
 The dependent continuation-validator invariants stay consistent with the bound:
 at least one completed dispatch per four counted instruction or exception
@@ -739,10 +747,9 @@ clocks, and a one-clock request producing at most 159 excess clocks. The named
 regression `divs_immediate_maximum_event_has_159_clock_excess` requests one
 clock and verifies 160 elapsed, 159 excess and one completed instruction.
 
-No correction was required at this head: every admitted timing row's
-numeric-prefix value is at or below the declared bound and the run policy is
-unchanged, so no old value was replaced and no new
-intentional-baseline-change row is added.
+No correction was required at this head: every admitted timing row's clock
+expression is at or below the declared bound and the run policy is unchanged, so
+no old value was replaced and no new intentional-baseline-change row is added.
 
 ## Phase 26 gate — preservation at the refactored head
 
@@ -765,8 +772,12 @@ state-continuity result is therefore a preservation result for the core, not a
 qualification of a new core.
 
 `tools/owned_cpu/state_gate.py` binds the four TIME-03 channels to the
-dedicated suites that already carry them, and `check` recomputes the core
-digest, the SDK source identity and the ancestry of the recorded revision:
+dedicated suites that already carry them. `check` re-runs every bound suite and
+compares the observed outcome with the recorded one, recomputes the core digest
+and the SDK source identity, recomputes the Phase 25 core digest from the
+receipt's pinned Phase 25 close base, requires the recorded revision to be the
+last identity-source commit with a clean identity tree and to hold the recorded
+core digest, and requires the revision to be an ancestor of the checked head:
 
 | Channel | Suites | Outcome |
 |---|---|---|

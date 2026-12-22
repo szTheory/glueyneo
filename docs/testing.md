@@ -1988,17 +1988,22 @@ supported-operations table, the owned-CPU CTest inventory from
 `stay_unsupported`, the classification digest from
 `owned_cpu_families --matrix-emit` in a per-invocation temporary file, the
 baseline and ordered delta digests, and the core digest of
-`experiments/owned_cpu/cpu.c`. A mismatch is reported as one line naming the
-receipt field with the observed and recorded values. `check` also runs
-`family_matrix.py check`, so the receipt cannot certify a classification the
-union checker rejects.
+`experiments/owned_cpu/cpu.c`. A control counts only when it is live source
+text: comments and disabled `#if 0` regions are removed before matching, so a
+commented-out control leaves the denominator. The recorded `source_revision`
+must hold the recorded `core_sha256` bytes, so a dirty `cpu.c` is not
+certified. A mismatch is reported as one line naming the receipt field with the
+observed and recorded values. `check` also runs `family_matrix.py check`, so
+the receipt cannot certify a classification the union checker rejects.
 
 The `owned_cpu_preservation_gate` case runs the recomputing check and
 `owned_cpu_preservation_gate_controls` runs the self-test, which copies the
 small inputs into a temporary tree and proves failure for a removed CTest case,
-a renamed neighbor control, a changed SUBSET row label, a mutated matrix emit,
-an unknown receipt field, a non-canonical receipt number and a missing baseline
-or delta. Run them with:
+a renamed neighbor control, a commented-out neighbor control, a changed SUBSET
+row label, a mutated matrix emit, a working-tree core that differs from its
+recorded revision, an unreadable core at that revision, an unknown receipt
+field, a non-canonical receipt number and a missing baseline or delta. Run them
+with:
 
 ```sh
 python3 tools/owned_cpu/preservation_gate.py check \
@@ -2020,12 +2025,19 @@ neighbor; it only proves the existing set at the current source identity.
 fault-chronology dimensions to exact `RUN_TEST` registrations in
 `experiments/owned_cpu/ordering-matrix-26.json`: `auto_update_chronology`,
 `preflight_placement`, `a7_stack_bank` and `maximum_instruction_length`. `check`
-resolves every name in its declared source, enforces a per-dimension minimum,
-runs each owning executable, recomputes the 160-clock maximum and 159-clock
-excess from the SUBSET run policy, scans the ORACLE timing table for a
-numeric-prefix value above the bound, and discloses the rows whose
-expected-clock cell begins with prose. `write` may change only the observed
-maximum and the scanned and unbounded counts.
+resolves every name in its declared source's live text (comments and disabled
+`#if 0` regions are removed first), requires the declared source to be compiled
+into the declared executable according to the build's `compile_commands.json`,
+enforces a per-dimension minimum, runs each owning executable, recomputes the
+160-clock maximum and 159-clock excess from the SUBSET run policy, scans the
+ORACLE timing table for a clock expression above the bound, and discloses the
+rows whose expected-clock cell begins with prose. A variable-length term such as
+`8+2n` is evaluated at the maximum count the row documents (`Dm[5:0]` modulo 64
+reaches 63; an explicit `n = a..b` range or a count field states its own upper
+bound); a row that states such a term without a count range is disclosed as
+unbounded rather than scanned at its constant. `check` also requires the record
+itself to be canonical JSON. `write` may change only the observed maximum and
+the scanned and unbounded counts.
 
 Run the matrix and its controls with:
 
@@ -2045,10 +2057,13 @@ ctest --preset owned-debug-isolated --no-tests=error \
 
 The `owned_cpu_ordering_matrix` case runs the check and
 `owned_cpu_ordering_matrix_controls` runs the self-test, which proves the clean
-case plus an unknown test name, a test moved to the wrong source, a shrunk
-dimension, a bound above the documented one, a wrong excess, a row above the
-bound, a missing excess value, a duplicate dimension id, a non-canonical number
-and a failing executable.
+case plus an unknown test name, a test moved to the wrong source, a
+commented-out registration, a registration under `#if 0`, a test bound to the
+wrong executable, a missing compile database, a shrunk dimension, a bound above
+the documented one, a wrong excess, a row above the bound, a variable-length row
+above the bound, a register-count term evaluated at 63, a variable row without a
+stated count disclosed as unbounded, a missing excess value, a duplicate
+dimension id, a non-canonical number and a failing executable.
 
 ### Phase 26 state-continuity gate
 
@@ -2075,14 +2090,19 @@ receipt untouched. On a non-Darwin host the save-process case reports CTest's
 skip return code and is recorded as unsupported with that reason, never as a
 pass.
 
-`check` never re-runs the suites. It recomputes the owned core digest from
-`experiments/owned_cpu/cpu.c`, recomputes the SDK source identity by importing
-`source_identity` from `tests/sdk/test_state_exchange.py`, requires the
-recorded Phase 25 core digest to equal the current core digest, requires every
-bound name to exist in the CTest inventory, requires each channel to be
-non-empty, requires the revision to be an ancestor of the checked head, and
-rejects a non-canonical receipt. A mismatch is one line naming the field with
-the observed and recorded values.
+`check` re-runs the bound suites in the same discarded-report way and compares
+every observed outcome with the recorded one, so a recorded `pass` cannot
+certify a suite that now fails or is skipped. It recomputes the owned core
+digest from `experiments/owned_cpu/cpu.c`, recomputes the Phase 25 core digest
+from the receipt's `phase_base_revision` (pinned to the Phase 25 close revision
+`5cb2aaa3`), recomputes the SDK source identity by importing `source_identity`
+from `tests/sdk/test_state_exchange.py`, requires `source_revision` to equal the
+last commit that changed an identity-bearing source and the identity paths to be
+clean, requires the recorded `core_sha256` to be the `cpu.c` blob at that
+revision, requires every bound name to exist in the CTest inventory, requires
+each channel to be non-empty, requires the revision to be an ancestor of the
+checked head, and rejects a non-canonical receipt. A mismatch is one line naming
+the field with the observed and recorded values.
 
 Run the gate and its controls with:
 
@@ -2097,15 +2117,19 @@ ctest --preset owned-debug-isolated --no-tests=error \
   -R '^owned_cpu_state_gate(_controls)?$' --output-on-failure
 ```
 
-`owned_cpu_state_gate` runs the recomputing check and
+`owned_cpu_state_gate` runs the rerunning check and
 `owned_cpu_state_gate_controls` runs the self-test, which proves the clean case
 plus an unknown suite name, a suite absent from the CTest inventory, an empty
 channel, a suite bound to the wrong channel, skipped and failed outcomes, an
-unsupported outcome without a reason, a reason on a passing suite, a changed
-core digest, a changed Phase 25 digest, a changed SDK identity, a non-ancestor
-revision, an unknown field, a duplicate suite name, a non-canonical receipt and
-malformed JSON. The gate adds no new state contract; it proves the existing
-fresh-process, two-instance, GNST and GNSV suites at this head.
+unsupported outcome without a reason, a reason on a passing suite, a rerun
+outcome that fails or is skipped, a bound suite with no rerun result, a changed
+core digest, a changed Phase 25 digest, a changed recorded Phase 25 digest, a
+different phase base revision, a changed SDK identity, a non-ancestor revision,
+a revision other than the identity revision, a dirty identity tree, a core digest
+that does not match its revision, an unknown field, a duplicate suite name, a
+non-canonical receipt and malformed JSON. The gate adds no new state contract;
+it proves the existing fresh-process, two-instance, GNST and GNSV suites at this
+head.
 
 ### SingleStepTests/m68000 comparison (test-only, MAME-derived)
 
