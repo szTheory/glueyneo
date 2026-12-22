@@ -49,3 +49,16 @@ fixture titles stay `pass` at 600 frames. The aggregate, baseline and delta are
 path-free: they contain no local path, archive name or bytes, private media hash,
 anonymous per-title row, or private matrix cell. The private matrix stays
 outside Git and CI.
+
+Phase 28 records the milestone breadth claim as `corpus-28-breadth.json`. Its
+five rungs are media-admitted, boots, attract, start-observed and input-driven
+playable, and each rung is measured only over the previous rung's observed
+titles, so every denominator is the previous observed count. Input-driven
+playable additionally requires a completed 600-frame active run, an observed
+start and a non-empty input schedule; boot, attract or start observation alone
+never reaches it. Attract is `unknown` where the receipt cannot distinguish a
+fault before the start handoff from one after it. Per-title rows name only the
+already-public set IDs; every other title contributes an anonymous count. The
+record is path-free and binds the same source, core, catalog, inventory, plan
+and run identities as its companion baseline, aggregate and delta. The private
+matrix stays outside Git and CI.
