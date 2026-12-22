@@ -10,7 +10,9 @@ admitted timing rows and the SUBSET run policy.
 
 A registration counts only when it is live source text: comments and disabled
 ``#if 0`` regions are removed first, so a commented-out or preprocessed-away
-assertion is one named finding.
+assertion is one named finding. Each binding is also checked against the build
+system's compile database, so a test whose source is not compiled into its
+declared executable is one named finding.
 
 The matrix record is canonical JSON. Declared fields are reviewed data; the
 ``observed`` maximum and row counts are measured and may be rewritten only by
@@ -360,6 +362,56 @@ def executable_path(build_dir: Path, executable: str) -> Path:
     return build_dir / EXECUTABLE_SUBDIR / executable
 
 
+COMPILE_DATABASE = "compile_commands.json"
+COMPILE_TARGET = re.compile(r"(?:^|/)CMakeFiles/([^/]+)\.dir/")
+
+
+def source_relative(path: Path, root: Path) -> str | None:
+    """Repository-relative POSIX path for a compile-database source, if inside root."""
+    try:
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except (OSError, ValueError):
+        return None
+
+
+def compiled_targets(build_dir: Path, *, root: Path) -> dict[str, set[str]]:
+    """Map each build target to the repository-relative sources compiled into it.
+
+    The compile database is the build system's own record of what each target
+    links, so a test whose source is not compiled into its declared executable
+    is one named finding instead of an unchecked binding.
+    """
+    path = build_dir / COMPILE_DATABASE
+    if not path.is_file():
+        raise BuildArtifactError(
+            f"missing compile database under {repository_path(build_dir)}")
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise BuildArtifactError(
+            f"invalid compile database under {repository_path(build_dir)}: {error}") from error
+    targets: dict[str, set[str]] = {}
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        output = row.get("output")
+        if not isinstance(output, str):
+            arguments = row.get("arguments")
+            output = ""
+            if isinstance(arguments, list) and "-o" in arguments:
+                index = arguments.index("-o")
+                if index + 1 < len(arguments):
+                    output = str(arguments[index + 1])
+        target = COMPILE_TARGET.search(output)
+        source = row.get("file")
+        if target is None or not isinstance(source, str):
+            continue
+        relative = source_relative(Path(source), root)
+        if relative is not None:
+            targets.setdefault(target.group(1), set()).add(relative)
+    return targets
+
+
 def run_executable(build_dir: Path, executable: str, arguments: list[str], *,
                    timeout: int, runner: Runner | None) -> None:
     path = executable_path(build_dir, executable)
@@ -447,6 +499,19 @@ def check_record(record: dict[str, Any], *, root: Path, build_dir: Path,
             sources[source] = read_text(root / source, "source")
         return sources[source]
 
+    try:
+        targets: dict[str, set[str]] | None = compiled_targets(build_dir, root=root)
+    except BuildArtifactError as error:
+        failures.append(f"compile database: {error}")
+        targets = None
+
+    def check_binding(label: str, test: dict[str, str]) -> None:
+        if targets is not None and test["source"] not in targets.get(
+                test["executable"], set()):
+            failures.append(
+                f"{label}: test {test['name']!r} source {test['source']} is not "
+                f"compiled into {test['executable']}")
+
     for dimension in record["dimensions"]:
         dimension_id = dimension["id"]
         tests = dimension["tests"]
@@ -459,12 +524,18 @@ def check_record(record: dict[str, Any], *, root: Path, build_dir: Path,
                 failures.append(
                     f"{dimension_id}: test {test['name']!r} is not registered in "
                     f"{test['source']}")
+            check_binding(dimension_id, test)
             executables.add(test["executable"])
 
     if not registered(source_text(bound["named_test_source"]), bound["named_test"]):
         failures.append(
             f"maximum_bound: named test {bound['named_test']!r} is not registered in "
             f"{bound['named_test_source']}")
+    check_binding("maximum_bound", {
+        "name": bound["named_test"],
+        "source": bound["named_test_source"],
+        "executable": bound["named_test_executable"],
+    })
     executables.add(bound["named_test_executable"])
 
     for executable in sorted(executables):
@@ -581,6 +652,13 @@ def command_write(options: argparse.Namespace) -> int:
 def command_list(options: argparse.Namespace) -> int:
     record = load_matrix(Path(options.matrix))
     failed = False
+    try:
+        targets: dict[str, set[str]] | None = compiled_targets(
+            Path(options.build_dir), root=ROOT)
+    except BuildArtifactError as error:
+        print(f"FAIL: compile database: {error}", file=sys.stderr)
+        targets = None
+        failed = True
     for dimension in record["dimensions"]:
         dimension_id = dimension["id"]
         tests = dimension["tests"]
@@ -595,6 +673,12 @@ def command_list(options: argparse.Namespace) -> int:
             if not registered(source, test["name"]):
                 print(f"FAIL: {dimension_id}: test {test['name']!r} is not registered in "
                       f"{test['source']}", file=sys.stderr)
+                failed = True
+            if targets is not None and test["source"] not in targets.get(
+                    test["executable"], set()):
+                print(f"FAIL: {dimension_id}: test {test['name']!r} source "
+                      f"{test['source']} is not compiled into {test['executable']}",
+                      file=sys.stderr)
                 failed = True
     bound = record["maximum_bound"]
     scan = scan_timing_table(read_text(Path(options.oracle), "oracle"),
@@ -658,6 +742,16 @@ def _synthetic_tree(tree: Path) -> dict[str, Path]:
     executable_dir.mkdir(parents=True)
     for name in ("owned_cpu_semantics", "owned_cpu_timing"):
         (executable_dir / name).write_text("", encoding="utf-8")
+    (build_dir / COMPILE_DATABASE).write_text(json.dumps([
+        {"file": str(test_dir / "test_semantics.c"),
+         "output": str(executable_dir /
+                       "CMakeFiles/owned_cpu_semantics.dir/__/__/tests/owned_cpu/"
+                       "test_semantics.c.o")},
+        {"file": str(test_dir / "test_timing.c"),
+         "output": str(executable_dir /
+                       "CMakeFiles/owned_cpu_timing.dir/__/__/tests/owned_cpu/"
+                       "test_timing.c.o")},
+    ]), encoding="utf-8")
     return {"root": root, "subset": subset, "oracle": oracle, "build": build_dir}
 
 
@@ -764,6 +858,25 @@ def self_test() -> dict[str, Any]:
             result = _run(record, tree)
             _expect_failure(result, "auto_a", control, controls)
         semantics_source.write_text(original_semantics, encoding="utf-8")
+
+        # A test whose source is not compiled into its declared executable fails.
+        misplaced = json.loads(json.dumps(record))
+        misplaced["dimensions"][1]["tests"][0]["executable"] = "owned_cpu_timing"
+        result = _run(validate_matrix(misplaced), tree)
+        _expect_failure(result, "is not compiled into",
+                        "a test bound to the wrong executable fails", controls)
+
+        # A missing compile database is a finding, not an unchecked binding.
+        bare_build = tree["root"] / "build-no-database"
+        bare_executables = bare_build / EXECUTABLE_SUBDIR
+        bare_executables.mkdir(parents=True)
+        for name in ("owned_cpu_semantics", "owned_cpu_timing"):
+            (bare_executables / name).write_text("", encoding="utf-8")
+        bare = dict(tree)
+        bare["build"] = bare_build
+        result = _run(record, bare)
+        _expect_failure(result, "compile database",
+                        "a missing compile database fails", controls)
 
         # A dimension below its recorded minimum.
         shrunk = json.loads(json.dumps(record))
