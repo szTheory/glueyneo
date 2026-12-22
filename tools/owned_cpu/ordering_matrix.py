@@ -8,6 +8,10 @@ tool binds each property to the exact ``RUN_TEST`` registrations that already
 carry it, proves the owning executables pass, and recomputes the bound from the
 admitted timing rows and the SUBSET run policy.
 
+A registration counts only when it is live source text: comments and disabled
+``#if 0`` regions are removed first, so a commented-out or preprocessed-away
+assertion is one named finding.
+
 The matrix record is canonical JSON. Declared fields are reviewed data; the
 ``observed`` maximum and row counts are measured and may be rewritten only by
 ``write``. ``check`` recomputes every measured field and fails on any mismatch,
@@ -337,8 +341,47 @@ def run_executable(build_dir: Path, executable: str, arguments: list[str], *,
             f"{executable} exited {result.returncode}: {detail}")
 
 
+BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.S)
+LINE_COMMENT = re.compile(r"//[^\n]*")
+PREPROCESSOR = re.compile(r"^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)$")
+
+
+def live_source(text: str) -> str:
+    """Source text with comments and disabled ``#if 0`` regions removed.
+
+    A registration that appears only in a comment or inside a disabled
+    preprocessor region never runs, so it must not count as registered. The
+    scan is conservative: an ``#if`` condition other than a literal zero is
+    treated as live, and a disabled ``#if 0`` frame becomes live again at its
+    ``#else``/``#elif`` branch, which is what the compiler does.
+    """
+    text = BLOCK_COMMENT.sub("", text)
+    text = LINE_COMMENT.sub("", text)
+    kept: list[str] = []
+    disabled: list[bool] = []
+    for line in text.splitlines():
+        directive = PREPROCESSOR.match(line)
+        if directive is not None:
+            keyword = directive.group(1)
+            rest = directive.group(2).strip()
+            if keyword in ("if", "ifdef", "ifndef"):
+                disabled.append(keyword == "if" and rest == "0")
+                continue
+            if keyword in ("else", "elif"):
+                if disabled:
+                    disabled[-1] = False
+                continue
+            if keyword == "endif" and disabled:
+                disabled.pop()
+                continue
+        if not any(disabled):
+            kept.append(line)
+    return "\n".join(kept)
+
+
 def registered(source_text: str, name: str) -> bool:
-    return re.search(rf"RUN_TEST\({re.escape(name)}\)", source_text) is not None
+    """True when ``name`` has a live ``RUN_TEST`` registration in the source."""
+    return re.search(rf"RUN_TEST\({re.escape(name)}\)", live_source(source_text)) is not None
 
 
 # ---------------------------------------------------------------------------
@@ -659,6 +702,25 @@ def self_test() -> dict[str, Any]:
         result = _run(validate_matrix(moved), tree)
         _expect_failure(result, "auto_a", "a test moved to the wrong source fails",
                         controls)
+
+        # A registration that is commented out or disabled by #if 0 never runs,
+        # so it must not count as registered.
+        semantics_source = tree["root"] / "tests/owned_cpu/test_semantics.c"
+        original_semantics = semantics_source.read_text(encoding="utf-8")
+        for control, replacement in (
+            ("a commented-out registration fails",
+             "    /* RUN_TEST(auto_a); */\n"),
+            ("a registration under #if 0 fails",
+             "#if 0\n    RUN_TEST(auto_a);\n#endif\n"),
+        ):
+            mutated = original_semantics.replace("    RUN_TEST(auto_a);\n",
+                                                 replacement)
+            if mutated == original_semantics:
+                raise RuntimeError("self-test source has no auto_a registration")
+            semantics_source.write_text(mutated, encoding="utf-8")
+            result = _run(record, tree)
+            _expect_failure(result, "auto_a", control, controls)
+        semantics_source.write_text(original_semantics, encoding="utf-8")
 
         # A dimension below its recorded minimum.
         shrunk = json.loads(json.dumps(record))

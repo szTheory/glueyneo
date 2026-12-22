@@ -65,6 +65,9 @@ RECEIPT_SCOPE = (
 
 SEPARATOR_CELL = re.compile(r"^:?-{3,}:?$")
 RUN_TEST = re.compile(r"RUN_TEST\(([A-Za-z0-9_]+)\)")
+BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.S)
+LINE_COMMENT = re.compile(r"//[^\n]*")
+PREPROCESSOR = re.compile(r"^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)$")
 CTEST_TEST = re.compile(r"^\s*Test\s+#\d+:\s+(\S+)\s*$")
 CTEST_TOTAL = re.compile(r"^Total Tests:\s*(\d+)\s*$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
@@ -228,10 +231,43 @@ def ctest_inventory(build_dir: Path) -> dict[str, Any]:
 # Closed-neighbor control inventory
 
 
+def live_source(text: str) -> str:
+    """Source text with comments and disabled ``#if 0`` regions removed.
+
+    A control that appears only in a comment or inside a disabled preprocessor
+    region never runs, so it must not count toward the closed-neighbor
+    denominator. The scan is conservative: an ``#if`` condition other than a
+    literal zero is treated as live, and a disabled ``#if 0`` frame becomes live
+    again at its ``#else``/``#elif`` branch, which is what the compiler does.
+    """
+    text = BLOCK_COMMENT.sub("", text)
+    text = LINE_COMMENT.sub("", text)
+    kept: list[str] = []
+    disabled: list[bool] = []
+    for line in text.splitlines():
+        directive = PREPROCESSOR.match(line)
+        if directive is not None:
+            keyword = directive.group(1)
+            rest = directive.group(2).strip()
+            if keyword in ("if", "ifdef", "ifndef"):
+                disabled.append(keyword == "if" and rest == "0")
+                continue
+            if keyword in ("else", "elif"):
+                if disabled:
+                    disabled[-1] = False
+                continue
+            if keyword == "endif" and disabled:
+                disabled.pop()
+                continue
+        if not any(disabled):
+            kept.append(line)
+    return "\n".join(kept)
+
+
 def parse_neighbor_names(texts: dict[str, str]) -> list[str]:
     names: set[str] = set()
     for text in texts.values():
-        for match in RUN_TEST.finditer(text):
+        for match in RUN_TEST.finditer(live_source(text)):
             name = match.group(1)
             if "stay_unsupported" in name:
                 names.add(name)
@@ -622,6 +658,26 @@ def self_test() -> dict[str, Any]:
         _expect_failure(compare(receipt, renamed), "closed_neighbor_names_sha256",
                         "a renamed neighbor control fails", controls)
         renamed_file.write_text(original_text, encoding="utf-8")
+
+        # A commented-out control never runs, so it must leave the denominator.
+        neighbor_texts = {path.name: path.read_text(encoding="utf-8")
+                          for path in sorted(test_dir.glob("*.c"))}
+        target_name = next((match.group(1) for text in neighbor_texts.values()
+                            for match in RUN_TEST.finditer(text)
+                            if "stay_unsupported" in match.group(1)), None)
+        if target_name is None:
+            raise RuntimeError("self-test source copy has no stay_unsupported control")
+        for name, text in neighbor_texts.items():
+            (test_dir / name).write_text(
+                text.replace(f"RUN_TEST({target_name})",
+                             f"/* RUN_TEST({target_name}) */"),
+                encoding="utf-8")
+        commented = dict(derived)
+        commented.update(neighbor_inventory(test_dir))
+        _expect_failure(compare(receipt, commented), "closed_neighbor_names_sha256",
+                        "a commented-out neighbor control fails", controls)
+        for name, text in neighbor_texts.items():
+            (test_dir / name).write_text(text, encoding="utf-8")
 
         # A changed SUBSET row label.
         changed_text = subset.read_text(encoding="utf-8").replace(
