@@ -2014,6 +2014,42 @@ ctest --preset owned-debug-isolated --no-tests=error \
 The gate adds no admitted form, clock value, flag, bus count or closed
 neighbor; it only proves the existing set at the current source identity.
 
+### Phase 26 ordering matrix
+
+`tools/owned_cpu/ordering_matrix.py` binds the four TIME-02 ordering and
+fault-chronology dimensions to exact `RUN_TEST` registrations in
+`experiments/owned_cpu/ordering-matrix-26.json`: `auto_update_chronology`,
+`preflight_placement`, `a7_stack_bank` and `maximum_instruction_length`. `check`
+resolves every name in its declared source, enforces a per-dimension minimum,
+runs each owning executable, recomputes the 160-clock maximum and 159-clock
+excess from the SUBSET run policy, scans the ORACLE timing table for a
+numeric-prefix value above the bound, and discloses the rows whose
+expected-clock cell begins with prose. `write` may change only the observed
+maximum and the scanned and unbounded counts.
+
+Run the matrix and its controls with:
+
+```sh
+python3 tools/owned_cpu/ordering_matrix.py check \
+  --matrix experiments/owned_cpu/ordering-matrix-26.json \
+  --build-dir build/owned-debug-isolated \
+  --oracle tests/owned_cpu/ORACLE.md \
+  --subset experiments/owned_cpu/SUBSET.md
+python3 tools/owned_cpu/ordering_matrix.py --self-test
+python3 tools/owned_cpu/ordering_matrix.py --list \
+  --matrix experiments/owned_cpu/ordering-matrix-26.json \
+  --build-dir build/owned-debug-isolated
+ctest --preset owned-debug-isolated --no-tests=error \
+  -R '^owned_cpu_ordering_matrix(_controls)?$' --output-on-failure
+```
+
+The `owned_cpu_ordering_matrix` case runs the check and
+`owned_cpu_ordering_matrix_controls` runs the self-test, which proves the clean
+case plus an unknown test name, a test moved to the wrong source, a shrunk
+dimension, a bound above the documented one, a wrong excess, a row above the
+bound, a missing excess value, a duplicate dimension id, a non-canonical number
+and a failing executable.
+
 ### SingleStepTests/m68000 comparison (test-only, MAME-derived)
 
 The pinned MIT `SingleStepTests/m68000` subset under

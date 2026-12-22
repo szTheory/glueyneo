@@ -610,6 +610,22 @@ add_test(NAME owned_cpu_preservation_gate_controls
 set_tests_properties(owned_cpu_preservation_gate_controls PROPERTIES
   LABELS "owned-cpu;owned-evidence-control"
   TIMEOUT 180)
+add_test(NAME owned_cpu_ordering_matrix
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/ordering_matrix.py
+          check
+          --matrix ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/ordering-matrix-26.json
+          --build-dir ${CMAKE_BINARY_DIR}
+          --oracle ${PROJECT_SOURCE_DIR}/tests/owned_cpu/ORACLE.md
+          --subset ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/SUBSET.md)
+set_tests_properties(owned_cpu_ordering_matrix PROPERTIES
+  LABELS "owned-cpu;owned-evidence"
+  TIMEOUT 180)
+add_test(NAME owned_cpu_ordering_matrix_controls
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/ordering_matrix.py
+          --self-test)
+set_tests_properties(owned_cpu_ordering_matrix_controls PROPERTIES
+  LABELS "owned-cpu;owned-evidence-control"
+  TIMEOUT 120)
 add_test(NAME owned_cpu_inventory
   COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/owned_cpu/test_inventory.py)
 set_tests_properties(owned_cpu_inventory PROPERTIES

@@ -701,6 +701,49 @@ reset40 + MOVEQ4 + ADDQ.L8 + MOVE.L20 + STOP4.
 | `MOVE.L #imm,d8(An,Xn)` (Phase 09 Plan 09-01 reached form) | 26 clocks (4 word reads: opcode, two immediate words, brief index extension; 2 word writes) | UM Rev. 9.1 Table 8-3 p. 8-3 gives 26(4/2). PRM §2.2.7 p. 2-9 defines the MC68000 brief extension: signed d8 plus a Dn/An word or long index, without scaling; §4 MOVE pp. 4-116 to 4-118 defines N/Z from the long value, cleared V/C and preserved X. Regression `move_long_immediate_to_brief_indexed_memory_uses_26_cycles` checks a signed word data index with positive displacement and a long address index with negative displacement, high-word-first destination writes, all flags, unchanged registers and the four-read/two-write footprint. Neighbor controls keep long immediate absolute-short destination and full-format index extensions unsupported. The test asserts this core's callback access order, not an independent pin-level bus chronology claim. Primary sources: [NXP M68000 Family Programmer's Reference Manual](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | `MOVE.L (d8,PC,Xn),d16(An)` (Phase 09 Plan 09-01 reached form) | 30 clocks (5 word reads: opcode, two EA extensions and two source words; 2 word writes) | UM Rev. 9.1 Table 8-3 p. 8-3 gives 30(5/2); PRM §2.2.11 makes the brief PC-index base the address of its extension word, while §2.2.7 defines signed d8 plus signed word/full-long Dn/An index without scaling. PRM §4 MOVE pp. 4-116 to 4-118 defines long transfer and N/Z/V/C/X behavior. `move_long_pc_indexed_source_to_displacement_uses_30_cycles` checks all destination An values, Dn/An index selection and size, signed values, output words, unchanged registers and exact callback counts; the companion neighbor test keeps PC-displacement source and indexed/absolute destinations unsupported. The callback ordering is the owned EA-resolution contract, not a hardware pin chronology claim. Sources: [NXP M68000 Family Programmer's Reference Manual](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 
+## Ordering and fault-chronology matrix — Phase 26
+
+Phase 26 binds the four ordering and fault-chronology properties named by
+TIME-02 to existing passing assertions in
+`experiments/owned_cpu/ordering-matrix-26.json`. The record is canonical,
+path-free JSON; `tools/owned_cpu/ordering_matrix.py check` resolves every name
+as an exact `RUN_TEST(<name>)` registration in its declared source, requires at
+least four tests per dimension, runs each owning executable once and fails on a
+nonzero exit. A renamed or deleted assertion, a shrunk dimension or a failing
+executable fails the gate instead of silently shrinking it.
+
+| Dimension | Documented contract | Bound assertions (minimum) |
+|---|---|---|
+| `auto_update_chronology` | This table and the SUBSET bus-effects section: predecrement and postincrement commit the auto-update before vector-3 entry, so the updated base stays visible while the operand access remains uncommitted | 7 |
+| `preflight_placement` | SUBSET "Run and counter policy": the exact cycle counter preflight precedes every guarded side effect and leaves operands, bases, SR and counters untouched when it fails | 5 |
+| `a7_stack_bank` | "Stack-bank regression record" above: every admitted A-register writer keeps the active bank synchronized and leaves the inactive bank untouched, in supervisor and user mode | 5 |
+| `maximum_instruction_length` | SUBSET "Run and counter policy": the 160-clock maximum and its 159-clock one-clock excess | 4 |
+
+### Maximum instruction-length bound — recomputed
+
+`check` recomputes the bound instead of trusting the record. At this head the
+numeric-prefix scan of the timing table observes a maximum of **132 clocks**
+across **170 scanned rows**, below the declared 160-clock bound; the run policy
+still states 160 clocks and 159 excess, and the excess equals the bound minus
+one. The scan covers every row whose expected-clock cell begins with a numeric
+expression, for example `12 (3 word reads...)`, `12/12/12/16/18/16/20` or
+`6+2n`. The **53 rows** whose cell begins with prose rather than a numeric
+expression are disclosed, not treated as zero: the declared bound is a
+run-policy statement, and this scan cannot bound those rows. `write` rewrites
+only the observed maximum and the scanned and unbounded counts, so a reviewer
+sees exactly what is measured versus declared.
+
+The dependent continuation-validator invariants stay consistent with the bound:
+at least one completed dispatch per four counted instruction or exception
+clocks, and a one-clock request producing at most 159 excess clocks. The named
+regression `divs_immediate_maximum_event_has_159_clock_excess` requests one
+clock and verifies 160 elapsed, 159 excess and one completed instruction.
+
+No correction was required at this head: every admitted timing row's
+numeric-prefix value is at or below the declared bound and the run policy is
+unchanged, so no old value was replaced and no new
+intentional-baseline-change row is added.
+
 ## Named fixture outcomes
 
 | Test case | Expected architectural result | Bus/frame assertions | Cycle/count assertion |
