@@ -396,7 +396,12 @@ def main(argv: list[str] | None = None) -> int:
             self_test()
             print("self-test: ok")
             return 0
-        target = Path(arguments.write_vectors or arguments.check or DEFAULT_VECTORS)
+        if arguments.write_vectors is None and arguments.check is None:
+            # A bare invocation is a no-op: it must never rewrite a tracked
+            # generated file just because someone asked for usage.
+            parser.print_help()
+            return 0
+        target = Path(arguments.write_vectors or arguments.check)
         if not target.is_absolute():
             target = ROOT / target
         if arguments.check is not None:

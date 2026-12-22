@@ -190,7 +190,12 @@ def main(argv: list[str] | None = None) -> int:
     group.add_argument("--check", nargs="?", const=DEFAULT_HEADER, metavar="PATH",
                        help=f"regenerate and compare (default {DEFAULT_HEADER})")
     arguments = parser.parse_args(argv)
-    target = Path(arguments.write or arguments.check or DEFAULT_HEADER)
+    if arguments.write is None and arguments.check is None:
+        # A bare invocation is a no-op: it must never rewrite a tracked
+        # generated file just because someone asked for usage.
+        parser.print_help()
+        return 0
+    target = Path(arguments.write or arguments.check)
     if not target.is_absolute():
         target = ROOT / target
     try:
