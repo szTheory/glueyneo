@@ -551,6 +551,14 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
             const uint32_t span_factor =
                 gn_mvs_transform_span(member->transform);
             if (span_factor == 0u) goto malformed;
+            /* Mirror the explicit-placement size checks: the whole member is
+             * one implicit placement, so a zero-size member or an odd
+             * word_swap size is the same catalog defect as its explicit form
+             * and must fail here rather than later in placement_apply. */
+            if (member->size == 0u) goto malformed;
+            if (member->transform == GN_MVS_TRANSFORM_WORD_SWAP &&
+                (member->size & 1u) != 0u)
+                goto malformed;
             if (member->transform == GN_MVS_TRANSFORM_WORD32_SWAP &&
                 ((member->size & 1u) != 0u ||
                  (member->destination & 1u) != 0u))
