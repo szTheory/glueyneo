@@ -1941,6 +1941,40 @@ before block equals the previous batch's after block. This is a measured
 fault-count and closed-family observation, not a title-pass or playability
 claim, and the private matrix behind it stays outside Git and CI.
 
+### Phase 26 timing-citation audit
+
+`tools/owned_cpu/timing_citations.py` is a named, fail-closed audit over three
+bounded regions: the ORACLE timing table, the ORACLE Phase 25 instruction family
+registry, and the SUBSET supported-operations table up to its user-execution
+paragraph. Each markdown table data row is one citation row, identified by its
+first cell. A row may not take a clock value from the MC68000's 8-bit-bus
+execution-time material or from the later processor; four canonical tokens in
+the tool name those sources. A prohibited mention passes only through an exact
+record in `experiments/owned_cpu/timing-citation-exclusions.json`, keyed by
+document, normalized row label and canonical token, with a primary-source
+reason. A missing region heading, a malformed or duplicated exclusion file, an
+unmatched mention or a record that matches no row all fail closed.
+
+Run the audit and its controls with:
+
+```sh
+python3 tools/owned_cpu/timing_citations.py check \
+  --oracle tests/owned_cpu/ORACLE.md \
+  --subset experiments/owned_cpu/SUBSET.md \
+  --exclusions experiments/owned_cpu/timing-citation-exclusions.json
+python3 tools/owned_cpu/timing_citations.py --list
+ctest --preset owned-debug-isolated --no-tests=error \
+  -R '^owned_cpu_timing_citations(_controls)?$' --output-on-failure
+```
+
+The `owned_cpu_timing_citations` case runs the check and the
+`owned_cpu_timing_citations_controls` case runs the self-test, which copies the
+committed documents into a temporary tree and proves failure for each prohibited
+source, both directions of the exclusion path, the stale-record failure and the
+malformed-file exit code. The audit changes no admitted form, clock, flag or bus
+count; the ten committed exclusions are all rejections or superseded-provenance
+mentions of a source the row does not use.
+
 ### SingleStepTests/m68000 comparison (test-only, MAME-derived)
 
 The pinned MIT `SingleStepTests/m68000` subset under

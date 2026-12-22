@@ -572,6 +572,21 @@ add_test(NAME owned_cpu_family_docs
 set_tests_properties(owned_cpu_family_docs PROPERTIES
   LABELS "owned-cpu"
   TIMEOUT 180)
+add_test(NAME owned_cpu_timing_citations
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/timing_citations.py
+          check
+          --oracle ${PROJECT_SOURCE_DIR}/tests/owned_cpu/ORACLE.md
+          --subset ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/SUBSET.md
+          --exclusions ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/timing-citation-exclusions.json)
+set_tests_properties(owned_cpu_timing_citations PROPERTIES
+  LABELS "owned-cpu;owned-evidence"
+  TIMEOUT 60)
+add_test(NAME owned_cpu_timing_citations_controls
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/timing_citations.py
+          --self-test)
+set_tests_properties(owned_cpu_timing_citations_controls PROPERTIES
+  LABELS "owned-cpu;owned-evidence-control"
+  TIMEOUT 120)
 add_test(NAME owned_cpu_inventory
   COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/owned_cpu/test_inventory.py)
 set_tests_properties(owned_cpu_inventory PROPERTIES
