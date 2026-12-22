@@ -1432,7 +1432,7 @@
     "tests/owned_cpu/test_diagnostic.c": "932048abcda82d7db5165d5b465ffd3522515f639a0a84eb420aeadc718a1918",
     "tests/owned_cpu/test_differential.py": "a310240c5321e6544d48c585c8480a7b00f0d91416054037939004a4496f178c",
     "tests/owned_cpu/test_families.c": "68516a9c337ba6c4221446fc6ec7c44123955e51a627425698ae4d25ad668557",
-    "tests/owned_cpu/test_families.py": "0462c27ba093f945af9d5d40cce38911313b7cfb0eb7b6f36267e50bbc8adbdd",
+    "tests/owned_cpu/test_families.py": "5df8f0e267ecd32a3180ea12e79c748d2a26c916d1ad6df5a8e089d626b64746",
     "tests/owned_cpu/test_faults.c": "537231dd1c91c04903eb7c0d4159f8a539eb410d1fcff93ea5710eb292f6c723",
     "tests/owned_cpu/test_inventory.py": "c274a43373088248ef9bb62a2c8adc05c6e054fd8af8fdf115ae9d4e15e16d5b",
     "tests/owned_cpu/test_isolation.c": "35a5a515e1df3798bcae4a190387e32c4ea6ce6a0aa2ac628789111d85d7e155",
@@ -1444,7 +1444,7 @@
     "third_party/unity/src/unity.h": "b30ba4db1e0be1a1f6c862d359d73c91025a114977e41d3dad17103363804334",
     "third_party/unity/src/unity_internals.h": "35bffad23ebc533977291e7a848c646027513572268fbfa9bd03d5ec21ee818a",
     "tools/owned_cpu/differential_audit.py": "3b6bc8dd838001ad5d95b0f9495c6eeeac14c347615887a09ddbe0abc5f5bf73",
-    "tools/owned_cpu/family_matrix.py": "ec95d1bc80db23fa2a963288858796a55de0e39502f4aac6473da1ce22f600b1",
+    "tools/owned_cpu/family_matrix.py": "1ad9f83703ccf38424e8b72e70ad22a2e5896647df992d781daaa3fb03fc3ead",
     "tools/owned_cpu/inventory.py": "66b13047f356959486e586b225027c9b66a9c0d1db032dbd4aeb98e3173a27ab",
     "tools/owned_cpu/singlestep.py": "4ca71456c933649d4fc58e3774b3a85355461a2236a64f53d4884b446bca8840"
   },

@@ -806,6 +806,43 @@ tables only; no Section 9, Table 7-15 or 68010 column is used.
 | `unimplemented_line_a` | Line A unimplemented dispatch (vector ten) | Table 8-14 p. 8-11 | 0xF000 stays unsupported outside the admitted forms |
 | `unimplemented_line_f` | Line F unimplemented dispatch (stays unsupported) | Table 8-14 p. 8-11 | 0xF000 stays unsupported outside the admitted forms |
 
+The five measured families are reconciled at the final Phase 25 source
+identity. Each entry names the measured first-fault opcode(s), the family-scoped
+64K delta that records only its admissions, the path-free measured corpus
+fault-count delta that closed it, and the named mutation control that proves its
+cycle expectation is load-bearing:
+
+- `move_pc_indexed_to_displacement` — measured `0x3B7B` (three titles) and
+  `0x1B7B` (one title); 64K delta
+  `experiments/owned_cpu/opcode-classification-delta-25-02.txt`; corpus delta
+  `corpus/coverage/corpus-family-delta-25-02.json` (4 to 0); mutation control
+  `move_pc_indexed_to_displacement_wrong_cycle_expectation`.
+- `test_byte_data_alterable_memory` — measured `0x4A18` (TST.B (An)+); 64K
+  delta `experiments/owned_cpu/opcode-classification-delta-25-03.txt`; corpus
+  delta `corpus/coverage/corpus-family-delta-25-03.json` (2 to 0); mutation
+  control
+  `tst_byte_data_alterable_memory_wrong_postincrement_cycle_expectation`.
+- `clear_byte_data_alterable_memory` — measured `0x4218` (CLR.B (An)+); 64K
+  delta `experiments/owned_cpu/opcode-classification-delta-25-04.txt`; corpus
+  delta `corpus/coverage/corpus-family-delta-25-04.json` (2 to 0); mutation
+  control
+  `clr_byte_data_alterable_memory_wrong_postincrement_cycle_expectation`.
+- `bit_static_to_data_register` — measured `0x0845` (BCHG #imm,Dn); 64K delta
+  `experiments/owned_cpu/opcode-classification-delta-25-05.txt`; corpus delta
+  `corpus/coverage/corpus-family-delta-25-05.json` (1 to 0); mutation control
+  `static_bit_to_data_register_wrong_bchg_cycle_expectation`.
+- `move_word_address_register_to_memory` — measured `0x33C9` (MOVE.W
+  A1,(xxx).L); 64K delta
+  `experiments/owned_cpu/opcode-classification-delta-25-06.txt`; corpus delta
+  `corpus/coverage/corpus-family-delta-25-06.json` (1 to 0); mutation control
+  `move_word_address_register_to_memory_wrong_absolute_long_cycle_expectation`.
+
+The final reconciliation delta `opcode-classification-delta-25-09.txt` is empty:
+the current 64K classification equals the committed baseline plus every
+committed delta, so no invalid form was silently widened or aliased. Plans 25-07
+and 25-08 changed only tests and documentation, so the final corpus family counts
+carry forward unchanged in `corpus/coverage/corpus-family-delta-25-09.json`.
+
 
 ## Secondary comparison evidence (not an oracle)
 

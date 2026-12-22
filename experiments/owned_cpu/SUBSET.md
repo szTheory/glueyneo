@@ -363,6 +363,23 @@ hardware facts; its saved-PC selection remains unknown under P01-C-13. No
 silicon PC value is selected. The frozen CONTRACT plus the P01-C-14 amendment
 in `illegal-reconciliation.json` defines the admitted bounded diagnostic scope.
 
+Phase 25 measured-family reconciliation: the five measured families were closed
+in measured order, and each is bound to its family-scoped 64K delta and its
+path-free corpus fault-count delta. `move_pc_indexed_to_displacement` (measured
+`0x3B7B`, `0x1B7B`) is bound to
+`opcode-classification-delta-25-02.txt` and `corpus-family-delta-25-02.json`;
+`test_byte_data_alterable_memory` (measured `0x4A18`) to
+`opcode-classification-delta-25-03.txt` and `corpus-family-delta-25-03.json`;
+`clear_byte_data_alterable_memory` (measured `0x4218`) to
+`opcode-classification-delta-25-04.txt` and `corpus-family-delta-25-04.json`;
+`bit_static_to_data_register` (measured `0x0845`) to
+`opcode-classification-delta-25-05.txt` and `corpus-family-delta-25-05.json`;
+and `move_word_address_register_to_memory` (measured `0x33C9`) to
+`opcode-classification-delta-25-06.txt` and `corpus-family-delta-25-06.json`.
+The final `opcode-classification-delta-25-09.txt` is empty because plans 25-07
+and 25-08 changed only tests and documentation; the current 64K classification
+equals the baseline plus every committed delta.
+
 ## Interrupts, frames, and bus effects
 
 Level 1–6 is accepted at an instruction boundary when its level is greater

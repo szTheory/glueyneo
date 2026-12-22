@@ -206,6 +206,24 @@ def check_expectation_identity(baseline: Path, family_map: Path) -> None:
                 "a no-delta expectation is not byte-identical to the baseline")
 
 
+def check_empty_delta_accepted(baseline: Path, family_map: Path) -> None:
+    """An intentionally empty batch delta parses and applies nothing."""
+    with tempfile.TemporaryDirectory(prefix="glueyneo-empty-delta-") as scratch:
+        deltas = Path(scratch) / "deltas"
+        deltas.mkdir()
+        (deltas / "opcode-classification-delta-25-97.txt").write_text(
+            "", encoding="utf-8")
+        out = Path(scratch) / "expectation.txt"
+        result = run_family_matrix(
+            ["expectation", "--baseline", str(baseline), "--delta-dir", str(deltas),
+             "--family-map", str(family_map), "--through", "25-97", "--out", str(out)],
+            ROOT)
+        require(result.returncode == 0,
+                f"empty delta was rejected: {result.stderr.strip()}")
+        require(out.read_bytes() == baseline.read_bytes(),
+                "an empty delta changed the expectation")
+
+
 def check_synthetic_delta(baseline: Path, family_map_path: Path) -> None:
     families, admitted = parse_matrix(baseline)
     # 0x3B7B is an unadmitted member of the measured PC-indexed family.
@@ -294,6 +312,7 @@ def main(argv: list[str] | None = None) -> int:
             check_family_map(executable, baseline, Path(options.committed_family_map),
                              Path(options.source))
             check_expectation_identity(baseline, generated)
+            check_empty_delta_accepted(baseline, generated)
             check_synthetic_delta(baseline, generated)
             check_family_gate(executable, Path(options.build_dir), baseline, generated)
     except CheckError as error:

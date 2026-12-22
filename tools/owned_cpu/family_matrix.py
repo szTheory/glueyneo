@@ -8,6 +8,8 @@ classification. Each later batch commits a small canonical delta file
 
 * rejects a delta that is unsorted, duplicated, overlapping, malformed, or
   that spans more than one registered measured family;
+* accepts an intentionally empty delta (the final reconciliation batch records
+  no admitted-set change when later plans only touch tests and documentation);
 * rejects a delta opcode that resolves outside the batch family's registered
   opcode set (the fail-closed batch gate);
 * applies the committed deltas in batch order to the baseline and checks the
@@ -164,8 +166,9 @@ def parse_delta(path: Path) -> list[tuple[int, int, int, int, int]]:
         if old_admitted != 0 or new_admitted != 1:
             raise MatrixError(f"{path.name}: a delta may only flip 0 to 1")
         entries.append((opcode, old_family, old_admitted, new_family, new_admitted))
-    if not entries:
-        raise MatrixError(f"{path.name}: a delta must contain at least one change")
+    # An empty delta is a valid no-change batch (for example the final
+    # reconciliation batch after test-only and documentation-only plans); it
+    # still must parse, and it applies nothing.
     return entries
 
 
@@ -244,6 +247,8 @@ def apply_deltas(baseline: Matrix, deltas: list[tuple[int, Path]],
         if stop_batch is not None and number > stop_batch:
             break
         entries = parse_delta(path)
+        if not entries:
+            continue
         resolved: set[str] = set()
         for opcode, old_family, old_admitted, new_family, new_admitted in entries:
             if opcode in seen:
