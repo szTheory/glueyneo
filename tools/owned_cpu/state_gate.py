@@ -98,6 +98,14 @@ OUTCOME_PASS = "pass"
 OUTCOME_UNSUPPORTED = "unsupported"
 OUTCOMES = (OUTCOME_PASS, OUTCOME_UNSUPPORTED)
 
+# Every observation ``evaluate`` consumes. A caller that forgets one is a
+# malformed input, not a silent comparison against a missing value.
+OBSERVED_KEYS = frozenset((
+    "inventory", "outcomes", "core_sha256", "phase_core_sha256",
+    "sdk_source_identity_sha256", "head_revision", "is_ancestor",
+    "identity_revision", "identity_clean", "core_blob_digest",
+))
+
 TOP_FIELDS = frozenset((
     "schema", "phase", "requirement", "scope", "core_sha256",
     "phase25_core_sha256", "phase_base_revision", "sdk_source_identity_sha256",
@@ -454,6 +462,10 @@ def sdk_source_identity() -> str:
 
 def evaluate(document: dict[str, Any], observed: dict[str, Any]) -> list[str]:
     """Compare a validated receipt against recomputed observations."""
+    missing = sorted(OBSERVED_KEYS - set(observed))
+    if missing:
+        raise GateError(
+            f"observed input is missing field(s): {', '.join(missing)}")
     failures: list[str] = []
     inventory: set[str] = observed["inventory"]
 
@@ -631,6 +643,7 @@ def command_check(options: argparse.Namespace) -> int:
         "inventory": ctest_inventory(build_dir),
         "outcomes": run_bound_suites(build_dir, sorted(REQUIRED_BINDING)),
         "core_sha256": core_digest(),
+        "phase_core_sha256": phase_core_digest,
         "sdk_source_identity_sha256": sdk_source_identity(),
         "head_revision": head_revision(),
         "is_ancestor": revision_is_ancestor,
@@ -857,6 +870,15 @@ def self_test() -> dict[str, Any]:
                     "a core digest that does not match its revision fails", controls)
 
     # Structural problems are malformed records (exit 2).
+    incomplete = _synthetic_observed()
+    incomplete.pop("phase_core_sha256")
+    try:
+        evaluate(record, incomplete)
+    except GateError:
+        controls.append("an incomplete observation set is malformed (exit 2)")
+    else:
+        raise RuntimeError("self-test did not reject an incomplete observation set")
+
     extra = _clone(record)
     extra["unexpected"] = 1
     try:
