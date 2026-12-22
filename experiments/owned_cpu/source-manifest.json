@@ -788,7 +788,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "tools/owned_cpu/state_gate.py",
-      "sha256": "30e819d820e9df1e96fbe5200584ed088c85ab87e59e77d93c777a67e35e7008",
+      "sha256": "c31039e5c75dce07abadefb6d6931064224ba4c52e912a582686b487ce992e7e",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
