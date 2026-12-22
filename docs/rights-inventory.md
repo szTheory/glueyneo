@@ -2050,6 +2050,20 @@ from the release source archive; the generated outputs are shipped. The seven
 new `tests/mvs/` files are original Glueyneo work under the repository MIT
 license and are recorded in the inventory below.
 
+The CMC42/CMC50 protected-board work adds a pinned source snapshot under
+`corpus/source/mame-31e52312/`: `prot_cmc.cpp`, `prot_cmc.h`, `cmc.cpp`,
+`cmc.h` and `BSD-3-Clause.txt` are verbatim copies from the same MAME revision
+(`src/devices/bus/neogeo/` and `docs/legal/BSD-3-Clause`), with their byte
+counts and SHA-256 recorded in `corpus/source/PROVENANCE.md`. The host module
+`src/host/neogeo_cmc.c` is an original C reimplementation derived from that
+BSD-3-Clause snapshot; it keeps the upstream copyright-holder notice and is not
+a copy of MAME source, and MAME is not linked. The generated header
+`corpus/generated/neogeo_cmc_tables.h` is extracted from the same snapshot and
+is a third-party derived work: its notice is retained in the header, and the
+pinned snapshot is excluded from the release source archive while the generated
+header is shipped. None of these files grants redistribution rights for game or
+BIOS media.
+
 ## Unknown and excluded material
 
 There is no affirmative record for game ROMs, BIOS images, private save states,

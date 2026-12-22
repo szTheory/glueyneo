@@ -1725,6 +1725,40 @@ mapping, the partial-run contract and the identity binding. It also validates
 the tracked `corpus/inventory/corpus-v1.json`, `corpus/coverage/corpus-v1-aggregate.json`
 and `corpus/baseline/corpus-v1.json` against both privacy scanners.
 
+The `corpus_manifest` case runs both `tests/mvs/test_corpus_manifest.py` and
+`tests/mvs/test_corpus_protection.py`, so the v3 manifest/schema, the generated
+v3 include and catalog, the region descriptors and the fail-closed generation
+controls are one registered check. Regenerate and verify the data artifacts and
+the independent CMC reference with:
+
+```sh
+python3 tools/mvs/make_corpus.py generate
+python3 tools/mvs/make_corpus.py verify --oracle-config corpus/sets-oracle-v1.json
+python3 tools/mvs/make_cmc_tables.py --check corpus/generated/neogeo_cmc_tables.h
+python3 tools/mvs/cmc_reference.py --check tests/mvs/cmc_vectors.h
+python3 tools/mvs/cmc_reference.py --self-test
+```
+
+The measured Phase 27 baseline is `corpus/baseline/corpus-27.json`, projected
+from `corpus/coverage/corpus-27-aggregate.json` with the frozen inventory
+`09b8fa52407275fa509e8dc79fbf0b0cc1f9d5a347811316a5832b9461be24a7` (denominator
+19, no missing titles) and the v3 catalog SHA-256
+`a149086de0feca2aa249e66c2a82da83ca3c62e022398ed698a9fecd85f065be`. Its counts
+are `media_rejected` 4, `load_rejected` 0 and `run_outcome` 15; the
+classification split is `pass` 7, `transform_unsupported` 4, `board_fault` 3 and
+`unsupported_cpu_encoding` 5. The four `transform_unsupported` titles are the
+deferred protected boards, each an import-stage exit-15 rejection.
+`corpus/coverage/corpus-delta-v2-27.json` records the change from the frozen
+before-baseline (catalog SHA-256
+`0a5308150bffba018d3f3121676889232846bcca78dad4a230ca91242eb38974`, source
+revision `2459b89b9aac33ae65dd211f864c911021403fae`) to the Phase 27 source
+revision `ff913bb6b4be2be12e3d942375cb5cac7088d976`.
+
+The real Sengoku 3 bounded receipt and fixed-layer permutation check are
+preserved as private, path-free phase evidence; they are not tracked in this
+repository and no per-title result row enters a tracked aggregate. The public
+evidence records only the path-free aggregate, baseline and delta.
+
 ### Frozen index and baseline workflow
 
 The tracked index is frozen by `inventory_id`; a membership change creates a

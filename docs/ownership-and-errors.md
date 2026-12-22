@@ -146,9 +146,9 @@ by atomic rename only after the whole import succeeds, so a rejected run never
 leaves a partial `output.gnmv` or a sibling temporary, and a previously
 published valid bundle is untouched. The optional
 `--catalog <path> --set <id>` flags before the three paths select a bounded
-`GNSET` v1 descriptor and one named set; the no-flag form uses the compiled-in
-generated catalog and still applies the exactly-one-complete-set rule. An
-unknown transform id makes the descriptor malformed; a recognized-but-
+`GNSET` v1, v2 or v3 descriptor and one named set; the no-flag form uses the
+compiled-in generated catalog and still applies the exactly-one-complete-set
+rule. An unknown transform id makes the descriptor malformed; a recognized-but-
 unimplemented transform id loads and then fails import with its own exit 15
 class, never a silent copy. The
 messages never contain a path, member name, size or digest from the input. The
@@ -171,7 +171,7 @@ original exit codes 1 to 7 (`IMPORT_PROFILE` = 4 is returned only there).
 | 12 | `output_failed` | The normalized bundle could not be published atomically | Check the output directory is writable |
 | 13 | `zoom_incompatible` | Optional `000-lo.lo` board zoom data has the wrong size, CRC or SHA-1 | Supply bytes matching the pinned public source metadata |
 | 14 | `probe_budget` | The set catalog's explicit SHA-1 probe budget was exceeded while resolving candidates | Supply an archive that matches the catalog; the budget is not configurable per import |
-| 15 | `transform_unsupported` | The selected catalog names a load-time transform the importer recognizes but does not implement (ids 5-9 until implemented) | Use a catalog whose transform is implemented; no bytes are written and no fallback copy occurs |
+| 15 | `transform_unsupported` | The selected catalog names a load-time transform the importer recognizes but does not implement. Placement ids 5-9 remain unimplemented, and the region-transform ids `sfix_generate_512k`, `kof98_prot`, `sma_prot`, `k2k2_prot` and `cmc50_m1` are recognized-unimplemented, as are the two special CMC region sizes. KOF98, Garou, Metal Slug 3 and KOF2002 declare these and fail closed | Use a catalog whose transform is implemented; no bytes are written and no fallback copy occurs |
 
 Matching is by content and identity, never by file name alone. ZIP structure is
 fully checked before game-set membership: the importer validates all central
