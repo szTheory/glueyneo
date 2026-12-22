@@ -1935,6 +1935,17 @@ rendered, and GAME-02 stays Pending until a selected-media run meets it.
 `PLAYER_START` at `$000128` (S5, S5b, S5c) is recorded for plan 05-14 and is not
 part of this predicate.
 
+### Breadth claims ladder
+
+The milestone breadth claim is five separate rungs: media-admitted, boots,
+attract, start-observed and input-driven playable. Each rung is measured only
+over the previous rung's observed titles, so every denominator is the previous
+rung's observed count, and the playable rung requires the input-driven
+predicate above rather than boot, attract or start observation alone. The
+measurement, the exact counts, the before/after delta and the deferred classes
+are in `docs/breadth-coverage.md`; this contract keeps its own predicate topic
+and does not restate those counts.
+
 ## Stall diagnosis
 
 When a bounded selected-media run ends without the predicate, the ignored local
