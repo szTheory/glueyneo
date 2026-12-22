@@ -858,12 +858,22 @@ static int is_move_long_address_register_to_memory(uint16_t opcode) {
 }
 
 static int is_move_word_address_register_to_memory(uint16_t opcode) {
-    /* Admit An-direct word sources only to (Am), d16(Am), and brief
-     * d8(Am,Xn). Byte An-direct sources are illegal on the MC68000; other
-     * word destinations remain closed. */
+    /* Admit An-direct word sources to all seven data-alterable memory
+     * destinations: (Am), (Am)+, -(Am), d16(Am), brief d8(Am,Xn), absolute
+     * short and absolute long. Byte An-direct sources are illegal on the
+     * MC68000 and long An-to-memory is a separate family. The absolute forms
+     * share mask 0xF1F8 value 0x31C8 with mode-7 registers 2-7, so the
+     * destination register in bits 11-9 must be 0 or 1. */
     const uint16_t masked = (uint16_t)(opcode & UINT16_C(0xf1f8));
-    return masked == UINT16_C(0x3088) || masked == UINT16_C(0x3148) ||
-        masked == UINT16_C(0x3188);
+    if (masked == UINT16_C(0x3088) || masked == UINT16_C(0x30c8) ||
+        masked == UINT16_C(0x3108) || masked == UINT16_C(0x3148) ||
+        masked == UINT16_C(0x3188))
+        return 1;
+    if (masked == UINT16_C(0x31c8)) {
+        const unsigned destination_register = (unsigned)((opcode >> 9) & 7u);
+        return destination_register <= 1u;
+    }
+    return 0;
 }
 
 static int is_movem_register_to_memory_ea(uint16_t ea_encoding) {
@@ -2944,6 +2954,33 @@ static owned_cpu_status execute_move_long_address_register_to_memory(
     return OWNED_CPU_OK;
 }
 
+static uint64_t move_word_address_register_to_memory_cycles(
+    uint16_t destination_ea) {
+    const unsigned mode = (unsigned)((destination_ea >> 3) & 7u);
+    const unsigned reg = (unsigned)(destination_ea & 7u);
+    /* UM Rev. 9.1 Table 8-2 p. 8-2 lists the word An-to-memory totals in
+     * destination order (Am) 8(1/1), (Am)+ 8(1/1), -(Am) 10(1/1),
+     * d16(Am) 12(2/1), brief d8(Am,Xn) 14(2/1), (xxx).W 12(2/1) and
+     * (xxx).L 16(3/1). */
+    switch (mode) {
+        case 2u:
+        case 3u:
+            return UINT64_C(8);
+        case 4u:
+            return UINT64_C(10);
+        case 5u:
+            return UINT64_C(12);
+        case 6u:
+            return UINT64_C(14);
+        case 7u:
+            if (reg == 0u) return UINT64_C(12);
+            if (reg == 1u) return UINT64_C(16);
+            return 0u;
+        default:
+            return 0u;
+    }
+}
+
 static owned_cpu_status execute_move_word_address_register_to_memory(
     owned_cpu *cpu, uint32_t instruction_pc, uint16_t opcode,
     uint32_t *cursor, uint32_t *next_pc, uint64_t *cycles,
@@ -2952,7 +2989,7 @@ static owned_cpu_status execute_move_word_address_register_to_memory(
     const uint16_t destination_ea = (uint16_t)(
         (((opcode >> 6) & UINT16_C(0x0007)) << 3) |
         ((opcode >> 9) & UINT16_C(0x0007)));
-    /* Source An is sampled before fetching the destination displacement. */
+    /* Source An is sampled before fetching the destination extensions. */
     const uint16_t value = (uint16_t)cpu->address_registers[source_register];
     data_alterable_memory_ea destination;
     owned_cpu_status status = resolve_data_alterable_memory_ea(
@@ -2962,11 +2999,20 @@ static owned_cpu_status execute_move_word_address_register_to_memory(
         cpu->instruction_register = opcode;
         return status;
     }
+    const uint64_t instruction_cycles =
+        move_word_address_register_to_memory_cycles(destination_ea);
+    if (instruction_cycles == 0u) return OWNED_CPU_UNSUPPORTED_OPCODE;
 
     if ((destination.address & UINT32_C(1)) != 0u) {
         status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
                                  EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
         if (status != OWNED_CPU_OK) return status;
+        /* The shared memory-to-memory family commits any pending PI/PD base
+         * update before vector 3. Keep that owned-core differential contract;
+         * the manuals do not specify instruction-specific fault chronology. */
+        if (destination.has_base_update != 0u)
+            write_address_register(cpu, destination.base_register,
+                                   destination.updated_base);
         cpu->fault_pc = instruction_pc;
         cpu->instruction_register = opcode;
         status = enter_address_exception(cpu, instruction_pc, opcode,
@@ -2978,19 +3024,24 @@ static owned_cpu_status execute_move_word_address_register_to_memory(
         return OWNED_CPU_OK;
     }
 
-    /* UM Rev. 9.1 Table 8-2 p. 8-2 gives 8(1/1) for (Am), 12(2/1) for
-     * d16(Am), and 14(2/1) for brief d8(Am,Xn). */
-    const unsigned destination_mode = (unsigned)((destination_ea >> 3) & 7u);
-    const uint64_t instruction_cycles = destination_mode == 2u
-        ? UINT64_C(8) : destination_mode == 6u ? UINT64_C(14) : UINT64_C(12);
     status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles, 1u, 0u);
     if (status != OWNED_CPU_OK) return status;
+    /* Predecrement is committed before the write; postincrement is deferred
+     * until the write succeeds, matching the shared memory-to-memory family. */
+    if (destination.has_base_update != 0u &&
+        destination.update_after_access == 0u)
+        write_address_register(cpu, destination.base_register,
+                               destination.updated_base);
     status = write_word(cpu, destination.address, value);
     if (status != OWNED_CPU_OK) {
         cpu->fault_pc = instruction_pc;
         cpu->instruction_register = opcode;
         return status;
     }
+    if (destination.has_base_update != 0u &&
+        destination.update_after_access != 0u)
+        write_address_register(cpu, destination.base_register,
+                               destination.updated_base);
     set_move_word_flags(cpu, value);
     *cycles = instruction_cycles;
     return OWNED_CPU_OK;
