@@ -155,6 +155,10 @@ class InventoryControls(unittest.TestCase):
             rows.append({"file": source, "arguments": ["cc", "-std=c17", "-O0", "-o",
                          f"experiments/owned_cpu/CMakeFiles/{target}.dir/{Path(source).name}.o",
                          "-c", source]})
+        for source in sorted(inventory.DIFFERENTIAL_SOURCES):
+            rows.append({"file": source, "arguments": ["cc", "-std=c17", "-O0", "-o",
+                         f"experiments/owned_cpu/CMakeFiles/{inventory.DIFFERENTIAL_TARGET}.dir/{Path(source).name}.o",
+                         "-c", source]})
         # Shared owned sources and C++ have unrelated flags on SDK targets.
         rows.extend([
             {"file": "experiments/owned_cpu/cpu.c", "arguments": ["cc", "-std=c17", "-o",
@@ -186,11 +190,31 @@ class InventoryControls(unittest.TestCase):
                 extra = {"file": "src/instance.c", "arguments": ["cc", "-std=c17", "-O0", "-o",
                          "experiments/owned_cpu/CMakeFiles/owned_cpu.dir/foreign.c.o"]}
                 self.assertIn("extra compiled source: src/instance.c", check(rows + [extra]))
+                extra_differential = {"file": "src/instance.c", "arguments": ["cc", "-std=c17", "-O0", "-o",
+                         f"experiments/owned_cpu/CMakeFiles/{inventory.DIFFERENTIAL_TARGET}.dir/foreign.c.o"]}
+                self.assertIn("extra differential source: src/instance.c",
+                              check(rows + [extra_differential]))
+                without_differential = [row for row in rows
+                                        if inventory.DIFFERENTIAL_TARGET not in " ".join(row["arguments"])]
+                self.assertIn(f"missing differential compile target: {inventory.DIFFERENTIAL_TARGET}",
+                              check(without_differential))
+                sanitized_differential = copy.deepcopy(rows)
+                for row in sanitized_differential:
+                    if inventory.DIFFERENTIAL_TARGET in " ".join(row["arguments"]):
+                        row["arguments"].append("-fsanitize=address,undefined")
+                        break
+                self.assertTrue(any("sanitizer flag in the non-sanitized differential" in error
+                                    for error in check(sanitized_differential)))
                 # SDK compilation of cpu.c cannot substitute for its owned row.
                 without_owned = [row for row in rows if "owned_cpu.dir" not in " ".join(row["arguments"])]
                 self.assertIn("missing compiled source: experiments/owned_cpu/cpu.c", check(without_owned))
                 sanitized = copy.deepcopy(rows)
-                for row in sanitized[:-2]:
+                for row in sanitized:
+                    if inventory.DIFFERENTIAL_TARGET in " ".join(row["arguments"]):
+                        continue
+                    if "CMakeFiles/glueyneo.dir/" in " ".join(row["arguments"]) or \
+                       "gn_ym2610_candidate.dir" in " ".join(row["arguments"]):
+                        continue
                     row["arguments"].extend(["-fsanitize=address,undefined", "-fno-sanitize-recover=all"])
                 def ninja_commands(command, **kwargs):
                     if command[-1] == "owned_cpu":

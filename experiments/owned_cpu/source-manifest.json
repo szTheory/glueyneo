@@ -70,7 +70,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/CMakeLists.txt",
-      "sha256": "16cdf32287b094bcd822d940708eeb32c3d6030cc24cb20d955c83f380dca664",
+      "sha256": "c46876cd888fd826337be6651d286f93b9d22f7819873b6d38d75f35da455301",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -226,7 +226,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/state-inventory.json",
-      "sha256": "15829e1910f78690406efe13483d9dd528f6c9b9dc18aca05762e2cc29a7a539",
+      "sha256": "a46b06d19b85b92039731e8c5a2a32417715a7cfca0442bfb1a4b8a8d7c239b8",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -299,6 +299,30 @@
       "origin": "authored",
       "path": "tests/owned_cpu/isolation_fixture.h",
       "sha256": "d937309249e972d274fe865fb7666e87207423db4f6d51b9326d65ef51a159ba",
+      "source": "Glueyneo original; exact bytes identified by SHA-256",
+      "update_owner": "Glueyneo maintainers"
+    },
+    {
+      "compiled": true,
+      "distributed": true,
+      "host_calls": "host-side build/test/evidence only; not runtime",
+      "license": "MIT",
+      "notice": "LICENSE",
+      "origin": "authored",
+      "path": "tests/owned_cpu/musashi_differential.c",
+      "sha256": "9115c3510d3e2a9d9f6f790e9b669a8167daf143cf2dc322e4528b1186c1e9c2",
+      "source": "Glueyneo original; exact bytes identified by SHA-256",
+      "update_owner": "Glueyneo maintainers"
+    },
+    {
+      "compiled": false,
+      "distributed": true,
+      "host_calls": "host-side build/test/evidence only; not runtime",
+      "license": "MIT",
+      "notice": "LICENSE",
+      "origin": "authored",
+      "path": "tests/owned_cpu/musashi_differential_exclusions.json",
+      "sha256": "7ab3d87ed8b47132cd114c9ed23520e3efddc4cd93bfbf4b12622454f7be8d7b",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -411,6 +435,18 @@
       "update_owner": "Glueyneo maintainers"
     },
     {
+      "compiled": false,
+      "distributed": true,
+      "host_calls": "host-side build/test/evidence only; not runtime",
+      "license": "MIT",
+      "notice": "LICENSE",
+      "origin": "authored",
+      "path": "tests/owned_cpu/test_differential.py",
+      "sha256": "a310240c5321e6544d48c585c8480a7b00f0d91416054037939004a4496f178c",
+      "source": "Glueyneo original; exact bytes identified by SHA-256",
+      "update_owner": "Glueyneo maintainers"
+    },
+    {
       "compiled": true,
       "distributed": true,
       "host_calls": "host-side build/test/evidence only; not runtime",
@@ -454,7 +490,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "tests/owned_cpu/test_inventory.py",
-      "sha256": "c002cee78fd054d74ada77c59f8b12c4a41182e424d2cd985d5bb4ab4c2a60b8",
+      "sha256": "c274a43373088248ef9bb62a2c8adc05c6e054fd8af8fdf115ae9d4e15e16d5b",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -622,7 +658,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "tools/owned_cpu/inventory.py",
-      "sha256": "514b8d1f738ef722ae826f46b2922e68b75fca86f7d9e8da61bc2542b55eb70d",
+      "sha256": "575504b7d175fac82654191f4a6e086b935ce10bfcaf4aa28d737223dc876eb7",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
