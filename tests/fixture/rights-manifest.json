@@ -1130,12 +1130,12 @@
       },
       {
         "path": "tools/public_content.py",
-        "bytes": 56503,
-        "sha256": "70ace19d70759a85946550ee15c5b17364f3811d9a7011001f85384bf78d6073",
+        "bytes": 56547,
+        "sha256": "a6a70261dedc4f75177810f1da257bd2c2a3f8d902ddeb14b6274e181dad651b",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "f58f584be933b147653748022b3c8481629d34b6"
+        "source_revision": "6c24793ef2162cefc80145ba5fe8b0de9044e4c2"
       },
       {
         "path": "tools/release_manifest.py",
