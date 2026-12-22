@@ -148,6 +148,8 @@ class InventoryControls(unittest.TestCase):
                 target = "owned_cpu_unity"
             elif source == "tests/cpu/guest_fixture.c":
                 target = "owned_cpu_diagnostic"
+            elif source == "tests/owned_cpu/singlestep_runner.c":
+                target = "owned_cpu_singlestep"
             else:
                 target = "owned_cpu_" + Path(source).stem.removeprefix("test_")
             rows.append({"file": source, "arguments": ["cc", "-std=c17", "-O0", "-o",

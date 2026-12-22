@@ -102,6 +102,12 @@ target_link_libraries(owned_cpu_families PRIVATE owned_cpu owned_cpu_unity)
 target_compile_definitions(owned_cpu_families PRIVATE OWNED_CPU_TEST_HOOKS=1
   OWNED_CPU_SOURCE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/cpu.c")
 
+# Test-only SingleStepTests comparison runner. It links only the owned-CPU test
+# library and Unity; no fixture byte or comparison object enters the runtime.
+add_executable(owned_cpu_singlestep ../../tests/owned_cpu/singlestep_runner.c)
+target_link_libraries(owned_cpu_singlestep PRIVATE owned_cpu owned_cpu_unity)
+target_compile_definitions(owned_cpu_singlestep PRIVATE OWNED_CPU_TEST_HOOKS=1)
+
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME owned_cpu_negative
   COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/owned_cpu/negative.py
@@ -112,7 +118,7 @@ add_test(NAME owned_cpu_isolation_negative
 
 set(OWNED_CPU_TARGETS owned_cpu owned_cpu_unity owned_cpu_diagnostic
     owned_cpu_semantics owned_cpu_timing owned_cpu_isolation owned_cpu_cold
-    owned_cpu_faults owned_cpu_state owned_cpu_families)
+    owned_cpu_faults owned_cpu_state owned_cpu_families owned_cpu_singlestep)
 foreach(target IN LISTS OWNED_CPU_TARGETS)
   set_target_properties(${target} PROPERTIES
     C_STANDARD 17
@@ -124,7 +130,7 @@ endforeach()
 
 foreach(target owned_cpu_diagnostic owned_cpu_semantics owned_cpu_timing
                owned_cpu_isolation owned_cpu_cold owned_cpu_faults owned_cpu_state
-               owned_cpu_families)
+               owned_cpu_families owned_cpu_singlestep)
   target_link_options(${target} PRIVATE ${OWNED_CPU_SANITIZER_FLAGS})
 endforeach()
 
@@ -533,3 +539,19 @@ add_test(NAME owned_cpu_inventory_check
 set_tests_properties(owned_cpu_inventory_check PROPERTIES
   LABELS "owned-cpu;owned-safety"
   TIMEOUT 30)
+add_test(NAME owned_cpu_singlestep
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/singlestep.py
+          --runner $<TARGET_FILE:owned_cpu_singlestep>
+          --fixture-dir ${PROJECT_SOURCE_DIR}/third_party/singlestep-m68000/v1
+          --exclusions ${PROJECT_SOURCE_DIR}/tests/owned_cpu/singlestep_exclusions.json)
+set_tests_properties(owned_cpu_singlestep PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 180)
+add_test(NAME owned_cpu_singlestep_controls
+  COMMAND ${CMAKE_COMMAND} -E env
+          OWNED_CPU_SINGLESTEP_RUNNER=$<TARGET_FILE:owned_cpu_singlestep>
+          ${Python3_EXECUTABLE} -m unittest tests.owned_cpu.test_singlestep -v)
+set_tests_properties(owned_cpu_singlestep_controls PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic-control"
+  WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+  TIMEOUT 180)

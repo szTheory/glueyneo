@@ -36,6 +36,7 @@ EXPECTED_COMPILED_SOURCES = {
     "tests/owned_cpu/test_faults.c",
     "tests/owned_cpu/test_state.c",
     "tests/owned_cpu/test_families.c",
+    "tests/owned_cpu/singlestep_runner.c",
     "tests/cpu/guest_fixture.c",
 }
 HASHED_SOURCES = {
@@ -55,6 +56,10 @@ HASHED_SOURCES = {
     "tests/owned_cpu/test_state.c",
     "tests/owned_cpu/test_families.c",
     "tests/owned_cpu/test_families.py",
+    "tests/owned_cpu/singlestep_runner.c",
+    "tests/owned_cpu/singlestep_exclusions.json",
+    "tests/owned_cpu/test_singlestep.py",
+    "tools/owned_cpu/singlestep.py",
     "tests/owned_cpu/cold.py",
     "tests/owned_cpu/negative.py",
     "tests/owned_cpu/test_inventory.py",
@@ -73,6 +78,7 @@ EXECUTABLE_TARGETS = {
     "owned_cpu_faults",
     "owned_cpu_state",
     "owned_cpu_families",
+    "owned_cpu_singlestep",
 }
 OWNED_TARGETS = EXECUTABLE_TARGETS | {"owned_cpu", "owned_cpu_unity"}
 MANIFEST_PATH = Path("experiments/owned_cpu/source-manifest.json")
