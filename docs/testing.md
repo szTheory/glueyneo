@@ -2251,9 +2251,12 @@ family or title outcome beyond the admitted protected board is claimed.
 
 ### Phase 28 breadth closeout gate
 
-Measured at source revision `93756839` on 2026-12-22; the only later change is
-this documentation subsection and its rights rebind, which do not touch runtime,
-tests or generated code. The gate set and outcomes:
+Measured at source revision `93756839` on 2026-12-22; the gate outcomes below
+are that measurement. Later review-fix passes changed
+`tools/mvs/breadth_ladder.py`, `tests/mvs/test_breadth_ladder.py` and
+`tests/workflow/test_ci_policy.py`, and this subsection; the post-fix checks at
+the review-fix head are recorded at the end of this subsection. The gate set
+and outcomes:
 
 - `ctest --preset owned-debug-isolated --no-tests=error -L mvs
   --output-on-failure`: 45 of 45 cases passed (452.54 s wall clock). The label
@@ -2264,6 +2267,12 @@ tests or generated code. The gate set and outcomes:
   tests.sdk.test_matrix_evidence tests.workflow.test_ci_policy`: 217 tests
   passed. `tests.sdk.test_matrix_evidence` runs in module form because it puts
   the adjacent `tests/sdk` directory on `sys.path`; the script form also passes.
+  The module form collects the `tests.workflow.test_ci_policy` test cases but
+  never executes its `main()`, so it does not run the policy checks; the script
+  form below is the recorded gate for those checks.
+- `python3 tests/workflow/test_ci_policy.py --hosted`: runs `main()`, including
+  `check_public_content_handoff`, which asserts the public-content controls
+  report the current 39 cases and exercises the serialized handoff.
 - `python3 tools/public_content.py --root . --history-base <origin/main>`:
   pass, 486 source files, 187 inventory items, zero findings.
 - `python3 tools/verify_playable.py --check-docs`: pass, with the documented
@@ -2298,6 +2307,27 @@ per-title private result is published; attract is `unknown` where the receipt
 cannot distinguish a fault before the start handoff from one after it; and
 playable means a completed 600-frame active run with an observed start and a
 non-empty input schedule, not general gameplay fidelity.
+
+Post-fix verification at the review-fix head (the fix commits after
+`c65e6131`). The review-fix pass changed `tools/mvs/breadth_ladder.py`,
+`tests/mvs/test_breadth_ladder.py` and `tests/workflow/test_ci_policy.py`, so
+the rights rows and the fixture source identity for those files are stale until
+the rights rebind chain runs. Recorded results:
+
+- `python3 -m unittest tests.mvs.test_breadth_ladder
+  tests.mvs.test_corpus_run tests.workflow.test_ci_policy -v`: 100 tests
+  passed.
+- `python3 tests/workflow/test_ci_policy.py --hosted`: the `main()` checks run
+  and `check_public_content_handoff` sees the current 39 public-content cases.
+  The child `tests.workflow.test_public_content` suite reports 6 stale rights
+  rows for the changed files (1 failure, 5 errors), so the command is red until
+  the rebind updates `tests/fixture/rights-manifest.json`.
+- `python3 tools/verify_playable.py --check-docs`: red on a stale fixture source
+  identity under `/frontend_continuation/source_files/` for the changed files
+  until the rebind.
+- `python3 -m unittest tests.workflow.test_public_content`: 39 tests, 1 failure
+  and 5 errors, all stale-rights rows for the changed files; the tracked record
+  `corpus/coverage/corpus-28-breadth.json` still validates unchanged.
 
 ### SingleStepTests/m68000 comparison (test-only, MAME-derived)
 
