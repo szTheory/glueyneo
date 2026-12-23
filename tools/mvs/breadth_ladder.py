@@ -362,7 +362,13 @@ def _walk_digests(value: Any, location: str = "breadth", *,
 
 
 def validate_breadth(artifact: dict[str, Any]) -> None:
-    """Strictly validate the path-free, identity-bound breadth record."""
+    """Strictly validate the path-free, identity-bound breadth record.
+
+    ``run_id`` is re-derived from the inventory and catalog identities. The
+    ``plan_sha256`` cannot be re-derived here because the per-title plan
+    digests are not projected into the record; it is bound only by the
+    builder that computes it from the validated plans.
+    """
     _require(isinstance(artifact, dict), "breadth must be an object")
     _require(set(artifact) == BREADTH_KEYS, "breadth fields differ")
     _require(artifact["schema"] == BREADTH_SCHEMA, "breadth schema differs")
@@ -373,6 +379,9 @@ def validate_breadth(artifact: dict[str, Any]) -> None:
     for key in ("core_sha256", "catalog_sha256", "plan_sha256", "run_id"):
         _require(_is_hex(artifact[key], 64),
                  f"{key} must be 64 lowercase hex")
+    _require(artifact["run_id"] == corpus_run.run_identity(
+                 artifact["inventory_id"], artifact["catalog_sha256"]),
+             "run_id does not bind the inventory and catalog identities")
     denominator = artifact["denominator"]
     covered = artifact["covered"]
     missing = artifact["missing"]

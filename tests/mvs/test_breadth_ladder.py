@@ -403,6 +403,12 @@ class TrackedBreadthTests(unittest.TestCase):
         with self.assertRaises(breadth.BreadthError):
             breadth.validate_breadth(tampered)
 
+    def test_a_run_id_that_does_not_bind_the_identities_is_rejected(self) -> None:
+        tampered = copy.deepcopy(self.artifact)
+        tampered["run_id"] = "0" * 64
+        with self.assertRaises(breadth.BreadthError):
+            breadth.validate_breadth(tampered)
+
     def test_the_coverage_readme_states_the_ladder(self) -> None:
         text = (ROOT / "corpus/coverage/README.md").read_text(encoding="utf-8")
         normalized = " ".join(text.split())
