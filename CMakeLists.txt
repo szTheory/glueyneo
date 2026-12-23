@@ -1331,26 +1331,26 @@ if(GLUEYNEO_BUILD_TESTS)
             --importer $<TARGET_FILE:mvs_importer> --fuzzer $<TARGET_FILE:mvs_import_fuzz>
             --mode fuzz)
   set_tests_properties(mvs_import_fuzz_corpus PROPERTIES
-    LABELS "mvs;fuzz" TIMEOUT 2700)
+    LABELS "mvs;fuzz" TIMEOUT 900)
   # The fuzz mode runs the mutation corpus plus five selected importer
   # controls, including the allocation-retry/concurrency lifecycle. That
   # lifecycle probes every allocation point, so its cost is O(allocations per
-  # normalize) and one normalize currently expands the archive once per
-  # catalog set. Phase 24 grew the catalog from ~7 sets to 21, which tripled
-  # allocations per normalize (60 -> 185): the test measured 159.6 s before
-  # that phase and 600.2 s after on an M-series macOS host, and exceeded the
-  # former 900 s bound on a hosted linux-clang runner. 2700 s keeps the same
-  # corpus and assertions while covering the hosted runner's slower clock.
-  # The durable fix is to expand once and match every catalog set against the
-  # already-expanded bytes; that is recorded as a follow-up, not done here.
+  # normalize). It now pins the synthetic fixture's own catalog set, because
+  # it exercises allocation failure and recovery, not catalog-wide set
+  # resolution. Before that pin one normalize expanded the archive once per
+  # catalog set; phase 24 grew the catalog from ~7 sets to 21, which tripled
+  # allocations per normalize (60 -> 185) and took the test from 159.6 s to
+  # 600.2 s on an M-series macOS host. With the pin it measures 83.4 s on the
+  # same host, so 900 s keeps a measured bound with the same corpus and
+  # assertions.
   if(NOT GLUEYNEO_SDK_SANITIZER STREQUAL "NONE")
     # The sanitizer build is substantially slower again. On 2026-12-20 the
     # owned Debug build measured 464.88 s for the whole mode on an M-series
     # macOS host; the sanitizer lane completed its whole suite in 576.9 s on
     # one hosted run and hit the former 600 s corpus bound at 600.12 s on the
-    # next (run 49913811352). The same 2700 s allowance covers both builds and
+    # next (run 49913811352). The same 900 s allowance covers both builds and
     # keeps the same corpus and assertions.
-    set_tests_properties(mvs_import_fuzz_corpus PROPERTIES TIMEOUT 2700)
+    set_tests_properties(mvs_import_fuzz_corpus PROPERTIES TIMEOUT 900)
   endif()
   add_test(NAME mvs_audio_call_corpus COMMAND mvs_import_fuzz
     --audio-calls "${GLUEYNEO_PUBLIC_SOUND_FIXTURE}")

@@ -1166,6 +1166,12 @@ static uint8_t *read_test_archive(const char *path, size_t *out_size) {
     return bytes;
 }
 
+/* The synthetic fixture carries the mslugx member set. Pinning it keeps the
+ * allocation-lifecycle assertions identical while avoiding one archive
+ * expansion per catalog set, which is set resolution's cost, not this
+ * control's subject. */
+#define LIFECYCLE_SET_ID "mslugx"
+
 typedef struct {
     const gn_mvs_archive_input *input;
     const uint8_t *expected;
@@ -1174,7 +1180,6 @@ typedef struct {
     _Atomic int *start;
     int passed;
 } archive_concurrency_argument;
-
 static SDK_TEST_THREAD_RESULT SDK_TEST_THREAD_CALL
 archive_normalize_concurrently(void *raw) {
     archive_concurrency_argument *argument =
@@ -1183,7 +1188,7 @@ archive_normalize_concurrently(void *raw) {
     while (atomic_load_explicit(argument->start, memory_order_acquire) == 0)
         sdk_test_thread_yield();
     gn_mvs_archive_result result =
-        gn_mvs_archive_normalize(argument->input);
+        gn_mvs_archive_test_normalize_with_set(argument->input, LIFECYCLE_SET_ID);
     argument->passed = result.status == GN_MVS_ARCHIVE_OK &&
         result.size == argument->expected_size &&
         memcmp(result.bytes, argument->expected, result.size) == 0;
@@ -1209,8 +1214,13 @@ static void check_archive_call_lifecycle(const char *game_a_path,
     gn_mvs_archive_test_stats stats;
     gn_mvs_archive_test_stats_reset();
     /* The renamed variant is deflated, so the sweep covers zlib-owned state
-     * allocations as well as the bundle and scratch allocations. */
-    gn_mvs_archive_result baseline = gn_mvs_archive_normalize(&input_b);
+     * allocations as well as the bundle and scratch allocations. This control
+     * exercises allocation failure and recovery, not catalog-wide set
+     * resolution: pinning the synthetic fixture's own set keeps every
+     * allocation assertion while avoiding one archive expansion per catalog
+     * set, which is what set resolution would otherwise cost here. */
+    gn_mvs_archive_result baseline =
+        gn_mvs_archive_test_normalize_with_set(&input_b, LIFECYCLE_SET_ID);
     assert(baseline.status == GN_MVS_ARCHIVE_OK && baseline.bytes != NULL);
     gn_mvs_archive_test_stats_read(&stats);
     assert(stats.live_bytes == baseline.size && stats.peak_bytes >= stats.live_bytes);
@@ -1230,14 +1240,16 @@ static void check_archive_call_lifecycle(const char *game_a_path,
     for (size_t fail_at = 1u; fail_at <= allocation_attempts; ++fail_at) {
         gn_mvs_archive_test_stats_reset();
         gn_mvs_archive_test_fail_allocation_after(fail_at);
-        gn_mvs_archive_result failed = gn_mvs_archive_normalize(&input_b);
+        gn_mvs_archive_result failed =
+            gn_mvs_archive_test_normalize_with_set(&input_b, LIFECYCLE_SET_ID);
         gn_mvs_archive_test_fail_allocation_after(0u);
         assert(failed.status == GN_MVS_ARCHIVE_MEMORY && failed.bytes == NULL);
         gn_mvs_archive_result_dispose(&failed);
         gn_mvs_archive_test_stats_read(&stats);
         assert(stats.live_bytes == 0u);
 
-        gn_mvs_archive_result recovered = gn_mvs_archive_normalize(&input_b);
+        gn_mvs_archive_result recovered =
+            gn_mvs_archive_test_normalize_with_set(&input_b, LIFECYCLE_SET_ID);
         assert(recovered.status == GN_MVS_ARCHIVE_OK &&
                recovered.size == expected_size &&
                memcmp(recovered.bytes, expected, expected_size) == 0);

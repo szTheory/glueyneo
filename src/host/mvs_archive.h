@@ -70,6 +70,11 @@ typedef struct {
 void gn_mvs_archive_test_stats_reset(void);
 void gn_mvs_archive_test_stats_read(gn_mvs_archive_test_stats *out_stats);
 void gn_mvs_archive_test_fail_allocation_after(size_t attempt);
+/* Private pinned-set normalize. The allocation-lifecycle control exercises
+ * failure recovery, not catalog-wide set resolution, so it resolves one named
+ * set instead of expanding the archive once per catalog set. */
+gn_mvs_archive_result gn_mvs_archive_test_normalize_with_set(
+    const gn_mvs_archive_input *input, const char *set_id);
 #endif
 
 #endif

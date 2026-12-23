@@ -35,11 +35,11 @@ MAX_WORKERS = 2
 # cases delayed its first output and exceeded the limit on the measured host.
 SAVE_CTEST_WORKERS = 1
 CHILD_TIMEOUT_SECONDS = 600
-# mvs_import_fuzz_corpus declares a 2700-second CTest allowance in CMakeLists.txt
+# mvs_import_fuzz_corpus declares a 900-second CTest allowance in CMakeLists.txt
 # for every build. A wrapper bound at or below that allowance kills ctest before
 # it can report which test failed, so every wrapper that covers the corpus
 # outlives the declared CTest bound by this margin.
-CORPUS_CTEST_TIMEOUT_SECONDS = 2700
+CORPUS_CTEST_TIMEOUT_SECONDS = 900
 CORPUS_WRAPPER_TIMEOUT_SECONDS = CORPUS_CTEST_TIMEOUT_SECONDS + 60
 # The ci-policy controls run the full public-content suite through the
 # producer handoff (37 cases; measured ~45-105s locally depending on git

@@ -1309,21 +1309,20 @@ before publication. This evidence qualifies only these named
 profiles. The declared CMake 3.20 floor, other compiler/platform combinations,
 original hardware behavior, and general game compatibility remain unqualified.
 
-The `mvs_import_fuzz_corpus` CTest carries a 2700-second allowance. Its cost is
+The `mvs_import_fuzz_corpus` CTest carries a 900-second allowance. Its cost is
 `O(allocations per normalize)` because the lifecycle control probes every
-allocation point, and one normalize currently expands the archive once per
-catalog set. Phase 24 grew the catalog from roughly seven sets to 21, which
-tripled allocations per normalize (60 to 185): the test measured 159.6 seconds
-before that phase and 600.2 seconds after on an M-series macOS host, and it
-exceeded the former 900-second bound on a hosted `linux-clang` runner. The
-sanitizer build of the same corpus shares the allowance; it previously needed
-900 seconds after one hosted run completed its whole suite in 576.9 seconds and
-the next hit the former 600-second bound at 600.12 seconds (run `49913811352`).
-The hosted macOS `mvs` CTest lane inherits the same 2760-second lane timeout
-because it wraps this corpus. No corpus member, assertion, or individual test
-bound is reduced. The durable fix is to expand once and match every catalog set
-against the already-expanded bytes; until then the allowance covers the
-measured cost rather than the intended one.
+allocation point. That control now pins the synthetic fixture's own catalog set:
+it exercises allocation failure and recovery, not catalog-wide set resolution,
+and before the pin one normalize expanded the archive once per catalog set.
+Phase 24 grew the catalog from roughly seven sets to 21, which tripled
+allocations per normalize (60 to 185) and took the test from 159.6 seconds to
+600.2 seconds on an M-series macOS host, past its hosted allowance. With the
+pin it measures 83.4 seconds on the same host. The sanitizer build shares the
+allowance; it previously needed 900 seconds after one hosted run completed its
+whole suite in 576.9 seconds and the next hit the former 600-second bound at
+600.12 seconds (run `49913811352`). The hosted macOS `mvs` CTest lane inherits
+the same 960-second lane timeout because it wraps this corpus. No corpus
+member, assertion, or individual test bound is reduced.
 
 The exact local profile recorded by the committed-head Phase 03 matrix is
 AppleClang 21.0.0.21000101, macOS arm64 (`Darwin-26`), Apple SDK 26.5, CMake

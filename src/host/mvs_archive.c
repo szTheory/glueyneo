@@ -2077,6 +2077,15 @@ gn_mvs_archive_result gn_mvs_archive_normalize(const gn_mvs_archive_input *input
                                                  gn_mvs_set_catalog_builtin());
 }
 
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+gn_mvs_archive_result gn_mvs_archive_test_normalize_with_set(
+    const gn_mvs_archive_input *input, const char *set_id) {
+    return gn_mvs_archive_normalize_with_catalog_set(input,
+                                                     gn_mvs_set_catalog_builtin(),
+                                                     set_id);
+}
+#endif
+
 void gn_mvs_archive_result_dispose(gn_mvs_archive_result *result) {
     if (result == NULL) return;
     archive_free(result->bytes);
