@@ -455,12 +455,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/fixture/rights-manifest.json",
-      "sha256": "69ba546b7ec5c7f64ce2b4f1c684193458d220687c266bf53e6e3d6e958bb93e",
-      "bytes": 62770,
+      "sha256": "856d29ee453175ddd8b856258e20717402b7a8bdd085b8470f17276aae65b358",
+      "bytes": 63298,
       "kind": "fixture-rights-manifest",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "c28efd992409c4b40a4486db9ff957e026fb7b61",
+      "source_revision": "65f4d3f40be1ec7e1c7c68f384999c65334bd412",
       "provenance": "Original Glueyneo public fixture source, assertion, generated artifact identity, and affirmative rights record, with current save, Phase 08 ZIP adapter/loading-matrix, Phase 09 LB2 validator/docs, Phase 10 README, docs/first-play, docs/releasing, docs/testing and public-content rows, CI, source-documentation fingerprints, the Phase 17 provider load-route source rows, the Phase 18 provider play-path and rebound identity rows, the Phase 19 provider snapshot, save-topology, checked-lifecycle and stock-media source rows, the Phase 21 installed delivery, integration guide and claims-matrix rows, the Phase 21 sanitizer-control and provider-link rows, the additive libfuturo ABI transcription provenance section, and the Phase 22 frontend fuzz-lane and 14-case inventory rows, and the Phase 22 corpus-ownership and PR-only exclusion rows, and the Phase 22 release-concurrency, cancellation, and synthetic-lane contract rows, and the Phase 22 measured-throughput documentation row, and the Phase 22 review-repair source rows, and the Phase 22 pin-only post-squash history-allowlist tolerance, and the Phase 22 outer-rights checked-head fallback, and the Phase 23 corpus inventory, aggregate, baseline and 44-name lane rows, the Phase 24 v2 baseline, generic-cap and delta evidence rows, the Phase 24 plan-08 timed-slice measurement row, and the plan-08 rerun baseline record, and the Phase 27 v3 manifest, protected-board and CMC-source rows",
       "notice": "LICENSE"
     },
@@ -1852,24 +1852,35 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/mvs/test_corpus_run.py",
-      "sha256": "30097342ffe48f24642f54caa56150f63d33b60344d1ca2f1935f17756e7f111",
-      "bytes": 34420,
+      "sha256": "94472e2f1f5fee2df7442d9ab440c6b781f71fe699f778fe34788bcd270f292c",
+      "bytes": 39924,
       "kind": "source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "71c9b86bef49815a189f87e9a6be4ac7f3b0e6ff",
+      "source_revision": "0d7d4e10fee26ab86c64468d281883f1315b98f8",
       "provenance": "original Glueyneo corpus orchestrator, partial-run, dedup, cleanup and privacy tests",
       "notice": "LICENSE"
     },
     {
       "path": "tests/mvs/test_corpus_baseline.py",
-      "sha256": "825b09e0e4dd90731bdfbf777e1fd2c00a59117345fbde0d2d255ddcfb790783",
+      "sha256": "98be96946ee08aeb8e2fc43dc3ebc1c8bec72c231d079d4bc009e7ec4af3d8fe",
       "bytes": 36346,
       "kind": "source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "0632e5fce91ed771eca96ef5d026b41afb9991ba",
+      "source_revision": "500f13267c8a7812b70ffe78cbdd4ac23c1dc38e",
       "provenance": "original Glueyneo 3-way baseline, denominator, caps, partial-run and identity-binding tests",
+      "notice": "LICENSE"
+    },
+    {
+      "path": "tests/mvs/test_breadth_ladder.py",
+      "sha256": "ad9736cdb530d7b31c6009e522b48377b6c768d30e8d698d668efe49bd1bbb27",
+      "bytes": 23115,
+      "kind": "source",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "ae77547a3d1d4d38664668f15aab202ce730a68c",
+      "provenance": "original Glueyneo claims-ladder predicate, projection, privacy, tracked-artifact and report tests",
       "notice": "LICENSE"
     },
     {
