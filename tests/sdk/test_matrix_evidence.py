@@ -21,6 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "tests" / "sdk"))
 import sdk_evidence as evidence  # noqa: E402
 import verify_sdk  # noqa: E402
 import controls  # noqa: E402

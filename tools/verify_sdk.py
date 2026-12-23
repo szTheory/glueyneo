@@ -215,8 +215,8 @@ FRONTEND_CTEST_REGEX = (
 FRONTEND_PHASE_SOURCE_FILES = (
     ".github/workflows/ci.yml", ".github/workflows/release.yml", "CMakeLists.txt",
     "README.md", "cmake/GlueyneoBuildIdentity.cmake", "cmake/glueyneo_build_identity.h.in",
-    "docs/audio-contract.md", "docs/evidence-schema.md", "docs/first-play.md",
-    "docs/first-playable-build.md",
+    "docs/audio-contract.md", "docs/breadth-coverage.md", "docs/evidence-schema.md",
+    "docs/first-play.md", "docs/first-playable-build.md",
     "docs/frontend-continuation.md", "docs/mvs-media.md", "docs/native-save.md",
     "docs/native-state.md", "docs/ownership-and-errors.md", "docs/releasing.md",
     "docs/testing.md",
@@ -353,7 +353,7 @@ RETROARCH_PINNED_EXECUTABLE_SHA256 = "ed90b54434a2899de0ddbfed59f335255fb462c869
 FRONTEND_SOURCE_PATHS = (
     "CMakeLists.txt", "CMakePresets.json", ".github/workflows/ci.yml",
     ".github/workflows/release.yml", "README.md", "cmake/GlueyneoBuildIdentity.cmake", "cmake/glueyneo_build_identity.h.in",
-    "docs/audio-contract.md", "docs/evidence-schema.md",
+    "docs/audio-contract.md", "docs/breadth-coverage.md", "docs/evidence-schema.md",
     "docs/first-play.md", "docs/first-playable-build.md", "docs/frontend-continuation.md",
     "docs/mvs-media.md", "docs/native-save.md", "docs/native-state.md",
     "docs/ownership-and-errors.md", "docs/releasing.md", "docs/testing.md",
@@ -1574,6 +1574,7 @@ def validate_frontend_phase_provenance_contract(manifest: Any, root: Path = ROOT
             "Original Glueyneo public SDK evidence schema with separate owner-only LB2 receipt boundaries; no private identities or local results.",
             "Original Glueyneo selected-profile player guide for bounded LB2 loading, controls, and save/state boundaries; no commercial media, BIOS payloads, or private captures.",
             "Original Glueyneo MVS media contract covering the selected profile identities, bounded archive rules, and separate current-source acceptance status; no commercial media, BIOS payloads, or private captures.",
+            "Original Glueyneo breadth claims-ladder report with measured per-rung counts, deferred classes and explicit evidence limits; no commercial media, BIOS payloads, private captures or per-title private results.",
             "Original Glueyneo generated-only LB2 receipt, privacy, lifecycle, and no-launch validator controls; no commercial media, BIOS payloads, private captures, or local receipt bytes.",
             "Original Glueyneo private local qualification wrapper and read-only strict receipt validator; no commercial media, BIOS payloads, or local receipt identities are embedded.",
             "Original Glueyneo host-side test portability helper used by frontend contract harnesses.",
