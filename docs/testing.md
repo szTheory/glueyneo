@@ -2249,6 +2249,56 @@ and K2K2 remain unadmitted; CMC50 M1, 512 KiB fixed-layer banking and the two
 special CMC region sizes remain recognized-unimplemented; and no new instruction
 family or title outcome beyond the admitted protected board is claimed.
 
+### Phase 28 breadth closeout gate
+
+Measured at source revision `93756839` on 2026-12-22; the only later change is
+this documentation subsection and its rights rebind, which do not touch runtime,
+tests or generated code. The gate set and outcomes:
+
+- `ctest --preset owned-debug-isolated --no-tests=error -L mvs
+  --output-on-failure`: 45 of 45 cases passed (452.54 s wall clock). The label
+  inventory has exactly 45 names, including `corpus_breadth`.
+- `python3 -m unittest tests.mvs.test_corpus_manifest
+  tests.mvs.test_corpus_protection tests.mvs.test_corpus_run
+  tests.mvs.test_corpus_baseline tests.mvs.test_breadth_ladder
+  tests.sdk.test_matrix_evidence tests.workflow.test_ci_policy`: 217 tests
+  passed. `tests.sdk.test_matrix_evidence` runs in module form because it puts
+  the adjacent `tests/sdk` directory on `sys.path`; the script form also passes.
+- `python3 tools/public_content.py --root . --history-base <origin/main>`:
+  pass, 486 source files, 187 inventory items, zero findings.
+- `python3 tools/verify_playable.py --check-docs`: pass, with the documented
+  `unverifiable-history` notes for pre-squash rows.
+- `python3 tools/verify_playable.py --history-allowlist ci --base origin/main`:
+  pass; it tolerates the rights-manifest row rebind against the current
+  inventory item. The plain `check` form cannot regenerate the allowlist in this
+  checkout (the plan-27-03 limitation); the `ci` delta and `--check-docs` prove
+  the pin.
+- `python3 -m unittest tests.workflow.test_public_content`: 39 tests passed.
+- `python3 -m unittest tests.consumers.test_release_consumer`: 43 tests passed.
+- `git rev-list --count 98224843..HEAD -- src/mvs src/instance.c
+  include/glueyneo`: 0. The native core, instance code and public media caps are
+  unchanged in this phase.
+
+The phase proves the claims ladder as five separate predicates with a
+previous-observed denominator chain: media-admitted 19 (15 observed, 4 not
+observed), boots 15 (15/0/0), attract 15 (7 observed, 8 unknown), start-observed
+7 (7/0/0) and input-driven playable 7 (7/0/0). The tracked record
+`corpus/coverage/corpus-28-breadth.json` is path-free and binds the inventory,
+source, core, catalog, plan and run identities. The close report
+`docs/breadth-coverage.md` states those counts, the measured v1→28 delta
+(`media_rejected` 15→4, `run_outcome` 4→15) and all eight deferred classes. The
+four public corpus titles (`lastblad`, `lresort`, `mslugx`, `neobombe`) remain
+`pass` at 600 frames; the four deferred protected boards remain
+`transform_unsupported`.
+
+Explicit limits: no hardware truth follows from reference-emulator agreement;
+full ISA, AES, Universe BIOS, ADPCM-B and raster IRQ2 support remain unqualified;
+KOF98, SMA, K2K2 and the 512 KiB fixed-layer transforms remain unadmitted; no
+per-title private result is published; attract is `unknown` where the receipt
+cannot distinguish a fault before the start handoff from one after it; and
+playable means a completed 600-frame active run with an observed start and a
+non-empty input schedule, not general gameplay fidelity.
+
 ### SingleStepTests/m68000 comparison (test-only, MAME-derived)
 
 The pinned MIT `SingleStepTests/m68000` subset under
