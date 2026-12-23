@@ -450,6 +450,10 @@ def validate_breadth(artifact: dict[str, Any]) -> None:
                  "a deferred requirement is missing or out of order")
         _require(entry["outcome"] in DEFERRED_OUTCOMES,
                  "a deferred outcome is neither unsupported nor unknown")
+        _require(entry["outcome"] == expected_entry["outcome"],
+                 "a deferred outcome differs from the declared class")
+        _require(entry["evidence"] == expected_entry["evidence"],
+                 "deferred evidence differs from the declared class")
         _require(isinstance(entry["evidence"], str) and
                  0 < len(entry["evidence"].encode("utf-8")) <= MAX_EVIDENCE_BYTES,
                  f"deferred_classes[{index}] evidence is empty or too long")

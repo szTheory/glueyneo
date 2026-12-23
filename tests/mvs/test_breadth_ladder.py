@@ -389,6 +389,20 @@ class TrackedBreadthTests(unittest.TestCase):
         with self.assertRaises(breadth.BreadthError):
             breadth.validate_breadth(tampered)
 
+    def test_a_flipped_deferred_outcome_is_rejected(self) -> None:
+        tampered = copy.deepcopy(self.artifact)
+        tampered["deferred_classes"][0]["outcome"] = "unknown"
+        with self.assertRaises(breadth.BreadthError):
+            breadth.validate_breadth(tampered)
+
+    def test_altered_deferred_evidence_is_rejected(self) -> None:
+        # Path-free prose passes the privacy scan but must still match the
+        # declared class evidence exactly.
+        tampered = copy.deepcopy(self.artifact)
+        tampered["deferred_classes"][0]["evidence"] = "Some plausible prose."
+        with self.assertRaises(breadth.BreadthError):
+            breadth.validate_breadth(tampered)
+
     def test_the_coverage_readme_states_the_ladder(self) -> None:
         text = (ROOT / "corpus/coverage/README.md").read_text(encoding="utf-8")
         normalized = " ".join(text.split())
