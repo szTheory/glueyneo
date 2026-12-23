@@ -640,7 +640,7 @@ class Phase08GapRegistrationTests(unittest.TestCase):
         stale = copy.deepcopy(inventory)
         row = next(row for row in stale["items"] if row["path"] == fixture_path)
         row["sha256"] = "0" * 64
-        with self.assertRaisesRegex(public_content.ContentError, "shipped content differs from the exact rights inventory"):
+        with self.assertRaisesRegex(public_content.ContentError, "differ from the rights inventory"):
             public_content.validate_inventory(stale, actual)
 
         raw = (ROOT / "tests/fixture/rights-manifest.json").read_text(encoding="utf-8")
