@@ -187,7 +187,8 @@ glueyneo_apply_sdk_sanitizer(glueyneo_mvs_zlib)
 add_library(glueyneo_mvs_archive STATIC
   src/host/mvs_archive.c
   src/host/mvs_set_catalog.c
-  src/host/mvs_set_catalog_file.c)
+  src/host/mvs_set_catalog_file.c
+  src/host/neogeo_cmc.c)
 target_compile_features(glueyneo_mvs_archive PRIVATE c_std_17)
 target_include_directories(glueyneo_mvs_archive PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/third_party/zlib
@@ -879,7 +880,8 @@ if(GLUEYNEO_BUILD_TESTS)
   add_library(glueyneo_mvs_archive_test STATIC
     src/host/mvs_archive.c
     src/host/mvs_set_catalog.c
-    src/host/mvs_set_catalog_file.c)
+    src/host/mvs_set_catalog_file.c
+    src/host/neogeo_cmc.c)
   target_include_directories(glueyneo_mvs_archive_test PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/zlib
     ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -1086,7 +1088,8 @@ if(GLUEYNEO_BUILD_TESTS)
   # identities. Compile a test-only copy into mvs_test; tools and installed
   # targets continue to link the production archive library above.
   target_sources(mvs_test PRIVATE src/host/mvs_archive.c
-    src/host/mvs_set_catalog.c src/host/mvs_set_catalog_file.c)
+    src/host/mvs_set_catalog.c src/host/mvs_set_catalog_file.c
+    src/host/neogeo_cmc.c)
   target_sources(mvs_test PRIVATE tests/fixture/public_guest.c)
   target_include_directories(mvs_test PRIVATE
     src third_party/libretro third_party/zlib third_party/chips)
@@ -1176,7 +1179,9 @@ if(GLUEYNEO_BUILD_TESTS)
   endif()
   add_test(NAME corpus_tables COMMAND corpus_tables_test)
   add_test(NAME corpus_manifest
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_corpus_manifest.py)
+    COMMAND ${Python3_EXECUTABLE} -m unittest
+            tests.mvs.test_corpus_manifest tests.mvs.test_corpus_protection
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   set_tests_properties(corpus_tables corpus_manifest PROPERTIES
     LABELS "mvs;corpus" TIMEOUT 180)
 
@@ -1186,9 +1191,9 @@ if(GLUEYNEO_BUILD_TESTS)
   # proves the sorted index, probe budget and fail-closed parser.
   add_executable(mvs_catalog_contract_test tests/mvs/test_mvs_catalog.c
     src/host/mvs_archive.c src/host/mvs_set_catalog.c
-    src/host/mvs_set_catalog_file.c)
+    src/host/mvs_set_catalog_file.c src/host/neogeo_cmc.c)
   target_include_directories(mvs_catalog_contract_test PRIVATE
-    src src/host include third_party/zlib)
+    src src/host include third_party/zlib corpus/generated)
   target_compile_features(mvs_catalog_contract_test PRIVATE c_std_17)
   target_compile_definitions(mvs_catalog_contract_test PRIVATE
     GLUEYNEO_SDK_TEST_HOOKS MVS_IMPORT_TEST_IDENTITIES)
@@ -1197,7 +1202,7 @@ if(GLUEYNEO_BUILD_TESTS)
     C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
   add_executable(mvs_catalog_loader_test tests/mvs/test_mvs_catalog.c
     src/host/mvs_archive.c src/host/mvs_set_catalog.c
-    src/host/mvs_set_catalog_file.c)
+    src/host/mvs_set_catalog_file.c src/host/neogeo_cmc.c)
   target_include_directories(mvs_catalog_loader_test PRIVATE
     src src/host include third_party/zlib)
   target_compile_features(mvs_catalog_loader_test PRIVATE c_std_17)
@@ -1220,7 +1225,9 @@ if(GLUEYNEO_BUILD_TESTS)
   add_test(NAME mvs_catalog_contract COMMAND mvs_catalog_contract_test --contract)
   add_test(NAME mvs_catalog_loader
     COMMAND mvs_catalog_loader_test --loader
-            ${CMAKE_CURRENT_SOURCE_DIR}/corpus/generated/gnset-v1.bin)
+            ${CMAKE_CURRENT_SOURCE_DIR}/corpus/generated/gnset-v1.bin
+            ${CMAKE_CURRENT_SOURCE_DIR}/corpus/generated/gnset-v2.bin
+            ${CMAKE_CURRENT_SOURCE_DIR}/corpus/generated/gnset-v3.bin)
   set_tests_properties(mvs_catalog_contract mvs_catalog_loader PROPERTIES
     LABELS "mvs;corpus" TIMEOUT 180)
 
@@ -1305,7 +1312,7 @@ if(GLUEYNEO_BUILD_TESTS)
 
   add_executable(mvs_import_fuzz tests/mvs/fuzz_import.c tools/mvs/mvs_import.c
     src/host/mvs_archive.c src/host/mvs_set_catalog.c
-    src/host/mvs_set_catalog_file.c)
+    src/host/mvs_set_catalog_file.c src/host/neogeo_cmc.c)
   target_compile_features(mvs_import_fuzz PRIVATE c_std_17)
   target_compile_definitions(mvs_import_fuzz PRIVATE MVS_IMPORT_NO_MAIN
     MVS_IMPORT_TEST_IDENTITIES GLUEYNEO_SDK_TEST_HOOKS)
@@ -1325,17 +1332,24 @@ if(GLUEYNEO_BUILD_TESTS)
             --mode fuzz)
   set_tests_properties(mvs_import_fuzz_corpus PROPERTIES
     LABELS "mvs;fuzz" TIMEOUT 900)
+  # The fuzz mode runs the mutation corpus plus five selected importer
+  # controls, including the allocation-retry/concurrency lifecycle. That
+  # lifecycle probes every allocation point, so its cost is O(allocations per
+  # normalize). It now pins the synthetic fixture's own catalog set, because
+  # it exercises allocation failure and recovery, not catalog-wide set
+  # resolution. Before that pin one normalize expanded the archive once per
+  # catalog set; phase 24 grew the catalog from ~7 sets to 21, which tripled
+  # allocations per normalize (60 -> 185) and took the test from 159.6 s to
+  # 600.2 s on an M-series macOS host. With the pin it measures 83.4 s on the
+  # same host, so 900 s keeps a measured bound with the same corpus and
+  # assertions.
   if(NOT GLUEYNEO_SDK_SANITIZER STREQUAL "NONE")
-    # The sanitizer build is substantially slower. The fuzz mode runs the
-    # mutation corpus plus five selected importer controls, including the
-    # allocation-retry/concurrency lifecycle. On 2026-12-20 the owned Debug
-    # build measured 464.88 s for the whole mode on an M-series macOS host,
-    # so the former 300 s normal bound was below the measured cost; 900 s
-    # keeps the same corpus and assertions and covers the hosted runner's
-    # slower clock. The sanitizer lane completed its whole suite in 576.9 s on
+    # The sanitizer build is substantially slower again. On 2026-12-20 the
+    # owned Debug build measured 464.88 s for the whole mode on an M-series
+    # macOS host; the sanitizer lane completed its whole suite in 576.9 s on
     # one hosted run and hit the former 600 s corpus bound at 600.12 s on the
-    # next (run 49913811352), so 600 s left no headroom for runner variance;
-    # 900 s keeps the same corpus and assertions.
+    # next (run 49913811352). The same 900 s allowance covers both builds and
+    # keeps the same corpus and assertions.
     set_tests_properties(mvs_import_fuzz_corpus PROPERTIES TIMEOUT 900)
   endif()
   add_test(NAME mvs_audio_call_corpus COMMAND mvs_import_fuzz
@@ -1410,6 +1424,14 @@ if(GLUEYNEO_BUILD_TESTS)
             --core $<TARGET_FILE:glueyneo_runtime_static>)
   set_tests_properties(corpus_baseline PROPERTIES
     LABELS "mvs;corpus" TIMEOUT 300)
+
+  # The tracked breadth record is a path-free, identity-bound claims ladder.
+  # The test validates the record, its five-rung denominator chain, the eight
+  # deferred classes and the privacy controls without any build input.
+  add_test(NAME corpus_breadth
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_breadth_ladder.py)
+  set_tests_properties(corpus_breadth PROPERTIES
+    LABELS "mvs;corpus" TIMEOUT 120)
 
   add_executable(sdk_diagnostic tests/sdk/test_sdk.c tests/sdk/guest_fixture.c)
   target_include_directories(sdk_diagnostic PRIVATE tests/sdk src)

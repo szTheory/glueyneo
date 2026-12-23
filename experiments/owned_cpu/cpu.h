@@ -10,6 +10,17 @@
 
 typedef struct owned_cpu owned_cpu;
 
+/* Classification-only instruction family identity. The registry itself is
+ * compiled into the owned-CPU test build only; production builds see the type
+ * and the unknown constant but no table or accessor. */
+typedef uint8_t owned_cpu_family_id;
+#define OWNED_CPU_FAMILY_UNKNOWN ((owned_cpu_family_id)0)
+
+typedef struct {
+    owned_cpu_family_id id;
+    const char *name;
+} owned_cpu_family_info;
+
 #define OWNED_CPU_FETCH_TRACE_CAPACITY 16u
 typedef struct {
     uint32_t prefetch_pc;
@@ -123,10 +134,27 @@ typedef union {
 
 /* Private named CPU continuation record. It is not a public ABI or wire format;
  * callers must encode its members explicitly and never copy its object bytes. */
+
+/* Test-only instruction family registry accessors. The registry is the single
+ * classification authority for the decoder, tests, ORACLE.md and the corpus
+ * aggregator; it is compiled into the owned-CPU test build only. */
+size_t owned_cpu_test_family_count(void);
+owned_cpu_family_info owned_cpu_test_family_at(size_t index);
+owned_cpu_family_id owned_cpu_test_family_for_opcode(uint16_t opcode);
+const char *owned_cpu_test_family_name(owned_cpu_family_id id);
+/* Registry table inspection for the named 64K matrix/family-map tool. */
+size_t owned_cpu_test_family_pattern_count(void);
+void owned_cpu_test_family_pattern_at(size_t index, uint16_t *mask,
+                                      uint16_t *value,
+                                      owned_cpu_family_id *family);
+size_t owned_cpu_test_family_range_count(void);
+void owned_cpu_test_family_range_at(size_t index, uint16_t *first,
+                                    uint16_t *last,
+                                    owned_cpu_family_id *family);
 #endif
 #define OWNED_CPU_STATE_VERSION UINT32_C(1)
 #define OWNED_CPU_STATE_CORE_IDENTITY_SHA256 \
-    "b0a21396f4199735250f9a94891d283842285621b03f6850959931b3194d95c5"
+    "984a6d07a464a98c246c5e835f2800670d9f44f0636f450e470302fab605bfd1"
 #define OWNED_CPU_STATE_FIELD_DATA_REGISTERS (UINT64_C(1) << 0)
 #define OWNED_CPU_STATE_FIELD_ADDRESS_REGISTERS (UINT64_C(1) << 1)
 #define OWNED_CPU_STATE_FIELD_PC_AND_PREVIOUS_PC (UINT64_C(1) << 2)

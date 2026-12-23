@@ -1,0 +1,201 @@
+{
+  "bios_ref": "europe-mvs-v2",
+  "board_roles": [],
+  "display_name": "Neo Turf Masters / Big Tournament Golf",
+  "fills": [],
+  "kind": "set",
+  "members": [
+    {
+      "crc32": "28c83048",
+      "name": "200-p1.p1",
+      "placements": [
+        {
+          "destination": 1048576,
+          "size": 1048576,
+          "source_offset": 0,
+          "transform": "word_swap"
+        },
+        {
+          "destination": 0,
+          "size": 1048576,
+          "source_offset": 1048576,
+          "transform": "word_swap"
+        }
+      ],
+      "role": "program",
+      "sha1": "e7ef87e1de21d2bb17ef17bb08657e92363f0e9a",
+      "size": 2097152
+    },
+    {
+      "crc32": "9a5402b2",
+      "name": "200-s1.s1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 131072,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "fixed",
+      "sha1": "ae1a0b5450869d61b2bb23671c744d3dda8769c4",
+      "size": 131072
+    },
+    {
+      "crc32": "9994ac00",
+      "name": "200-m1.m1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 131072,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "audio_program",
+      "sha1": "7bded797f3b80fd00bcbe451ac0abe6646b19a14",
+      "size": 131072
+    },
+    {
+      "crc32": "00fd48d2",
+      "name": "200-v1.v1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 2097152,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "samples",
+      "sha1": "ddfee09328632e598fd51537b3ae8593219b2111",
+      "size": 2097152
+    },
+    {
+      "crc32": "082acb31",
+      "name": "200-v2.v2",
+      "placements": [
+        {
+          "destination": 2097152,
+          "size": 2097152,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "samples",
+      "sha1": "2f1c053040e9d50a6d45fd7bea1b96742bae694f",
+      "size": 2097152
+    },
+    {
+      "crc32": "7abca053",
+      "name": "200-v3.v3",
+      "placements": [
+        {
+          "destination": 4194304,
+          "size": 2097152,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "samples",
+      "sha1": "e229bc0ea82a371d6ee8fd9fe442b0fd141d0a71",
+      "size": 2097152
+    },
+    {
+      "crc32": "6c7b4902",
+      "name": "200-v4.v4",
+      "placements": [
+        {
+          "destination": 6291456,
+          "size": 2097152,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "samples",
+      "sha1": "d55e0f542d928a9a851133ff26763c8236cbbd4d",
+      "size": 2097152
+    },
+    {
+      "crc32": "8e7bf41a",
+      "name": "200-c1.c1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "148eb747f2f4d8e921eb0411c88a636022ceab80",
+      "size": 4194304
+    },
+    {
+      "crc32": "5a65a8ce",
+      "name": "200-c2.c2",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "d6c7afe035411f3eacdf6868d36f91572dd593e0",
+      "size": 4194304
+    }
+  ],
+  "optional_members": [],
+  "profile": "generic",
+  "provenance": {
+    "declaration": "turfmast",
+    "declaration_file": "src/mame/snk/neogeo.cpp",
+    "declaration_file_bytes": 795545,
+    "declaration_file_sha256": "77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97",
+    "hash_file": "hash/neogeo.xml",
+    "hash_file_bytes": 861653,
+    "hash_file_sha256": "7a5336c9d4f337f2cc41a1171ac2a5fa9464662e59b2c1d1133bdbc27fe42402",
+    "licenses": [
+      "CC0-1.0 (hash/neogeo.xml)",
+      "BSD-3-Clause (src/mame/snk/neogeo.cpp)"
+    ],
+    "revision": "31e52312c59e4d60d70235118bcbccd220f5232e",
+    "source": "mame"
+  },
+  "regions": [
+    {
+      "role": "program",
+      "size": 2097152
+    },
+    {
+      "role": "fixed",
+      "size": 131072
+    },
+    {
+      "role": "audio_program",
+      "size": 131072
+    },
+    {
+      "role": "samples",
+      "size": 8388608
+    },
+    {
+      "role": "sprites",
+      "size": 8388608
+    },
+    {
+      "role": "audio_bios",
+      "size": 131072
+    },
+    {
+      "role": "y_zoom",
+      "size": 131072
+    }
+  ],
+  "schema": "mvs-set-manifest/v3",
+  "schema_version": 3,
+  "set_id": "turfmast",
+  "transforms": []
+}

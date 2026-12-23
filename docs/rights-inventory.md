@@ -455,13 +455,13 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/fixture/rights-manifest.json",
-      "sha256": "730f150c5ad734cd665d6534f96730458872a9d4dd405a3095e25174f7490d83",
-      "bytes": 62770,
+      "sha256": "90e5ca267c908b8b13a8e55b8a010f0c357a9b64eec147836455f2a99ea1ea80",
+      "bytes": 63298,
       "kind": "fixture-rights-manifest",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "76c73db1bd842f928eb087122007d5df4e5affe9",
-      "provenance": "Original Glueyneo public fixture source, assertion, generated artifact identity, and affirmative rights record, with current save, Phase 08 ZIP adapter/loading-matrix, Phase 09 LB2 validator/docs, Phase 10 README, docs/first-play, docs/releasing, docs/testing and public-content rows, CI, source-documentation fingerprints, the Phase 17 provider load-route source rows, the Phase 18 provider play-path and rebound identity rows, the Phase 19 provider snapshot, save-topology, checked-lifecycle and stock-media source rows, the Phase 21 installed delivery, integration guide and claims-matrix rows, the Phase 21 sanitizer-control and provider-link rows, the additive libfuturo ABI transcription provenance section, and the Phase 22 frontend fuzz-lane and 14-case inventory rows, and the Phase 22 corpus-ownership and PR-only exclusion rows, and the Phase 22 release-concurrency, cancellation, and synthetic-lane contract rows, and the Phase 22 measured-throughput documentation row, and the Phase 22 review-repair source rows, and the Phase 22 pin-only post-squash history-allowlist tolerance, and the Phase 22 outer-rights checked-head fallback, and the Phase 23 corpus inventory, aggregate, baseline and 44-name lane rows",
+      "source_revision": "66f61e2542c4b85e85579f58ebdd1b9d7c5c5fc3",
+      "provenance": "Original Glueyneo public fixture source, assertion, generated artifact identity, and affirmative rights record, with current save, Phase 08 ZIP adapter/loading-matrix, Phase 09 LB2 validator/docs, Phase 10 README, docs/first-play, docs/releasing, docs/testing and public-content rows, CI, source-documentation fingerprints, the Phase 17 provider load-route source rows, the Phase 18 provider play-path and rebound identity rows, the Phase 19 provider snapshot, save-topology, checked-lifecycle and stock-media source rows, the Phase 21 installed delivery, integration guide and claims-matrix rows, the Phase 21 sanitizer-control and provider-link rows, the additive libfuturo ABI transcription provenance section, and the Phase 22 frontend fuzz-lane and 14-case inventory rows, and the Phase 22 corpus-ownership and PR-only exclusion rows, and the Phase 22 release-concurrency, cancellation, and synthetic-lane contract rows, and the Phase 22 measured-throughput documentation row, and the Phase 22 review-repair source rows, and the Phase 22 pin-only post-squash history-allowlist tolerance, and the Phase 22 outer-rights checked-head fallback, and the Phase 23 corpus inventory, aggregate, baseline and 44-name lane rows, the Phase 24 v2 baseline, generic-cap and delta evidence rows, the Phase 24 plan-08 timed-slice measurement row, and the plan-08 rerun baseline record, and the Phase 27 v3 manifest, protected-board and CMC-source rows",
       "notice": "LICENSE"
     },
     {
@@ -679,34 +679,46 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/mvs/test_mvs.c",
-      "sha256": "7c28efc63b98f3002a3aad9a106c657e8adf17bc7a7b36914e69ab7e842f1bdb",
+      "sha256": "9e84b8d02edb7e7f3e8fdf98501b113077854a0ccb12927e1eac37c7290ae4dc",
+      "bytes": 410502,
       "kind": "test-source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "a899acf368294b9fafdff5e2a2ae761f80c378dc",
+      "source_revision": "23ba968061f6faee02a60a42c47ef22c49290eee",
       "provenance": "Original Glueyneo MVS contract and synthetic guest tests; adds the legacy GNMV fullpath callback route. Existing unmapped audio-write fixtures derive from pinned public map/default-handler sources. Width-specific input-mask constants and portable test parsers keep cross-compiler-only test changes semantic-equivalent; no commercial game or BIOS bytes or private capture ancestry.",
       "notice": "LICENSE"
     },
     {
-      "path": "tests/mvs/test_mvs_catalog.c",
-      "sha256": "87c846f452e5d9a810da7a6e8c82dcdc8c61e47c63a303ef0f38966e462f2369",
-      "bytes": 29388,
+      "path": "tests/mvs/cmc_vectors.h",
+      "sha256": "6b54255763e860089d4eec9dba580bc1f516bab81cf49532aff00795ce16c110",
+      "bytes": 104978,
       "kind": "test-source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "f8675aaac621cd7ed9233ad050082603e2ca9593",
-      "provenance": "Original Glueyneo catalog contract and bounded GNSET loader tests; synthetic public fixtures only, no game or production BIOS bytes.",
+      "source_revision": "e885f693e68adb415037d803360639b007cfa5b1",
+      "provenance": "Generated CMC42/CMC50 synthetic vector header written by tools/mvs/cmc_reference.py; every input byte follows the documented formula, with no game ROM, BIOS, capture or private media bytes.",
+      "notice": "LICENSE"
+    },
+    {
+      "path": "tests/mvs/test_mvs_catalog.c",
+      "sha256": "4b835175474911eaf77da62f30c2c48307cb000df757f54d13ee95606e7eb72e",
+      "bytes": 99577,
+      "kind": "test-source",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "26837436878f6fb7a71c8bb357d2dfc907ffec82",
+      "provenance": "Original Glueyneo catalog contract, bounded GNSET loader and whole-region transform controls; synthetic public fixtures only, no game or production BIOS bytes.",
       "notice": "LICENSE"
     },
     {
       "path": "tests/mvs/test_mvs_qualification.py",
-      "sha256": "1ed60e754bf5a8488e4cdb07a8f5a46d17ed78f8dc98d1dcd6bfcd9dbbf4649e",
-      "bytes": 584574,
+      "sha256": "be3aadf06ce79a39b58fe22568f32232b657b13699b5dc06a86a6883517b2522",
+      "bytes": 593928,
       "kind": "test-source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "be11e546df545af5548323dc6e6be0c4acd32ae6",
-      "provenance": "Original Glueyneo public synthetic MVS archive qualification tests, including catalog equivalence, set filtering, descriptor rejection and probe-budget contracts.",
+      "source_revision": "21f1fa3dec21929de8953beddac389c7fb21896e",
+      "provenance": "Original Glueyneo public synthetic MVS archive qualification tests, including catalog equivalence, set filtering, descriptor rejection, probe-budget contracts and the synthetic importer's CMC module source.",
       "notice": "LICENSE"
     },
     {
@@ -731,12 +743,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/owned_cpu/ORACLE.md",
-      "sha256": "1919413a1e1ac5b72956f455e745f4552a055554dc8445cf53ed28c24bce76e8",
-      "bytes": 278490,
+      "sha256": "0ad7eb0e66b963e0ae220d9f4703604a4fc84c86696b770868fe299894a23f8b",
+      "bytes": 305886,
       "kind": "test-oracle-documentation",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "39c92b9f04ebbcf5dbc47b07859d3f71bf27d6d7",
+      "source_revision": "281eaf7022bead7eac2e300e9f342afbb66215a7",
       "provenance": "Original Glueyneo owned CPU acceptance oracle documentation, including the exact two guest instruction forms used by the playable fixture and the later guest-observed encodings with their Motorola citations",
       "notice": "LICENSE"
     },
@@ -950,12 +962,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/sdk/test_mvs_bundle.c",
-      "sha256": "795e0dac6c9822a57bdfb650ae03af52ee197d333f5680082efac762439bd034",
-      "bytes": 22001,
+      "sha256": "0b6accc5dc52678e31abdc6665edd1e211e32e56d1edf60df6c6a1c910f52221",
+      "bytes": 24395,
       "kind": "test-source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "a04957e1e2051800831643973d77058a279985dd",
+      "source_revision": "f4ba1e52e0178f52dce2efc2ccb70619caf8b75d",
       "provenance": "Original Glueyneo zero-copy GNMV parser contract test; no game, production BIOS, or private capture bytes.",
       "notice": "LICENSE"
     },
@@ -1807,46 +1819,68 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/mvs/test_corpus_manifest.py",
-      "sha256": "c27d7a22f043a112195442f33d1552d84904ff408986032eca5f67747c759dce",
-      "bytes": 18124,
+      "sha256": "6bea9530f880dc8f829190dbe15f8bd786413609b6ac5b9e82da900143bb4fee",
+      "bytes": 44585,
       "kind": "source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "87ffc3648c35a75cb7d638333a58600df0b18e69",
+      "source_revision": "10a865c20ce70276a9d2abc2cc29bc9ee48ff064",
       "provenance": "original Glueyneo test work",
       "notice": "LICENSE"
     },
     {
+      "path": "tests/mvs/test_corpus_protection.py",
+      "sha256": "6a60cb0f1792e996415dc82c4532c3b73565c6f66c27a2e7b1f2abc4909b1a7e",
+      "bytes": 31164,
+      "kind": "test-source",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "4f1499e244a0c0a685c2e3a8a56ec3994ab8bf38",
+      "provenance": "Original Glueyneo generation, catalog-agreement, Sengoku 3 declaration, deferred protected-board declaration and CMC table/vector protection tests; synthetic formula-derived vectors only, no game, BIOS, capture or private media bytes.",
+      "notice": "LICENSE"
+    },
+    {
       "path": "tests/mvs/test_corpus_receipt.py",
-      "sha256": "36833c25be64abbba55cd68425d93b50d886bd2b6983112cd50df023fffe932a",
-      "bytes": 42520,
+      "sha256": "c328488a23c064ad17821aee17d00c4fcf684e42a6abd42d0912c54d46064ad6",
+      "bytes": 56219,
       "kind": "source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "e90b5eabb4d36518d0ee5d935fa6d2d6eea9c9ec",
+      "source_revision": "bfea9d191bcbe9132d9657117db9cfd7b84477ec",
       "provenance": "original Glueyneo test work",
       "notice": "LICENSE"
     },
     {
       "path": "tests/mvs/test_corpus_run.py",
-      "sha256": "bef6ee52256048495c748c65c0ac2aee1db7a930ea180371e06f705f4c8eac3d",
-      "bytes": 24846,
+      "sha256": "0d969b2e17b4992a48eee64905145b74b88651626061f147d63f836c9091175f",
+      "bytes": 39934,
       "kind": "source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "5db60d7f5898de034b46ddd7b6bf6bea38250aa3",
+      "source_revision": "906a14a8927f6a60e2ca8cf588f58c173869ca24",
       "provenance": "original Glueyneo corpus orchestrator, partial-run, dedup, cleanup and privacy tests",
       "notice": "LICENSE"
     },
     {
       "path": "tests/mvs/test_corpus_baseline.py",
-      "sha256": "a0f24f4d1fb4ffe3b187888ce21415215f728ce275de866c7d55e13189855035",
-      "bytes": 27094,
+      "sha256": "98be96946ee08aeb8e2fc43dc3ebc1c8bec72c231d079d4bc009e7ec4af3d8fe",
+      "bytes": 36346,
       "kind": "source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "caa6d38a5aa35d62bfb0e43de063f1e81086ee9c",
+      "source_revision": "500f13267c8a7812b70ffe78cbdd4ac23c1dc38e",
       "provenance": "original Glueyneo 3-way baseline, denominator, caps, partial-run and identity-binding tests",
+      "notice": "LICENSE"
+    },
+    {
+      "path": "tests/mvs/test_breadth_ladder.py",
+      "sha256": "dc5b6c1aadb345a483b0cd752d912c8221f2b5ba5f3b73658248ba84cece8467",
+      "bytes": 28643,
+      "kind": "source",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "406137f8573c18707df7c836769e33ed8b476ae2",
+      "provenance": "original Glueyneo claims-ladder predicate, projection, privacy, tracked-artifact and report tests",
       "notice": "LICENSE"
     },
     {
@@ -1870,6 +1904,138 @@ file, in addition to fixture recipes with separate provenance.
       "source_revision": "af9895272b256278b90a72db43d5db049f2d3073",
       "provenance": "original Glueyneo corpus test fixture",
       "notice": "LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/LICENSE",
+      "sha256": "9b9e332ee11019f131e945d40e20ab0c48b52921754dc03fe62cc85b579e6c61",
+      "bytes": 1072,
+      "kind": "dependency-notice",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/PROVENANCE.md",
+      "sha256": "268dc9cb6d38d0d88ab4bbe001cb48bea6186c216fd2fabe9d24dd1fe100195e",
+      "bytes": 3333,
+      "kind": "dependency-provenance",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "a7034c6ae57cf369efb32b10a8a9600cd9cf9430",
+      "provenance": "original Glueyneo provenance for SingleStepTests/m68000 commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/decode.py",
+      "sha256": "ff1302cd475840765c5afa86563c90c42bce47a6684c208b7f2df1efed1e827b",
+      "bytes": 3937,
+      "kind": "test-tool",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/v1/MOVE.b.json.bin",
+      "sha256": "b4400d361e6ef1f6dada70c613e95039161ad8142dfcb64b5cfa27bd5ee24959",
+      "bytes": 1025934,
+      "kind": "test-fixture",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/v1/MOVE.w.json.bin",
+      "sha256": "11c25e839789cb3902d12c0901b707fc5d039008424013375a03d6216efdf653",
+      "bytes": 1464661,
+      "kind": "test-fixture",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/v1/MOVE.l.json.bin",
+      "sha256": "5b3c5b8de96ca76bfc2b12033541f31048d12a17172f6f286f59314450e8cc15",
+      "bytes": 1516956,
+      "kind": "test-fixture",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/v1/TST.b.json.bin",
+      "sha256": "289681ae49b0a58b412663488c288bade03748638399aeeb4ed8fdd64d17dc2d",
+      "bytes": 893652,
+      "kind": "test-fixture",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/v1/CLR.b.json.bin",
+      "sha256": "7f6d569ed57b5bf3e57e422802bb256884f2290e641ca5e6279376e5ee23170c",
+      "bytes": 944546,
+      "kind": "test-fixture",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/v1/BCHG.json.bin",
+      "sha256": "a5508b0dda62f57553e7d4d7a4cb6fd2cf1f16c27d8beb883a6978853ed3a285",
+      "bytes": 964311,
+      "kind": "test-fixture",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/v1/BTST.json.bin",
+      "sha256": "085509a4341a447a3b9c83ffd73bda15402ddb409e30e875e507a290ac32b074",
+      "bytes": 917582,
+      "kind": "test-fixture",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/v1/BCLR.json.bin",
+      "sha256": "2a5ce0b7e656a74c4bf4eb6cf0bf52cf00a3717b34d853cd563545047853902f",
+      "bytes": 963490,
+      "kind": "test-fixture",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
+    },
+    {
+      "path": "third_party/singlestep-m68000/v1/BSET.json.bin",
+      "sha256": "90249455984d1b9fe03f85f4739a7535142653084b472fa8c17246aebdf57bab",
+      "bytes": 967851,
+      "kind": "test-fixture",
+      "license": "MIT",
+      "rights": "affirmative",
+      "source_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+      "provenance": "SingleStepTests/m68000 immutable commit 64b253116a3de04aaac4346c43680960dc9b67e5",
+      "notice": "third_party/singlestep-m68000/LICENSE"
     }
   ]
 }
@@ -1894,6 +2060,20 @@ private media hashes. `corpus/source` is scanned for publication but excluded
 from the release source archive; the generated outputs are shipped. The seven
 new `tests/mvs/` files are original Glueyneo work under the repository MIT
 license and are recorded in the inventory below.
+
+The CMC42/CMC50 protected-board work adds a pinned source snapshot under
+`corpus/source/mame-31e52312/`: `prot_cmc.cpp`, `prot_cmc.h`, `cmc.cpp`,
+`cmc.h` and `BSD-3-Clause.txt` are verbatim copies from the same MAME revision
+(`src/devices/bus/neogeo/` and `docs/legal/BSD-3-Clause`), with their byte
+counts and SHA-256 recorded in `corpus/source/PROVENANCE.md`. The host module
+`src/host/neogeo_cmc.c` is an original C reimplementation derived from that
+BSD-3-Clause snapshot; it keeps the upstream copyright-holder notice and is not
+a copy of MAME source, and MAME is not linked. The generated header
+`corpus/generated/neogeo_cmc_tables.h` is extracted from the same snapshot and
+is a third-party derived work: its notice is retained in the header, and the
+pinned snapshot is excluded from the release source archive while the generated
+header is shipped. None of these files grants redistribution rights for game or
+BIOS media.
 
 ## Unknown and excluded material
 

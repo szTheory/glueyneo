@@ -33,7 +33,8 @@ gn_status gn_mvs_bundle_parse(const uint8_t *bytes, size_t size,
     const int is_lb2 = profile == GN_MVS_PROFILE_LB2;
     const int is_generic = profile == GN_MVS_PROFILE_GENERIC;
     const size_t media_limit = is_lb2 ? GN_MVS_LB2_MAX_MEDIA_BYTES
-                                      : GN_MVS_MAX_MEDIA_BYTES;
+        : is_generic ? GN_MVS_GENERIC_MAX_MEDIA_BYTES
+                     : GN_MVS_MAX_MEDIA_BYTES;
 
     if ((profile != GN_MVS_PROFILE_MSX && !is_lb2 && !is_generic) ||
         !((version == GN_MVS_MANIFEST_VERSION_LEGACY &&

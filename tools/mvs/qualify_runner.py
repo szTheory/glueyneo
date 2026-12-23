@@ -47,6 +47,9 @@ MAX_SCRIPT_START_FRAME = 600
 MIN_SCRIPT_START_FRAME = 2
 MAX_SOUND_WINDOWS = 4
 MAX_SOUND_WINDOW_FRAMES = 120
+# Mirrors GN_MVS_INPUT_SUPPORTED_MASK: the 20 defined P1/P2/coin/start bits.
+INPUT_SUPPORTED_MASK = 0x000FFFFF
+SOUND_WINDOW_NAMES = frozenset({"music", "fire", "control", "release"})
 AUDIO_CAPACITY_FRAMES = 812
 MAX_SOUND_WINDOW_AUDIO_FRAMES = MAX_SOUND_WINDOW_FRAMES * AUDIO_CAPACITY_FRAMES
 IMPORT_TIMEOUT_SECONDS = 120
@@ -62,6 +65,7 @@ IMPORT_ERROR_CLASSES = {
     8: "missing_input", 9: "unsupported_set", 10: "bios_missing",
     11: "bios_incompatible", 12: "output_failed",
     13: "zoom_incompatible", 14: "probe_budget",
+    15: "transform_unsupported",
 }
 IMPORT_FALLBACK_STATUS = "import_failed"
 
@@ -79,6 +83,7 @@ RUN_STATUSES = frozenset({
     "attract_start", "guest_stopped", "unsupported_guest_event",
     "native_execution_error", "active_frames_completed",
     "start_input_not_observed", "native_video_unavailable",
+    "native_video_unsupported",
     "native_audio_capture_unavailable", "native_sound_observation_unavailable",
     "native_audio_capture_inconsistent", "guest_instruction_budget_exhausted",
     "mvs_bus_access_fault",
@@ -91,7 +96,7 @@ KNOWN_IMPORT_STATUSES = frozenset(IMPORT_ERROR_CLASSES.values())
 CLASSES = frozenset({
     "pass", "media_set_mismatch", "load_rejected", "unsupported_cpu_encoding",
     "board_fault", "bios_mismatch", "video_gap", "audio_gap", "host_fault",
-    "budget_exhausted", "unknown",
+    "budget_exhausted", "transform_unsupported", "unknown",
 })
 
 # Host-side failures are failures of the tool/process, not a classified media
@@ -119,6 +124,7 @@ IMPORT_CLASS_TABLE = {
     "missing_input": "media_set_mismatch",
     "unsupported_set": "media_set_mismatch",
     "probe_budget": "media_set_mismatch",
+    "transform_unsupported": "transform_unsupported",
 }
 
 LOAD_CLASS_TABLE = {
@@ -133,6 +139,7 @@ LOAD_CLASS_TABLE = {
 
 RUN_CLASS_TABLE = {
     "native_video_unavailable": "host_fault",
+    "native_video_unsupported": "video_gap",
     "native_audio_capture_unavailable": "host_fault",
     "native_sound_observation_unavailable": "host_fault",
     "native_audio_capture_inconsistent": "host_fault",
@@ -257,6 +264,18 @@ def validate_plan(plan: dict[str, Any]) -> None:
             raise PlanError("frame_inputs is not a bounded frame:mask list")
         if active is None:
             raise PlanError("frame_inputs requires active_frames")
+        previous_frame: int | None = None
+        for item in frame_inputs.split(","):
+            frame_text, _, mask_text = item.partition(":")
+            frame = int(frame_text)
+            mask = int(mask_text, 16)
+            if frame >= active:
+                raise PlanError("frame_inputs frames must lie inside active_frames")
+            if previous_frame is not None and frame <= previous_frame:
+                raise PlanError("frame_inputs frames must be strictly increasing")
+            if mask & ~INPUT_SUPPORTED_MASK:
+                raise PlanError("frame_inputs mask has unsupported bits")
+            previous_frame = frame
     captures = plan["capture_frames"]
     if captures is not None:
         if (not isinstance(captures, list) or not captures or
@@ -279,10 +298,16 @@ def validate_plan(plan: dict[str, Any]) -> None:
         if active is None:
             raise PlanError("sound_windows requires active_frames")
         for window in sound_windows.split(","):
-            _name, _, span = window.partition(":")
+            name, _, span = window.partition(":")
             first, _, last = span.partition("-")
-            if not 0 <= int(first) <= int(last) < active:
+            if name not in SOUND_WINDOW_NAMES:
+                raise PlanError("sound_windows name must be music, fire, "
+                                "control or release")
+            first_frame, last_frame = int(first), int(last)
+            if not 0 <= first_frame <= last_frame < active:
                 raise PlanError("sound_windows span is outside active_frames")
+            if last_frame - first_frame >= MAX_SOUND_WINDOW_FRAMES:
+                raise PlanError("sound_windows span exceeds the frame cap")
     if not _is_bool(plan["video_required"]) or not _is_bool(plan["audio_required"]):
         raise PlanError("video_required and audio_required must be booleans")
     if plan["video_required"] and active is not None and not captures:
@@ -749,9 +774,20 @@ def run_qualification(plan: dict[str, Any], *, plan_digest: str,
         if plan["active_frames"] is not None:
             requested = report.get("active_frames_requested")
             completed = report.get("active_frames_completed")
-            if requested != plan["active_frames"] or not _is_int(completed):
+            # The plan owns the request. A bounded early stop may omit the
+            # counters (guest_instruction_budget_exhausted does); that is zero
+            # completed frames, not a runner contract failure. A reported
+            # request that disagrees, or a missing counter on a success
+            # status, is still a contract failure.
+            if requested is not None and requested != plan["active_frames"]:
                 raise RunnerError("qualifier frame counters disagree with the plan")
-            run["frames_requested"] = requested
+            if completed is None:
+                completed = (None if status in {"attract_start",
+                                                "active_frames_completed"}
+                             else 0)
+            if not _is_int(completed):
+                raise RunnerError("qualifier frame counters disagree with the plan")
+            run["frames_requested"] = plan["active_frames"]
             run["frames_completed"] = completed
         if isinstance(report.get("native_failure"), dict):
             receipt["fault"] = report["native_failure"]

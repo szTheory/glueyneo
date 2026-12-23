@@ -49,11 +49,16 @@ import qualify_runner  # noqa: E402
 INVENTORY_SCHEMA = "mvs-corpus-inventory/v1"
 OVERLAY_SCHEMA = "mvs-corpus-overlay/v1"
 AGGREGATE_SCHEMA = "mvs-corpus-aggregate/v1"
+AGGREGATE_SCHEMA_V2 = "mvs-corpus-aggregate/v2"
+FAMILY_MAP_SCHEMA = "mvs-opcode-families/v1"
+FAMILY_DELTA_SCHEMA = "mvs-corpus-family-delta/v1"
 BASELINE_SCHEMA = "mvs-corpus-baseline/v1"
 MATRIX_SCHEMA = "mvs-corpus-matrix/v1"
 INVENTORY_SCHEMA_PATH = ROOT / "corpus/schema/mvs-corpus-inventory-v1.schema.json"
 OVERLAY_SCHEMA_PATH = ROOT / "corpus/schema/mvs-corpus-overlay-v1.schema.json"
 AGGREGATE_SCHEMA_PATH = ROOT / "corpus/schema/mvs-corpus-aggregate-v1.schema.json"
+AGGREGATE_V2_SCHEMA_PATH = ROOT / "corpus/schema/mvs-corpus-aggregate-v2.schema.json"
+FAMILY_DELTA_SCHEMA_PATH = ROOT / "corpus/schema/mvs-corpus-family-delta-v1.schema.json"
 BASELINE_SCHEMA_PATH = ROOT / "corpus/schema/mvs-corpus-baseline-v1.schema.json"
 MEDIA_CAPS_HEADER = ROOT / "include/glueyneo/glueyneo.h"
 
@@ -74,6 +79,7 @@ HEX40_PATTERN = re.compile(r"^[0-9a-f]{40}$")
 HEX64_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 DATE_PATTERN = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 CELL_PATTERN = re.compile(r"^[0-9]{1,2}:[0-9]:[0-9]$")
+FAMILY_TOKEN_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 TOKEN_PATTERN = qualify_runner.TOKEN_PATTERN
 
 # The aggregate is an explicit allow-list. These keys are named here so a
@@ -115,15 +121,57 @@ MEDIA_CAP_CONSTANTS = {
     "sprites_bytes": "GN_MVS_SPRITES_BYTES",
 }
 MEDIA_CAPS_KEYS = frozenset(MEDIA_CAP_CONSTANTS)
+
+# The generic-profile ceilings are a separate object so the frozen v1
+# ``media_caps`` equality test keeps its exact 12-field meaning. Both objects
+# are read from the same header and never hand-written.
+GENERIC_MEDIA_CAP_CONSTANTS = {
+    "generic_max_media_bytes": "GN_MVS_GENERIC_MAX_MEDIA_BYTES",
+    "generic_max_region_bytes": "GN_MVS_GENERIC_MAX_REGION_BYTES",
+    "generic_program_bytes": "GN_MVS_GENERIC_PROGRAM_BYTES",
+    "generic_fixed_bytes": "GN_MVS_GENERIC_FIXED_BYTES",
+    "generic_audio_program_bytes": "GN_MVS_GENERIC_AUDIO_PROGRAM_BYTES",
+    "generic_sprites_bytes": "GN_MVS_GENERIC_SPRITES_BYTES",
+}
+GENERIC_MEDIA_CAPS_KEYS = frozenset(GENERIC_MEDIA_CAP_CONSTANTS)
+
 BASELINE_KEYS = frozenset({
     "schema", "inventory_id", "source_revision", "catalog_sha256",
     "plan_sha256", "media_caps", "denominator", "covered", "missing",
     "partial", "counts", "by_classification", "public_titles",
     "anonymous_count", "media_rejection_semantics", "measurement",
 })
+BASELINE_V2_SCHEMA = "mvs-corpus-baseline/v2"
+BASELINE_V2_KEYS = BASELINE_KEYS | {"generic_media_caps"}
+BASELINE_V2_SCHEMA_PATH = ROOT / "corpus/schema/mvs-corpus-baseline-v2.schema.json"
+
+DELTA_SCHEMA = "mvs-corpus-delta/v1"
+DELTA_IDENTITY_KEYS = frozenset({
+    "source_revision", "catalog_sha256", "plan_sha256", "inventory_id",
+    "denominator",
+})
+DELTA_KEYS = frozenset({
+    "schema", "before", "after", "counts", "by_classification_delta",
+})
+DELTA_COUNT_KEYS = frozenset({"before", "after"})
+DEFAULT_V1_BASELINE = ROOT / "corpus/baseline/corpus-v1.json"
+
+# --- Family-scoped fault delta (Phase 25, additive) ----------------------
+FAMILY_DELTA_KEYS = frozenset({
+    "schema", "batch", "denominator", "before", "after", "by_classification",
+    "by_family", "by_family_delta", "by_classification_delta",
+    "closed_families", "new_families",
+})
+FAMILY_DELTA_IDENTITY_KEYS = frozenset({
+    "source_revision", "catalog_sha256", "plan_sha256", "inventory_id",
+    "denominator", "run_id",
+})
+FAMILY_DELTA_BATCH_PATTERN = re.compile(r"^[0-9]{2}-[0-9]{2}$")
+
 MISSING_KEYS = frozenset({"count", "reason"})
 MEASUREMENT_KEYS = frozenset({"run_id", "command"})
 BASELINE_COMMAND = "corpus_run.py --baseline"
+BASELINE_V2_COMMAND = "corpus_run.py --baseline-v2"
 BASELINE_MEDIA_SEMANTICS = (
     "media_rejected is a media-capacity or identity result, not an emulation "
     "failure")
@@ -164,12 +212,17 @@ class BaselineError(CorpusError):
     """The baseline is not a path-free, identity-bound measurement."""
 
 
+class DeltaError(CorpusError):
+    """The delta is not a path-free, identity-bound comparison of two baselines."""
+
+
 @dataclass
 class CorpusResult:
     """The validated aggregate, the private matrix and the used scratch paths."""
 
     aggregate: dict[str, Any]
     matrix: dict[str, Any]
+    breadth: dict[str, Any] | None = None
     scratch_paths: list[Path] = field(default_factory=list)
 
 
@@ -223,20 +276,30 @@ def _evaluate_c_integer(expression: str, *, macro: str) -> int:
     return value
 
 
-def current_media_caps(header: Path = MEDIA_CAPS_HEADER) -> dict[str, int]:
-    """Read every bound media cap from ``include/glueyneo/glueyneo.h``."""
+def _read_caps(header: Path, constants: dict[str, str]) -> dict[str, int]:
+    """Read one named cap table from ``include/glueyneo/glueyneo.h``."""
     try:
         text = header.read_text(encoding="utf-8")
     except OSError as error:
         raise CorpusError(f"media cap header is unreadable: {error}") from error
     caps: dict[str, int] = {}
-    for field, macro in MEDIA_CAP_CONSTANTS.items():
+    for field, macro in constants.items():
         match = re.search(
             rf"^#define\s+{re.escape(macro)}\s+(.+?)\s*$", text, re.MULTILINE)
         if match is None:
             raise CorpusError(f"media cap {macro} is not defined")
         caps[field] = _evaluate_c_integer(match.group(1), macro=macro)
     return caps
+
+
+def current_media_caps(header: Path = MEDIA_CAPS_HEADER) -> dict[str, int]:
+    """Read every bound legacy media cap from ``include/glueyneo/glueyneo.h``."""
+    return _read_caps(header, MEDIA_CAP_CONSTANTS)
+
+
+def current_generic_media_caps(header: Path = MEDIA_CAPS_HEADER) -> dict[str, int]:
+    """Read the six generic-profile ceilings from the same one C header."""
+    return _read_caps(header, GENERIC_MEDIA_CAP_CONSTANTS)
 
 
 def decode_cell(opcode: int) -> str:
@@ -248,6 +311,90 @@ def decode_cell(opcode: int) -> str:
     if type(opcode) is not int or not 0 <= opcode <= 0xFFFF:
         raise CorpusError("opcode must be an integer in [0, 0xFFFF]")
     return f"{opcode >> 12}:{(opcode >> 6) & 3}:{(opcode >> 3) & 7}"
+
+
+class FamilyMap:
+    """The generated ``mvs-opcode-families/v1`` projection of the registry.
+
+    Patterns are exact-match and disjoint; ranges are a sorted, non-overlapping
+    total partition of 0..0xFFFF used only as the fallback. Resolution is
+    pattern-first, so a measured family is never widened by a coarse range.
+    """
+
+    def __init__(self, document: dict[str, Any]) -> None:
+        _require(isinstance(document, dict), "family map must be an object",
+                 AggregateError)
+        _require(document.get("schema") == FAMILY_MAP_SCHEMA,
+                 "family map schema is not mvs-opcode-families/v1",
+                 AggregateError)
+        families = document.get("families")
+        patterns = document.get("patterns")
+        ranges = document.get("ranges")
+        _require(isinstance(families, list), "family map families must be a list",
+                 AggregateError)
+        _require(isinstance(patterns, list), "family map patterns must be a list",
+                 AggregateError)
+        _require(isinstance(ranges, list), "family map ranges must be a list",
+                 AggregateError)
+        self.names: list[str] = []
+        for row in families:
+            _require(isinstance(row, dict) and _is_int(row.get("id")) and
+                     isinstance(row.get("name"), str) and
+                     FAMILY_TOKEN_PATTERN.fullmatch(row["name"]) is not None,
+                     "family map family row is malformed", AggregateError)
+            self.names.append(row["name"])
+        _require(len(self.names) == len(set(self.names)),
+                 "family map family names are not unique", AggregateError)
+        name_set = set(self.names)
+        self.patterns: list[tuple[int, int, str]] = []
+        pattern_keys = []
+        for row in patterns:
+            _require(isinstance(row, dict) and _is_int(row.get("mask")) and
+                     _is_int(row.get("value")) and row.get("family") in name_set and
+                     (row["value"] & ~row["mask"]) == 0,
+                     "family map pattern row is malformed", AggregateError)
+            self.patterns.append((row["mask"], row["value"], row["family"]))
+            pattern_keys.append((row["mask"], row["value"]))
+        _require(pattern_keys == sorted(pattern_keys),
+                 "family map patterns are not sorted", AggregateError)
+        self.ranges: list[tuple[int, int, str]] = []
+        expected_first = 0
+        for row in ranges:
+            _require(isinstance(row, dict) and _is_int(row.get("first")) and
+                     _is_int(row.get("last")) and row.get("family") in name_set,
+                     "family map range row is malformed", AggregateError)
+            _require(row["first"] == expected_first and row["last"] >= row["first"],
+                     "family map ranges are not a contiguous total partition",
+                     AggregateError)
+            expected_first = row["last"] + 1
+            self.ranges.append((row["first"], row["last"], row["family"]))
+        _require(expected_first == 0x10000,
+                 "family map ranges do not cover all 65536 opcodes", AggregateError)
+        self.measured = {name for _, _, name in self.patterns}
+        _require(bool(self.measured), "family map carries no measured family",
+                 AggregateError)
+        # Disjointness: no opcode may match two exact patterns.
+        for opcode in range(0x10000):
+            matches = sum(1 for mask, value, _ in self.patterns
+                          if opcode & mask == value)
+            _require(matches <= 1, "family map patterns overlap", AggregateError)
+
+    @classmethod
+    def load(cls, path: Path) -> "FamilyMap":
+        try:
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            raise AggregateError("family map is unreadable") from error
+        return cls(document)
+
+    def resolve(self, opcode: int) -> str:
+        for mask, value, name in self.patterns:
+            if opcode & mask == value:
+                return name
+        for first, last, name in self.ranges:
+            if first <= opcode <= last:
+                return name
+        raise AggregateError("opcode is not covered by the family map")
 
 
 def resolve_workers(explicit: int | None) -> int:
@@ -467,12 +614,12 @@ def _baseline_class(receipt: dict[str, Any]) -> str:
     return "run_outcome"
 
 
-def _fault_group_key(fault: dict[str, Any]) -> tuple[tuple[Any, ...], str]:
+def _fault_group_key(fault: dict[str, Any], family: str) -> tuple[tuple[Any, ...], str, str]:
     cell = decode_cell(fault["opcode"])
     key = (fault["component"], fault["stage"], fault["reason"], fault["site"],
            fault["device_cause"], fault["underlying_status"],
-           fault["operation"], fault["width"], cell, FAMILY_UNKNOWN)
-    return key, cell
+           fault["operation"], fault["width"], cell, family)
+    return key, cell, family
 
 
 def build_matrix(inventory: dict[str, Any], records: dict[str, dict[str, Any]],
@@ -496,8 +643,14 @@ def build_matrix(inventory: dict[str, Any], records: dict[str, dict[str, Any]],
 
 
 def build_aggregate(inventory: dict[str, Any],
-                    records: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    """Project the validated receipts into the path-free tracked aggregate."""
+                    records: dict[str, dict[str, Any]],
+                    family_map: FamilyMap | None = None) -> dict[str, Any]:
+    """Project the validated receipts into the path-free tracked aggregate.
+
+    With a family map the projection is the additive v2 schema: every fault
+    opcode resolves pattern-first to a named registry family. Without one it
+    stays the frozen v1 schema with the ``unknown`` family constant.
+    """
     ordered = [records[opaque] for opaque in sorted(records)]
     _require(bool(ordered), "a corpus aggregate needs at least one receipt",
              AggregateError)
@@ -529,7 +682,9 @@ def build_aggregate(inventory: dict[str, Any],
         fault = receipt["fault"]
         if fault is None:
             continue
-        key, cell = _fault_group_key(fault)
+        family = (family_map.resolve(fault["opcode"])
+                  if family_map is not None else FAMILY_UNKNOWN)
+        key, cell, family = _fault_group_key(fault, family)
         row = groups.get(key)
         if row is None:
             row = {
@@ -544,7 +699,7 @@ def build_aggregate(inventory: dict[str, Any],
                 "width": fault["width"],
                 "cell": cell,
                 "ea_class": int(cell.rsplit(":", 1)[1]),
-                "family": FAMILY_UNKNOWN,
+                "family": family,
                 "count": 0,
                 "public_set_ids": [],
                 "anonymous_count": 0,
@@ -567,7 +722,7 @@ def build_aggregate(inventory: dict[str, Any],
     public_titles.sort(key=lambda row: row["set_id"])
     plan_sha256 = plan_identity([record["plan_sha256"] for record in ordered])
     aggregate = {
-        "schema": AGGREGATE_SCHEMA,
+        "schema": AGGREGATE_SCHEMA_V2 if family_map is not None else AGGREGATE_SCHEMA,
         "inventory_id": inventory["inventory_id"],
         "source_revision": identities["source_revision"],
         "catalog_sha256": identities["catalog_sha256"],
@@ -583,7 +738,10 @@ def build_aggregate(inventory: dict[str, Any],
         "public_titles": public_titles,
         "anonymous_count": anonymous_count,
     }
-    validate_aggregate(aggregate)
+    if family_map is not None:
+        validate_aggregate_v2(aggregate, family_map)
+    else:
+        validate_aggregate(aggregate)
     return aggregate
 
 
@@ -618,14 +776,15 @@ def _walk_digests(value: Any, location: str = "aggregate", *,
             _walk_digests(item, f"{location}.{key}", top_key=key)
 
 
-def validate_aggregate(aggregate: dict[str, Any]) -> None:
-    """Strictly validate the allow-listed, path-free tracked aggregate."""
+def _validate_aggregate_body(aggregate: dict[str, Any], schema: str,
+                             family_validator: Callable[[str], bool],
+                             family_message: str) -> None:
     _require(isinstance(aggregate, dict), "aggregate must be an object",
              AggregateError)
     _require(set(aggregate) == AGGREGATE_KEYS,
              "aggregate fields differ", AggregateError)
-    _require(aggregate["schema"] == AGGREGATE_SCHEMA,
-             "aggregate schema is not v1", AggregateError)
+    _require(aggregate["schema"] == schema,
+             "aggregate schema differs", AggregateError)
     _require(isinstance(aggregate["inventory_id"], str) and
              HEX64_PATTERN.fullmatch(aggregate["inventory_id"]) is not None,
              "inventory_id must be 64 lowercase hex", AggregateError)
@@ -683,8 +842,8 @@ def validate_aggregate(aggregate: dict[str, Any]) -> None:
                  "decode cell is malformed", AggregateError)
         _require(row["ea_class"] == int(row["cell"].rsplit(":", 1)[1]),
                  "ea_class disagrees with the decode cell", AggregateError)
-        _require(row["family"] == FAMILY_UNKNOWN,
-                 "family is reserved as unknown in Phase 23", AggregateError)
+        _require(isinstance(row["family"], str) and family_validator(row["family"]),
+                 family_message, AggregateError)
         _require(_is_int(row["count"]) and row["count"] >= 1,
                  "decode cell count is out of bounds", AggregateError)
         public = row["public_set_ids"]
@@ -730,6 +889,36 @@ def validate_aggregate(aggregate: dict[str, Any]) -> None:
         raise AggregateError("a private value survived the aggregate scan") from error
 
 
+def validate_aggregate(aggregate: dict[str, Any]) -> None:
+    """Strictly validate the frozen v1 aggregate (family is the unknown constant)."""
+    _validate_aggregate_body(
+        aggregate, AGGREGATE_SCHEMA,
+        lambda family: family == FAMILY_UNKNOWN,
+        "family is reserved as unknown in Phase 23")
+
+
+def validate_aggregate_v2(aggregate: dict[str, Any],
+                          family_map: FamilyMap | None = None) -> None:
+    """Validate the additive v2 aggregate, optionally against the family map."""
+    names = set(family_map.names) if family_map is not None else None
+    _validate_aggregate_body(
+        aggregate, AGGREGATE_SCHEMA_V2,
+        lambda family: (FAMILY_TOKEN_PATTERN.fullmatch(family) is not None and
+                        (names is None or family in names)),
+        "aggregate family is not a token from the generated family map")
+
+
+def _validate_aggregate_any(aggregate: dict[str, Any]) -> None:
+    """Accept exactly a v1 or v2 aggregate as a baseline/delta input."""
+    schema = aggregate.get("schema") if isinstance(aggregate, dict) else None
+    if schema == AGGREGATE_SCHEMA:
+        validate_aggregate(aggregate)
+    elif schema == AGGREGATE_SCHEMA_V2:
+        validate_aggregate_v2(aggregate)
+    else:
+        raise AggregateError("aggregate schema is not v1 or v2")
+
+
 # --- Tracked 3-way baseline ----------------------------------------------
 
 def _validate_missing_reason(reason: Any) -> None:
@@ -743,18 +932,14 @@ def _validate_missing_reason(reason: Any) -> None:
              "the missing reason must not be a bare digest", BaselineError)
 
 
-def build_baseline(inventory: dict[str, Any], aggregate: dict[str, Any], *,
-                   missing_reason: str | None = None,
-                   command: str = BASELINE_COMMAND) -> dict[str, Any]:
-    """Project the aggregate into the tracked 3-way baseline measurement.
-
-    The baseline separates a media-capacity/identity result from an emulation
-    outcome and records the denominator explicitly. A partial run carries a
-    nonzero ``missing.count``, a reason and ``partial: true``; it is never
-    presented as the full baseline.
-    """
+def _assemble_baseline(inventory: dict[str, Any], aggregate: dict[str, Any], *,
+                       schema: str, media_caps: dict[str, int],
+                       generic_media_caps: dict[str, int] | None,
+                       missing_reason: str | None,
+                       command: str) -> dict[str, Any]:
+    """Project the aggregate into a baseline record for one schema version."""
     validate_inventory(inventory)
-    validate_aggregate(aggregate)
+    _validate_aggregate_any(aggregate)
     _require(aggregate["inventory_id"] == inventory["inventory_id"],
              "the aggregate does not bind the frozen inventory", BaselineError)
     _require(aggregate["denominator"] == inventory["denominator"],
@@ -771,12 +956,12 @@ def build_baseline(inventory: dict[str, Any], aggregate: dict[str, Any], *,
         _require(missing_reason is None,
                  "a full run must not carry a missing reason", BaselineError)
     baseline = {
-        "schema": BASELINE_SCHEMA,
+        "schema": schema,
         "inventory_id": inventory["inventory_id"],
         "source_revision": aggregate["source_revision"],
         "catalog_sha256": aggregate["catalog_sha256"],
         "plan_sha256": aggregate["plan_sha256"],
-        "media_caps": current_media_caps(),
+        "media_caps": media_caps,
         "denominator": denominator,
         "covered": covered,
         "missing": {"count": missing_count,
@@ -789,18 +974,57 @@ def build_baseline(inventory: dict[str, Any], aggregate: dict[str, Any], *,
         "media_rejection_semantics": BASELINE_MEDIA_SEMANTICS,
         "measurement": {"run_id": aggregate["run_id"], "command": command},
     }
+    if generic_media_caps is not None:
+        baseline["generic_media_caps"] = generic_media_caps
+    return baseline
+
+
+def build_baseline(inventory: dict[str, Any], aggregate: dict[str, Any], *,
+                   missing_reason: str | None = None,
+                   command: str = BASELINE_COMMAND) -> dict[str, Any]:
+    """Project the aggregate into the tracked 3-way baseline measurement.
+
+    The baseline separates a media-capacity/identity result from an emulation
+    outcome and records the denominator explicitly. A partial run carries a
+    nonzero ``missing.count``, a reason and ``partial: true``; it is never
+    presented as the full baseline.
+    """
+    baseline = _assemble_baseline(
+        inventory, aggregate, schema=BASELINE_SCHEMA,
+        media_caps=current_media_caps(), generic_media_caps=None,
+        missing_reason=missing_reason, command=command)
     validate_baseline(baseline)
     return baseline
 
 
-def validate_baseline(baseline: dict[str, Any]) -> None:
-    """Strictly validate the tracked, path-free, identity-bound baseline."""
+def build_baseline_v2(inventory: dict[str, Any], aggregate: dict[str, Any], *,
+                      missing_reason: str | None = None,
+                      command: str = BASELINE_V2_COMMAND) -> dict[str, Any]:
+    """Project the aggregate into the v2 baseline with both cap objects.
+
+    ``media_caps`` keeps the 12 legacy fields exactly as v1 so the frozen
+    equality test stays meaningful; ``generic_media_caps`` adds the six generic
+    ceilings. A partial run is recorded exactly as in v1.
+    """
+    baseline = _assemble_baseline(
+        inventory, aggregate, schema=BASELINE_V2_SCHEMA,
+        media_caps=current_media_caps(),
+        generic_media_caps=current_generic_media_caps(),
+        missing_reason=missing_reason, command=command)
+    validate_baseline_v2(baseline)
+    return baseline
+
+
+def _validate_baseline_record(baseline: dict[str, Any], *, schema: str,
+                              keys: frozenset[str], command: str,
+                              generic: bool) -> None:
+    """Strictly validate a tracked, path-free, identity-bound baseline."""
     _require(isinstance(baseline, dict), "baseline must be an object",
              BaselineError)
-    _require(set(baseline) == BASELINE_KEYS, "baseline fields differ",
+    _require(set(baseline) == keys, "baseline fields differ",
              BaselineError)
-    _require(baseline["schema"] == BASELINE_SCHEMA,
-             "baseline schema is not v1", BaselineError)
+    _require(baseline["schema"] == schema,
+             "baseline schema is not the expected version", BaselineError)
     _require(isinstance(baseline["inventory_id"], str) and
              HEX64_PATTERN.fullmatch(baseline["inventory_id"]) is not None,
              "inventory_id must be 64 lowercase hex", BaselineError)
@@ -817,6 +1041,15 @@ def validate_baseline(baseline: dict[str, Any]) -> None:
     for field in MEDIA_CAPS_KEYS:
         _require(_is_int(caps[field]) and caps[field] > 0,
                  f"media_caps.{field} is not a positive integer", BaselineError)
+    if generic:
+        generic_caps = baseline["generic_media_caps"]
+        _require(isinstance(generic_caps, dict) and
+                 set(generic_caps) == GENERIC_MEDIA_CAPS_KEYS,
+                 "generic_media_caps fields differ", BaselineError)
+        for field in GENERIC_MEDIA_CAPS_KEYS:
+            _require(_is_int(generic_caps[field]) and generic_caps[field] > 0,
+                     f"generic_media_caps.{field} is not a positive integer",
+                     BaselineError)
     denominator = baseline["denominator"]
     covered = baseline["covered"]
     _require(_is_int(denominator) and 1 <= denominator <= MAX_TITLES,
@@ -896,7 +1129,7 @@ def validate_baseline(baseline: dict[str, Any]) -> None:
     _require(isinstance(measurement["run_id"], str) and
              HEX64_PATTERN.fullmatch(measurement["run_id"]) is not None,
              "measurement.run_id must be 64 lowercase hex", BaselineError)
-    _require(measurement["command"] == BASELINE_COMMAND,
+    _require(measurement["command"] == command,
              "measurement.command is not the documented baseline command",
              BaselineError)
     _walk_keys(baseline)
@@ -907,9 +1140,314 @@ def validate_baseline(baseline: dict[str, Any]) -> None:
         raise BaselineError("a private value survived the baseline scan") from error
 
 
+def validate_baseline(baseline: dict[str, Any]) -> None:
+    """Strictly validate the tracked, path-free, v1 baseline."""
+    _validate_baseline_record(
+        baseline, schema=BASELINE_SCHEMA, keys=BASELINE_KEYS,
+        command=BASELINE_COMMAND, generic=False)
+
+
+def validate_baseline_v2(baseline: dict[str, Any]) -> None:
+    """Strictly validate the v2 baseline with both cap objects."""
+    _validate_baseline_record(
+        baseline, schema=BASELINE_V2_SCHEMA, keys=BASELINE_V2_KEYS,
+        command=BASELINE_V2_COMMAND, generic=True)
+
+
+# --- Before/after delta --------------------------------------------------
+
+def _validate_baseline_any(baseline: dict[str, Any]) -> None:
+    """Accept exactly a v1 or v2 baseline as a delta input."""
+    if not isinstance(baseline, dict):
+        raise BaselineError("a delta input must be a baseline object")
+    schema = baseline.get("schema")
+    if schema == BASELINE_SCHEMA:
+        validate_baseline(baseline)
+    elif schema == BASELINE_V2_SCHEMA:
+        validate_baseline_v2(baseline)
+    else:
+        raise BaselineError("a delta input must be a v1 or v2 baseline")
+
+
+def _validate_delta_identity(block: Any, *, label: str) -> None:
+    _require(isinstance(block, dict) and set(block) == DELTA_IDENTITY_KEYS,
+             f"delta {label} identity fields differ", DeltaError)
+    _require(isinstance(block["source_revision"], str) and
+             HEX40_PATTERN.fullmatch(block["source_revision"]) is not None,
+             f"delta {label} source_revision must be 40 lowercase hex",
+             DeltaError)
+    for key in ("catalog_sha256", "plan_sha256", "inventory_id"):
+        _require(isinstance(block[key], str) and
+                 HEX64_PATTERN.fullmatch(block[key]) is not None,
+                 f"delta {label} {key} must be 64 lowercase hex", DeltaError)
+    _require(_is_int(block["denominator"]) and
+             1 <= block["denominator"] <= MAX_TITLES,
+             f"delta {label} denominator is out of bounds", DeltaError)
+
+
+def validate_delta(delta: dict[str, Any]) -> None:
+    """Strictly validate the path-free, identity-bound before/after delta."""
+    _require(isinstance(delta, dict), "delta must be an object", DeltaError)
+    _require(set(delta) == DELTA_KEYS, "delta fields differ", DeltaError)
+    _require(delta["schema"] == DELTA_SCHEMA, "delta schema is not v1",
+             DeltaError)
+    before = delta["before"]
+    after = delta["after"]
+    _validate_delta_identity(before, label="before")
+    _validate_delta_identity(after, label="after")
+    _require(before["inventory_id"] == after["inventory_id"],
+             "a delta needs one inventory identity", DeltaError)
+    _require(before["denominator"] == after["denominator"],
+             "a delta needs one denominator", DeltaError)
+    counts = delta["counts"]
+    _require(isinstance(counts, dict) and set(counts) == set(BASELINE_CLASSES),
+             "delta counts fields differ", DeltaError)
+    count_delta = 0
+    for name in BASELINE_CLASSES:
+        entry = counts[name]
+        _require(isinstance(entry, dict) and set(entry) == DELTA_COUNT_KEYS,
+                 f"delta counts.{name} fields differ", DeltaError)
+        for side in ("before", "after"):
+            _require(_is_int(entry[side]) and entry[side] >= 0,
+                     f"delta counts.{name}.{side} is out of bounds", DeltaError)
+        count_delta += entry["after"] - entry["before"]
+    by_classification_delta = delta["by_classification_delta"]
+    _require(isinstance(by_classification_delta, dict),
+             "by_classification_delta must be an object", DeltaError)
+    for name, value in by_classification_delta.items():
+        _require(name in qualify_runner.CLASSES,
+                 "by_classification_delta has an unknown class", DeltaError)
+        _require(_is_int(value),
+                 "by_classification_delta values must be integers", DeltaError)
+    _require(sum(by_classification_delta.values()) == count_delta,
+             "delta counts and classification differences must reconcile",
+             DeltaError)
+    try:
+        _walk_keys(delta)
+        _walk_digests(delta)
+    except AggregateError as error:
+        raise DeltaError(str(error)) from error
+    try:
+        private_paths.scan_public_value(delta)
+    except private_paths.PrivatePathError as error:
+        raise DeltaError("a private value survived the delta scan") from error
+
+
+def build_delta(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
+    """Compute the identity-bound before/after delta from two baselines.
+
+    The two records must bind one inventory and denominator; the counts and the
+    classification differences are recomputed from the baselines, never trusted
+    from a caller.
+    """
+    _validate_baseline_any(before)
+    _validate_baseline_any(after)
+    _require(before["inventory_id"] == after["inventory_id"],
+             "a delta needs one inventory identity", DeltaError)
+    _require(before["denominator"] == after["denominator"],
+             "a delta needs one denominator", DeltaError)
+    counts = {
+        name: {"before": before["counts"][name], "after": after["counts"][name]}
+        for name in sorted(BASELINE_CLASSES)
+    }
+    classes = sorted(set(before["by_classification"]) |
+                     set(after["by_classification"]))
+    by_classification_delta = {
+        name: (after["by_classification"].get(name, 0) -
+               before["by_classification"].get(name, 0))
+        for name in classes
+    }
+    delta = {
+        "schema": DELTA_SCHEMA,
+        "before": {key: before[key] for key in DELTA_IDENTITY_KEYS},
+        "after": {key: after[key] for key in DELTA_IDENTITY_KEYS},
+        "counts": counts,
+        "by_classification_delta": by_classification_delta,
+    }
+    validate_delta(delta)
+    return delta
+
+
 def write_baseline(baseline: dict[str, Any], path: Path) -> None:
     validate_baseline(baseline)
     _write_json(baseline, path)
+
+
+def _family_fault_counts(aggregate: dict[str, Any]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for row in aggregate["decode_cells"]:
+        counts[row["family"]] = counts.get(row["family"], 0) + row["count"]
+    return counts
+
+
+def build_family_delta(before: dict[str, Any], after: dict[str, Any], *,
+                       batch: str,
+                       family_map: FamilyMap | None = None) -> dict[str, Any]:
+    """Recompute the per-batch family fault-count delta from two v2 aggregates.
+
+    Every count is recomputed from the aggregates; ``closed_families`` and
+    ``new_families`` are never trusted from a caller.
+    """
+    validate_aggregate_v2(before, family_map)
+    validate_aggregate_v2(after, family_map)
+    _require(FAMILY_DELTA_BATCH_PATTERN.fullmatch(batch) is not None,
+             "batch must be a MM-NN token", DeltaError)
+    _require(before["inventory_id"] == after["inventory_id"],
+             "a family delta needs one inventory identity", DeltaError)
+    _require(before["denominator"] == after["denominator"],
+             "a family delta needs one denominator", DeltaError)
+    before_family = _family_fault_counts(before)
+    after_family = _family_fault_counts(after)
+    families = sorted(set(before_family) | set(after_family))
+    by_family_delta = {
+        name: {"before": before_family.get(name, 0),
+               "after": after_family.get(name, 0)}
+        for name in families
+    }
+    by_family = {name: after_family[name] for name in sorted(after_family)}
+    by_classification = {name: after["by_classification"][name]
+                         for name in sorted(after["by_classification"])}
+    classes = sorted(set(before["by_classification"]) |
+                     set(after["by_classification"]))
+    by_classification_delta = {
+        name: after["by_classification"].get(name, 0) -
+              before["by_classification"].get(name, 0)
+        for name in classes
+    }
+    closed_families = sorted(
+        name for name in families
+        if before_family.get(name, 0) > 0 and after_family.get(name, 0) == 0)
+    new_families = sorted(
+        name for name in families
+        if after_family.get(name, 0) > 0 and before_family.get(name, 0) == 0)
+    delta = {
+        "schema": FAMILY_DELTA_SCHEMA,
+        "batch": batch,
+        "denominator": after["denominator"],
+        "before": {key: before[key] for key in FAMILY_DELTA_IDENTITY_KEYS},
+        "after": {key: after[key] for key in FAMILY_DELTA_IDENTITY_KEYS},
+        "by_classification": by_classification,
+        "by_family": by_family,
+        "by_family_delta": by_family_delta,
+        "by_classification_delta": by_classification_delta,
+        "closed_families": closed_families,
+        "new_families": new_families,
+    }
+    validate_family_delta(delta)
+    return delta
+
+
+def _validate_family_identity(block: Any, *, label: str) -> None:
+    _require(isinstance(block, dict) and set(block) == FAMILY_DELTA_IDENTITY_KEYS,
+             f"family delta {label} identity fields differ", DeltaError)
+    _require(isinstance(block["source_revision"], str) and
+             HEX40_PATTERN.fullmatch(block["source_revision"]) is not None,
+             f"family delta {label} source_revision must be 40 lowercase hex",
+             DeltaError)
+    for key in ("catalog_sha256", "plan_sha256", "inventory_id", "run_id"):
+        _require(isinstance(block[key], str) and
+                 HEX64_PATTERN.fullmatch(block[key]) is not None,
+                 f"family delta {label} {key} must be 64 lowercase hex", DeltaError)
+    _require(_is_int(block["denominator"]) and
+             1 <= block["denominator"] <= MAX_TITLES,
+             f"family delta {label} denominator is out of bounds", DeltaError)
+
+
+def validate_family_delta(delta: dict[str, Any]) -> None:
+    """Strictly validate the path-free, identity-bound family delta."""
+    _require(isinstance(delta, dict), "family delta must be an object", DeltaError)
+    _require(set(delta) == FAMILY_DELTA_KEYS, "family delta fields differ", DeltaError)
+    _require(delta["schema"] == FAMILY_DELTA_SCHEMA,
+             "family delta schema is not v1", DeltaError)
+    _require(isinstance(delta["batch"], str) and
+             FAMILY_DELTA_BATCH_PATTERN.fullmatch(delta["batch"]) is not None,
+             "family delta batch is malformed", DeltaError)
+    _require(_is_int(delta["denominator"]) and
+             1 <= delta["denominator"] <= MAX_TITLES,
+             "family delta denominator is out of bounds", DeltaError)
+    _validate_family_identity(delta["before"], label="before")
+    _validate_family_identity(delta["after"], label="after")
+    _require(delta["before"]["inventory_id"] == delta["after"]["inventory_id"],
+             "a family delta needs one inventory identity", DeltaError)
+    _require(delta["before"]["denominator"] == delta["after"]["denominator"] ==
+             delta["denominator"],
+             "a family delta needs one denominator", DeltaError)
+    by_classification = delta["by_classification"]
+    _require(isinstance(by_classification, dict),
+             "family delta by_classification must be an object", DeltaError)
+    for name, count in by_classification.items():
+        _require(name in qualify_runner.CLASSES,
+                 "family delta by_classification has an unknown class", DeltaError)
+        _require(_is_int(count) and count >= 0,
+                 "family delta by_classification counts must be non-negative",
+                 DeltaError)
+    by_family = delta["by_family"]
+    _require(isinstance(by_family, dict),
+             "family delta by_family must be an object", DeltaError)
+    for name, count in by_family.items():
+        _require(FAMILY_TOKEN_PATTERN.fullmatch(name) is not None,
+                 "family delta by_family key is not a token", DeltaError)
+        _require(_is_int(count) and count > 0,
+                 "family delta by_family counts must be positive", DeltaError)
+    by_family_delta = delta["by_family_delta"]
+    _require(isinstance(by_family_delta, dict),
+             "family delta by_family_delta must be an object", DeltaError)
+    for name, entry in by_family_delta.items():
+        _require(FAMILY_TOKEN_PATTERN.fullmatch(name) is not None,
+                 "family delta by_family_delta key is not a token", DeltaError)
+        _require(isinstance(entry, dict) and set(entry) == DELTA_COUNT_KEYS,
+                 "family delta by_family_delta entry fields differ", DeltaError)
+        for side in ("before", "after"):
+            _require(_is_int(entry[side]) and entry[side] >= 0,
+                     "family delta by_family_delta counts must be non-negative",
+                     DeltaError)
+        _require(by_family.get(name, 0) == entry["after"],
+                 "family delta by_family disagrees with its delta", DeltaError)
+    _require(set(by_family) ==
+             {name for name, entry in by_family_delta.items() if entry["after"] > 0},
+             "family delta by_family must name every after-state family", DeltaError)
+    by_classification_delta = delta["by_classification_delta"]
+    _require(isinstance(by_classification_delta, dict),
+             "family delta by_classification_delta must be an object", DeltaError)
+    for name, value in by_classification_delta.items():
+        _require(name in qualify_runner.CLASSES,
+                 "family delta by_classification_delta has an unknown class",
+                 DeltaError)
+        _require(_is_int(value),
+                 "family delta by_classification_delta values must be integers",
+                 DeltaError)
+    closed = sorted(name for name, entry in by_family_delta.items()
+                    if entry["before"] > 0 and entry["after"] == 0)
+    new = sorted(name for name, entry in by_family_delta.items()
+                 if entry["before"] == 0 and entry["after"] > 0)
+    _require(delta["closed_families"] == closed,
+             "family delta closed_families is not recomputed", DeltaError)
+    _require(delta["new_families"] == new,
+             "family delta new_families is not recomputed", DeltaError)
+    try:
+        _walk_keys(delta)
+        _walk_digests(delta)
+    except AggregateError as error:
+        raise DeltaError(str(error)) from error
+    try:
+        private_paths.scan_public_value(delta)
+    except private_paths.PrivatePathError as error:
+        raise DeltaError("a private value survived the family delta scan") from error
+
+
+def write_baseline_v2(baseline: dict[str, Any], path: Path) -> None:
+    validate_baseline_v2(baseline)
+    _write_json(baseline, path)
+
+
+def write_delta(delta: dict[str, Any], path: Path) -> None:
+    validate_delta(delta)
+    _write_json(delta, path)
+
+
+def write_family_delta(delta: dict[str, Any], path: Path) -> None:
+    validate_family_delta(delta)
+    _write_json(delta, path)
 
 
 def _write_json(value: dict[str, Any], path: Path) -> None:
@@ -931,6 +1469,12 @@ def write_aggregate(aggregate: dict[str, Any], path: Path) -> None:
     _write_json(aggregate, path)
 
 
+def write_aggregate_v2(aggregate: dict[str, Any], path: Path,
+                       family_map: FamilyMap | None = None) -> None:
+    validate_aggregate_v2(aggregate, family_map)
+    _write_json(aggregate, path)
+
+
 # --- Orchestration -------------------------------------------------------
 
 def run_corpus(inventory: dict[str, Any], overlay: dict[str, Any],
@@ -940,6 +1484,9 @@ def run_corpus(inventory: dict[str, Any], overlay: dict[str, Any],
                scratch_parent: Path | None = None,
                matrix_dir: Path,
                aggregate_path: Path | None = None,
+               aggregate_v2_path: Path | None = None,
+               breadth_path: Path | None = None,
+               family_map: FamilyMap | None = None,
                qualify: Qualify | None = None,
                allow_partial: bool = False) -> CorpusResult:
     """Run every indexed title, write the private matrix and the aggregate.
@@ -1001,10 +1548,18 @@ def run_corpus(inventory: dict[str, Any], overlay: dict[str, Any],
             "corpus run failed: " + "; ".join(
                 f"{item['opaque_id']}: {item['error']}" for item in errors))
     write_matrix(matrix, matrix_dir)
-    aggregate = build_aggregate(inventory, records)
+    aggregate = build_aggregate(inventory, records, family_map)
     if aggregate_path is not None:
         write_aggregate(aggregate, aggregate_path)
-    return CorpusResult(aggregate=aggregate, matrix=matrix,
+    if aggregate_v2_path is not None:
+        write_aggregate_v2(aggregate, aggregate_v2_path, family_map)
+    breadth = None
+    if breadth_path is not None:
+        # Imported here: breadth_ladder imports this module at load time.
+        import breadth_ladder
+        breadth = breadth_ladder.build_breadth(inventory, records)
+        breadth_ladder.write_breadth(breadth, breadth_path)
+    return CorpusResult(aggregate=aggregate, matrix=matrix, breadth=breadth,
                         scratch_paths=scratch_paths)
 
 
@@ -1019,8 +1574,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--core", required=True)
     parser.add_argument("--catalog")
     parser.add_argument("--matrix-dir", required=True)
-    parser.add_argument("--aggregate", required=True)
+    parser.add_argument("--aggregate")
+    parser.add_argument("--aggregate-v2")
+    parser.add_argument("--breadth")
+    parser.add_argument("--family-map")
     parser.add_argument("--baseline")
+    parser.add_argument("--baseline-v2")
+    parser.add_argument("--delta")
+    parser.add_argument("--delta-before", default=str(DEFAULT_V1_BASELINE))
+    parser.add_argument("--family-delta")
+    parser.add_argument("--family-delta-before")
+    parser.add_argument("--batch")
     parser.add_argument("--allow-partial", action="store_true")
     parser.add_argument("--missing-reason")
     parser.add_argument("--workers", type=int)
@@ -1028,6 +1592,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo-root", default=str(ROOT))
     arguments = parser.parse_args(argv)
     try:
+        if arguments.aggregate and arguments.aggregate_v2:
+            raise CorpusError("give --aggregate or --aggregate-v2, not both")
+        if not arguments.aggregate and not arguments.aggregate_v2:
+            raise CorpusError("one of --aggregate or --aggregate-v2 is required")
+        if arguments.aggregate and arguments.family_map:
+            raise CorpusError("--family-map requires --aggregate-v2")
+        if (arguments.aggregate_v2 or arguments.family_delta) and not arguments.family_map:
+            raise CorpusError("--aggregate-v2 and --family-delta require --family-map")
+        if arguments.family_delta and not arguments.batch:
+            raise CorpusError("--family-delta requires --batch")
+        if arguments.family_delta and not arguments.family_delta_before:
+            raise CorpusError("--family-delta requires --family-delta-before")
+        family_map = (FamilyMap.load(Path(arguments.family_map))
+                      if arguments.family_map else None)
         inventory_path = Path(arguments.inventory)
         overlay_path = Path(arguments.overlay)
         inventory = load_inventory(inventory_path)
@@ -1043,7 +1621,13 @@ def main(argv: list[str] | None = None) -> int:
             scratch_parent=(Path(arguments.scratch_parent)
                             if arguments.scratch_parent else None),
             matrix_dir=Path(arguments.matrix_dir),
-            aggregate_path=Path(arguments.aggregate),
+            aggregate_path=(Path(arguments.aggregate)
+                            if arguments.aggregate else None),
+            aggregate_v2_path=(Path(arguments.aggregate_v2)
+                               if arguments.aggregate_v2 else None),
+            breadth_path=(Path(arguments.breadth)
+                          if arguments.breadth else None),
+            family_map=family_map,
             allow_partial=arguments.allow_partial)
         if arguments.baseline:
             baseline = build_baseline(
@@ -1055,6 +1639,33 @@ def main(argv: list[str] | None = None) -> int:
                       f"{baseline['missing']['count']} of "
                       f"{baseline['denominator']} titles missing "
                       f"({baseline['missing']['reason']})", file=sys.stderr)
+        v2_baseline = None
+        if arguments.baseline_v2 or arguments.delta:
+            v2_baseline = build_baseline_v2(
+                inventory, result.aggregate,
+                missing_reason=arguments.missing_reason)
+            if arguments.baseline_v2:
+                write_baseline_v2(v2_baseline, Path(arguments.baseline_v2))
+                if v2_baseline["partial"]:
+                    print("corpus_run: partial v2 run: "
+                          f"{v2_baseline['missing']['count']} of "
+                          f"{v2_baseline['denominator']} titles missing "
+                          f"({v2_baseline['missing']['reason']})",
+                          file=sys.stderr)
+        if arguments.delta:
+            before = qualify_runner.load_json_object(
+                Path(arguments.delta_before).read_bytes(),
+                label="delta before baseline")
+            delta = build_delta(before, v2_baseline)
+            write_delta(delta, Path(arguments.delta))
+        if arguments.family_delta:
+            before_aggregate = qualify_runner.load_json_object(
+                Path(arguments.family_delta_before).read_bytes(),
+                label="family delta before aggregate")
+            family_delta = build_family_delta(
+                before_aggregate, result.aggregate, batch=arguments.batch,
+                family_map=family_map)
+            write_family_delta(family_delta, Path(arguments.family_delta))
     except (CorpusError, OSError) as error:
         print(f"corpus_run: {error}", file=sys.stderr)
         return 1

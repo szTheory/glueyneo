@@ -35,6 +35,8 @@ EXPECTED_COMPILED_SOURCES = {
     "tests/owned_cpu/test_cold.c",
     "tests/owned_cpu/test_faults.c",
     "tests/owned_cpu/test_state.c",
+    "tests/owned_cpu/test_families.c",
+    "tests/owned_cpu/singlestep_runner.c",
     "tests/cpu/guest_fixture.c",
 }
 HASHED_SOURCES = {
@@ -52,12 +54,24 @@ HASHED_SOURCES = {
     "tests/owned_cpu/test_cold.c",
     "tests/owned_cpu/test_faults.c",
     "tests/owned_cpu/test_state.c",
+    "tests/owned_cpu/test_families.c",
+    "tests/owned_cpu/test_families.py",
+    "tests/owned_cpu/singlestep_runner.c",
+    "tests/owned_cpu/singlestep_exclusions.json",
+    "tests/owned_cpu/musashi_differential.c",
+    "tests/owned_cpu/musashi_differential_exclusions.json",
+    "tests/owned_cpu/test_singlestep.py",
+    "tests/owned_cpu/test_differential.py",
+    "tools/owned_cpu/differential_audit.py",
+    "tools/owned_cpu/singlestep.py",
     "tests/owned_cpu/cold.py",
     "tests/owned_cpu/negative.py",
     "tests/owned_cpu/test_inventory.py",
+    "tools/owned_cpu/family_matrix.py",
+    "tools/owned_cpu/inventory.py",
+    "experiments/owned_cpu/opcode-classification-v1.txt",
     "tests/cpu/guest_fixture.c",
     "tests/cpu/guest_fixture.h",
-    "tools/owned_cpu/inventory.py",
 }
 EXECUTABLE_TARGETS = {
     "owned_cpu_diagnostic",
@@ -67,8 +81,23 @@ EXECUTABLE_TARGETS = {
     "owned_cpu_cold",
     "owned_cpu_faults",
     "owned_cpu_state",
+    "owned_cpu_families",
+    "owned_cpu_singlestep",
 }
 OWNED_TARGETS = EXECUTABLE_TARGETS | {"owned_cpu", "owned_cpu_unity"}
+# The Musashi differential is a separate non-sanitized test executable. It
+# compiles its own copies of the owned CPU and the pinned adapter/core, so its
+# compile closure is checked independently of the owned executable targets and
+# must never carry a sanitizer flag.
+DIFFERENTIAL_TARGET = "owned_cpu_musashi_differential"
+DIFFERENTIAL_SOURCES = {
+    "tests/owned_cpu/musashi_differential.c",
+    "experiments/owned_cpu/cpu.c",
+    "experiments/cpu/cpu_adapter.c",
+    "third_party/musashi/m68kcpu.c",
+    "third_party/musashi/m68kops.c",
+}
+DIFFERENTIAL_COMPILED_SOURCES = {"tests/owned_cpu/musashi_differential.c"}
 MANIFEST_PATH = Path("experiments/owned_cpu/source-manifest.json")
 
 
@@ -97,12 +126,19 @@ def make_manifest(root: Path) -> dict[str, Any]:
                       "source": "Unity b6763fbd9cedfacaa89e2ad9fd00d615a234e355" if copied else "Glueyneo original; exact bytes identified by SHA-256",
                       "license": "MIT", "notice": "third_party/unity/LICENSE.txt" if copied else "LICENSE",
                       "update_owner": "Glueyneo maintainers; audit upstream pin changes" if copied else "Glueyneo maintainers",
-                      "compiled": name in EXPECTED_COMPILED_SOURCES,
+                      "compiled": name in EXPECTED_COMPILED_SOURCES or name in DIFFERENTIAL_COMPILED_SOURCES,
                       "distributed": True,
                       "host_calls": "explicit allocator/bus callbacks and C memory functions only" if name == RUNTIME_PATH.as_posix() else "host-side build/test/evidence only; not runtime"})
     return {"schema": 1, "files": files, "generated_runtime": [],
             "runtime_archive_sources": [RUNTIME_PATH.as_posix()],
             "compiled_sources": sorted(EXPECTED_COMPILED_SOURCES),
+            # The Musashi differential is a separate non-sanitized target. Its
+            # compile closure is listed separately so a record marked
+            # "compiled" above is always explained by exactly one closure:
+            # compiled_sources (owned executable targets) or
+            # differential_compiled_sources (the differential target).
+            "differential_compiled_sources": sorted(DIFFERENTIAL_COMPILED_SOURCES),
+            "differential_sources": sorted(DIFFERENTIAL_SOURCES),
             "oracle": "tests/owned_cpu/ORACLE.md; tests/cpu/ORACLE.md; manuals primary, emulator agreement is not hardware truth",
             "fixture": {"recipe": "tests/cpu/guest_fixture.c", "sha256": sha256(root / "tests/cpu/guest_fixture.c"),
                         "outputs": {"scenario_a": "0000000a", "scenario_b": "00000010"},
@@ -128,7 +164,9 @@ def manifest_errors(root: Path, manifest: dict[str, Any]) -> list[str]:
             errors.append(f"forbidden source manifest record: {name}")
         elif row != wanted[name]:
             errors.append(f"stale source manifest record: {name}")
-    for key in ("generated_runtime", "runtime_archive_sources", "compiled_sources", "oracle", "fixture"):
+    for key in ("generated_runtime", "runtime_archive_sources", "compiled_sources",
+                "differential_compiled_sources", "differential_sources", "oracle",
+                "fixture"):
         if manifest.get(key) != expected[key]:
             errors.append(f"source manifest closure mismatch: {key}")
     pins = {
@@ -419,6 +457,8 @@ def compile_errors(root: Path, build_dir: Path, expected: list[str]) -> list[str
         return [f"invalid compile database: {error}"]
     errors: list[str] = []
     compiled: set[str] = set()
+    differential_sources: set[str] = set()
+    differential_seen = False
     cache = load_cache(build_dir)
     targets: set[str] = set()
     for row in rows:
@@ -429,9 +469,22 @@ def compile_errors(root: Path, build_dir: Path, expected: list[str]) -> list[str
         output_index = args.index("-o") + 1 if "-o" in args else len(args)
         output = args[output_index] if output_index < len(args) else str(row.get("output", ""))
         target_match = re.search(r"(?:^|/)CMakeFiles/([^/]+)\.dir/", output)
-        if target_match is None or target_match.group(1) not in OWNED_TARGETS:
+        if target_match is None:
             continue
-        targets.add(target_match.group(1))
+        target = target_match.group(1)
+        if target == DIFFERENTIAL_TARGET:
+            differential_seen = True
+            source = normalize_source(root, str(row.get("file", "")))
+            differential_sources.add(source)
+            command = " ".join(args)
+            if "-std=c17" not in args:
+                errors.append(f"differential compile command is not strict C17: {source}")
+            if "-fsanitize=" in command:
+                errors.append(f"sanitizer flag in the non-sanitized differential: {source}")
+            continue
+        if target not in OWNED_TARGETS:
+            continue
+        targets.add(target)
         source = normalize_source(root, str(row.get("file", "")))
         compiled.add(source)
         command = " ".join(args)
@@ -458,6 +511,13 @@ def compile_errors(root: Path, build_dir: Path, expected: list[str]) -> list[str
         errors.append(f"missing compiled source: {source}")
     for source in sorted(compiled - expected_set):
         errors.append(f"extra compiled source: {source}")
+    if not differential_seen:
+        errors.append(f"missing differential compile target: {DIFFERENTIAL_TARGET}")
+    elif differential_sources != DIFFERENTIAL_SOURCES:
+        for source in sorted(DIFFERENTIAL_SOURCES - differential_sources):
+            errors.append(f"missing differential source: {source}")
+        for source in sorted(differential_sources - DIFFERENTIAL_SOURCES):
+            errors.append(f"extra differential source: {source}")
 
     ninja_path = shutil.which("ninja")
     if ninja_path is None or not (build_dir / "build.ninja").is_file():

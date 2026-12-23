@@ -7,6 +7,7 @@ import io
 import sys
 import tempfile
 import json
+import inspect
 import os
 import re
 import subprocess
@@ -344,6 +345,30 @@ class DocumentationContractHandoffTests(TestCase):
             self.assertIn("synthetic docs failure", stderr.getvalue())
 
 
+class CorpusWrapperBoundTests(TestCase):
+    """A wrapper bound at or below the declared CTest allowance kills ctest
+    before it can name the failing test, so the corpus cost surfaces as an
+    unbound wrapper timeout instead of a bounded CTest diagnostic."""
+
+    def test_corpus_wrapper_outlives_its_declared_ctest_allowance(self):
+        cmake = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+        blocks = re.findall(
+            r"set_tests_properties\(mvs_import_fuzz_corpus PROPERTIES([^)]*)\)",
+            cmake)
+        declared = {int(value) for block in blocks
+                    for value in re.findall(r"TIMEOUT\s+(\d+)", block)}
+        self.assertTrue(declared, "CMakeLists.txt declares no corpus CTest timeout")
+        self.assertEqual(declared, {verify_sdk.CORPUS_CTEST_TIMEOUT_SECONDS})
+        self.assertGreater(verify_sdk.CORPUS_WRAPPER_TIMEOUT_SECONDS,
+                           verify_sdk.CORPUS_CTEST_TIMEOUT_SECONDS)
+
+    def test_every_corpus_covering_lane_uses_the_wrapper_bound(self):
+        for covering_lane in (verify_sdk.run_existing_ctest,
+                              verify_sdk.collect_audio_call_lane):
+            self.assertIn("CORPUS_WRAPPER_TIMEOUT_SECONDS",
+                          inspect.getsource(covering_lane))
+
+
 class PublicContentSummaryTests(TestCase):
     def run_output(self, output, returncode):
         result = subprocess.CompletedProcess(
@@ -537,8 +562,8 @@ def check_public_content_summary_controls() -> None:
 def check_public_content_handoff() -> tuple[int, int]:
     """Exercise the public-content producer's serialized artifact through aggregation."""
     actual_cases, actual_assertions = policy.public_content_control_counts(ROOT)
-    expect(actual_cases == 38 and actual_assertions > actual_cases,
-           "public-content controls must report the current 38 cases and measured assertion calls")
+    expect(actual_cases == 39 and actual_assertions > actual_cases,
+           "public-content controls must report the current 39 cases and measured assertion calls")
     with tempfile.TemporaryDirectory(prefix="ci-content-handoff-") as temp:
         root = Path(temp) / "source"
         root.mkdir()
@@ -765,9 +790,9 @@ def check_corpus_ownership_and_lane_inventory() -> None:
     expect(len(verify_sdk.FRONTEND_REQUIRED_CASES) == 14 and
            "mvs_import_fuzz_corpus" not in verify_sdk.FRONTEND_REQUIRED_CASES,
            "the frontend inventory must be 14 cases and must not own the corpus")
-    expect(len(verify_sdk.CTEST_CASES["mvs"]) == 44 and
+    expect(len(verify_sdk.CTEST_CASES["mvs"]) == 45 and
            "mvs_import_fuzz_corpus" in verify_sdk.CTEST_CASES["mvs"],
-           "the mvs inventory must keep all 44 names including the corpus")
+           "the mvs inventory must keep all 45 names including the corpus")
     expect(evidence.PULL_REQUEST_MATRIX_LANES ==
            ("linux-clang", "linux-gcc", "linux-clang-sanitizer", "linux-clang-fuzz"),
            "pull-request matrix lanes must stay the four documented Linux lanes")

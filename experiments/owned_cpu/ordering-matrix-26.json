@@ -1,0 +1,162 @@
+{
+  "dimensions": [
+    {
+      "documented_by": "tests/owned_cpu/ORACLE.md \"## Timing table and accounting limits\"",
+      "id": "auto_update_chronology",
+      "minimum_tests": 4,
+      "statement": "Predecrement and postincrement commit their auto-update before a vector-3 address-error entry, so the updated base stays visible while the operand access remains uncommitted.",
+      "tests": [
+        {
+          "executable": "owned_cpu_semantics",
+          "name": "clr_word_predecrement_odd_address_commits_before_vector_three",
+          "source": "tests/owned_cpu/test_semantics.c"
+        },
+        {
+          "executable": "owned_cpu_semantics",
+          "name": "clr_word_postincrement_odd_address_commits_before_vector_three",
+          "source": "tests/owned_cpu/test_semantics.c"
+        },
+        {
+          "executable": "owned_cpu_semantics",
+          "name": "addq_word_predecrement_odd_address_commits_before_vector_three",
+          "source": "tests/owned_cpu/test_semantics.c"
+        },
+        {
+          "executable": "owned_cpu_semantics",
+          "name": "addq_word_postincrement_odd_address_commits_before_vector_three",
+          "source": "tests/owned_cpu/test_semantics.c"
+        },
+        {
+          "executable": "owned_cpu_semantics",
+          "name": "neg_memory_odd_auto_updates_commit_before_vector_three",
+          "source": "tests/owned_cpu/test_semantics.c"
+        },
+        {
+          "executable": "owned_cpu_families",
+          "name": "move_word_address_register_to_memory_odd_destination_commits_base_update",
+          "source": "tests/owned_cpu/test_families.c"
+        },
+        {
+          "executable": "owned_cpu_families",
+          "name": "tst_byte_postincrement_and_predecrement_host_fault_ordering",
+          "source": "tests/owned_cpu/test_families.c"
+        }
+      ]
+    },
+    {
+      "documented_by": "experiments/owned_cpu/SUBSET.md \"## Run and counter policy\"",
+      "id": "preflight_placement",
+      "minimum_tests": 4,
+      "statement": "The exact cycle counter preflight runs before every side effect it guards; a failed preflight leaves operands, bases, SR and counters untouched.",
+      "tests": [
+        {
+          "executable": "owned_cpu_semantics",
+          "name": "add_data_register_direct_counter_preflight_preserves_operands",
+          "source": "tests/owned_cpu/test_semantics.c"
+        },
+        {
+          "executable": "owned_cpu_semantics",
+          "name": "move_long_memory_source_preflight_preserves_base_and_operand",
+          "source": "tests/owned_cpu/test_semantics.c"
+        },
+        {
+          "executable": "owned_cpu_semantics",
+          "name": "pea_control_ea_faults_and_counter_preflight_precede_stack_writes",
+          "source": "tests/owned_cpu/test_semantics.c"
+        },
+        {
+          "executable": "owned_cpu_semantics",
+          "name": "cmpa_immediate_preflight_counts_one_instruction_at_counter_boundary",
+          "source": "tests/owned_cpu/test_semantics.c"
+        },
+        {
+          "executable": "owned_cpu_semantics",
+          "name": "jsr_control_ea_extension_fault_and_counter_preflight_leave_stack_untouched",
+          "source": "tests/owned_cpu/test_semantics.c"
+        }
+      ]
+    },
+    {
+      "documented_by": "tests/owned_cpu/ORACLE.md \"### Stack-bank regression record\"",
+      "id": "a7_stack_bank",
+      "minimum_tests": 4,
+      "statement": "Every admitted A-register writer, including ADDA, PEA, MOVEM and quick arithmetic on A7, keeps the active stack bank synchronized and leaves the inactive bank untouched in both privilege modes.",
+      "tests": [
+        {
+          "executable": "owned_cpu_semantics",
+          "name": "address_register_writes_keep_the_active_stack_bank_consistent",
+          "source": "tests/owned_cpu/test_semantics.c"
+        },
+        {
+          "executable": "owned_cpu_semantics",
+          "name": "adda_word_data_register_to_a7_updates_only_the_active_stack_bank",
+          "source": "tests/owned_cpu/test_semantics.c"
+        },
+        {
+          "executable": "owned_cpu_semantics",
+          "name": "pea_address_register_seven_source_uses_old_stack_and_syncs_active_bank",
+          "source": "tests/owned_cpu/test_semantics.c"
+        },
+        {
+          "executable": "owned_cpu_semantics",
+          "name": "movem_predecrement_a7_base_keeps_supervisor_stack_bank_synchronized",
+          "source": "tests/owned_cpu/test_semantics.c"
+        },
+        {
+          "executable": "owned_cpu_semantics",
+          "name": "quick_address_register_a7_updates_only_the_active_stack_bank",
+          "source": "tests/owned_cpu/test_semantics.c"
+        }
+      ]
+    },
+    {
+      "documented_by": "experiments/owned_cpu/SUBSET.md \"## Run and counter policy\"",
+      "id": "maximum_instruction_length",
+      "minimum_tests": 4,
+      "statement": "The maximum ordinary-instruction event is 160 clocks with 159 one-clock excess, recomputed from the admitted timing rows and the run policy, and the continuation-validator invariants stay consistent with it.",
+      "tests": [
+        {
+          "executable": "owned_cpu_semantics",
+          "name": "divs_immediate_maximum_event_has_159_clock_excess",
+          "source": "tests/owned_cpu/test_semantics.c"
+        },
+        {
+          "executable": "owned_cpu_semantics",
+          "name": "sub_instruction_budget_makes_bounded_progress_and_reports_overshoot",
+          "source": "tests/owned_cpu/test_semantics.c"
+        },
+        {
+          "executable": "owned_cpu_timing",
+          "name": "event_limits_and_counter_overflow_are_explicit",
+          "source": "tests/owned_cpu/test_timing.c"
+        },
+        {
+          "executable": "owned_cpu_timing",
+          "name": "independent_counter_boundaries_do_not_block_other_event_kinds",
+          "source": "tests/owned_cpu/test_timing.c"
+        }
+      ]
+    }
+  ],
+  "maximum_bound": {
+    "clocks": 160,
+    "document": "experiments/owned_cpu/SUBSET.md",
+    "excess": 159,
+    "named_test": "divs_immediate_maximum_event_has_159_clock_excess",
+    "named_test_executable": "owned_cpu_semantics",
+    "named_test_source": "tests/owned_cpu/test_semantics.c",
+    "section": "## Run and counter policy"
+  },
+  "observed": {
+    "maximum_clocks": 134,
+    "rows_scanned": 170
+  },
+  "phase": 26,
+  "requirement": "TIME-02",
+  "schema": 1,
+  "scope": "Binds the four required ordering and fault-chronology dimensions to existing named assertions and recomputes the maximum instruction-length bound from the admitted timing rows and the run policy. It adds no behavior, no admitted form, no clock value and no assertion.",
+  "unbounded_rows": {
+    "count": 53,
+    "reason": "Timing rows whose expected-clock cell begins with prose rather than a numeric expression, and rows that state a variable-length term such as 8+2n without the count range needed to evaluate it, are not scanned by the numeric bound check; the declared bound is therefore a run-policy statement, not a maximum over those rows. Every scanned variable-length term is evaluated at the maximum count the row documents. The count is recomputed by write and check."
+  }
+}

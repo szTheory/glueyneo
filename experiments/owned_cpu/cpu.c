@@ -84,6 +84,475 @@ _Static_assert(_Alignof(owned_cpu) <=
                "test allocator alignment must cover the complete owned CPU");
 #endif
 
+/* --- Family registry (test build only) ----------------------------------- */
+#ifdef OWNED_CPU_TEST_HOOKS
+
+enum {
+    OWNED_CPU_FAMILY_MOVE_PC_INDEXED_TO_DISPLACEMENT = 1,
+    OWNED_CPU_FAMILY_TEST_BYTE_DATA_ALTERABLE_MEMORY = 2,
+    OWNED_CPU_FAMILY_CLEAR_BYTE_DATA_ALTERABLE_MEMORY = 3,
+    OWNED_CPU_FAMILY_BIT_STATIC_TO_DATA_REGISTER = 4,
+    OWNED_CPU_FAMILY_MOVE_WORD_ADDRESS_REGISTER_TO_MEMORY = 5,
+    OWNED_CPU_FAMILY_MOVE_BYTE = 6,
+    OWNED_CPU_FAMILY_MOVE_WORD = 7,
+    OWNED_CPU_FAMILY_MOVE_LONG = 8,
+    OWNED_CPU_FAMILY_MOVEA = 9,
+    OWNED_CPU_FAMILY_MOVEQ = 10,
+    OWNED_CPU_FAMILY_ADD = 11,
+    OWNED_CPU_FAMILY_ADDA = 12,
+    OWNED_CPU_FAMILY_ADDX = 13,
+    OWNED_CPU_FAMILY_SUB = 14,
+    OWNED_CPU_FAMILY_SUBA = 15,
+    OWNED_CPU_FAMILY_SUBX = 16,
+    OWNED_CPU_FAMILY_CMP = 17,
+    OWNED_CPU_FAMILY_CMPA = 18,
+    OWNED_CPU_FAMILY_CMPM = 19,
+    OWNED_CPU_FAMILY_CMPI = 20,
+    OWNED_CPU_FAMILY_LOGIC = 21,
+    OWNED_CPU_FAMILY_IMMEDIATE_LOGIC = 22,
+    OWNED_CPU_FAMILY_SHIFT_ROTATE = 23,
+    OWNED_CPU_FAMILY_BIT = 24,
+    OWNED_CPU_FAMILY_BCD = 25,
+    OWNED_CPU_FAMILY_MULTIPLY_DIVIDE = 26,
+    OWNED_CPU_FAMILY_NEG = 27,
+    OWNED_CPU_FAMILY_NEGX = 28,
+    OWNED_CPU_FAMILY_NOT = 29,
+    OWNED_CPU_FAMILY_CLR = 30,
+    OWNED_CPU_FAMILY_TST = 31,
+    OWNED_CPU_FAMILY_CONTROL_FLOW = 32,
+    OWNED_CPU_FAMILY_SYSTEM = 33,
+    OWNED_CPU_FAMILY_EXCEPTION = 34,
+    OWNED_CPU_FAMILY_UNIMPLEMENTED_LINE_A = 35,
+    OWNED_CPU_FAMILY_UNIMPLEMENTED_LINE_F = 36,
+};
+
+static const owned_cpu_family_info owned_cpu_family_info_table[] = {
+    {OWNED_CPU_FAMILY_MOVE_PC_INDEXED_TO_DISPLACEMENT, "move_pc_indexed_to_displacement"},
+    {OWNED_CPU_FAMILY_TEST_BYTE_DATA_ALTERABLE_MEMORY, "test_byte_data_alterable_memory"},
+    {OWNED_CPU_FAMILY_CLEAR_BYTE_DATA_ALTERABLE_MEMORY, "clear_byte_data_alterable_memory"},
+    {OWNED_CPU_FAMILY_BIT_STATIC_TO_DATA_REGISTER, "bit_static_to_data_register"},
+    {OWNED_CPU_FAMILY_MOVE_WORD_ADDRESS_REGISTER_TO_MEMORY, "move_word_address_register_to_memory"},
+    {OWNED_CPU_FAMILY_MOVE_BYTE, "move_byte"},
+    {OWNED_CPU_FAMILY_MOVE_WORD, "move_word"},
+    {OWNED_CPU_FAMILY_MOVE_LONG, "move_long"},
+    {OWNED_CPU_FAMILY_MOVEA, "movea"},
+    {OWNED_CPU_FAMILY_MOVEQ, "moveq"},
+    {OWNED_CPU_FAMILY_ADD, "add"},
+    {OWNED_CPU_FAMILY_ADDA, "adda"},
+    {OWNED_CPU_FAMILY_ADDX, "addx"},
+    {OWNED_CPU_FAMILY_SUB, "sub"},
+    {OWNED_CPU_FAMILY_SUBA, "suba"},
+    {OWNED_CPU_FAMILY_SUBX, "subx"},
+    {OWNED_CPU_FAMILY_CMP, "cmp"},
+    {OWNED_CPU_FAMILY_CMPA, "cmpa"},
+    {OWNED_CPU_FAMILY_CMPM, "cmpm"},
+    {OWNED_CPU_FAMILY_CMPI, "cmpi"},
+    {OWNED_CPU_FAMILY_LOGIC, "logic"},
+    {OWNED_CPU_FAMILY_IMMEDIATE_LOGIC, "immediate_logic"},
+    {OWNED_CPU_FAMILY_SHIFT_ROTATE, "shift_rotate"},
+    {OWNED_CPU_FAMILY_BIT, "bit"},
+    {OWNED_CPU_FAMILY_BCD, "bcd"},
+    {OWNED_CPU_FAMILY_MULTIPLY_DIVIDE, "multiply_divide"},
+    {OWNED_CPU_FAMILY_NEG, "neg"},
+    {OWNED_CPU_FAMILY_NEGX, "negx"},
+    {OWNED_CPU_FAMILY_NOT, "not"},
+    {OWNED_CPU_FAMILY_CLR, "clr"},
+    {OWNED_CPU_FAMILY_TST, "tst"},
+    {OWNED_CPU_FAMILY_CONTROL_FLOW, "control_flow"},
+    {OWNED_CPU_FAMILY_SYSTEM, "system"},
+    {OWNED_CPU_FAMILY_EXCEPTION, "exception"},
+    {OWNED_CPU_FAMILY_UNIMPLEMENTED_LINE_A, "unimplemented_line_a"},
+    {OWNED_CPU_FAMILY_UNIMPLEMENTED_LINE_F, "unimplemented_line_f"},
+};
+
+typedef struct {
+    uint16_t mask;
+    uint16_t value;
+    owned_cpu_family_id family;
+} owned_cpu_family_pattern;
+
+static const owned_cpu_family_pattern owned_cpu_family_patterns[] = {
+    {UINT16_C(0xf1f8), UINT16_C(0x3088), OWNED_CPU_FAMILY_MOVE_WORD_ADDRESS_REGISTER_TO_MEMORY},
+    {UINT16_C(0xf1f8), UINT16_C(0x30c8), OWNED_CPU_FAMILY_MOVE_WORD_ADDRESS_REGISTER_TO_MEMORY},
+    {UINT16_C(0xf1f8), UINT16_C(0x3108), OWNED_CPU_FAMILY_MOVE_WORD_ADDRESS_REGISTER_TO_MEMORY},
+    {UINT16_C(0xf1f8), UINT16_C(0x3148), OWNED_CPU_FAMILY_MOVE_WORD_ADDRESS_REGISTER_TO_MEMORY},
+    {UINT16_C(0xf1f8), UINT16_C(0x3188), OWNED_CPU_FAMILY_MOVE_WORD_ADDRESS_REGISTER_TO_MEMORY},
+    {UINT16_C(0xf1ff), UINT16_C(0x117b), OWNED_CPU_FAMILY_MOVE_PC_INDEXED_TO_DISPLACEMENT},
+    {UINT16_C(0xf1ff), UINT16_C(0x217b), OWNED_CPU_FAMILY_MOVE_PC_INDEXED_TO_DISPLACEMENT},
+    {UINT16_C(0xf1ff), UINT16_C(0x317b), OWNED_CPU_FAMILY_MOVE_PC_INDEXED_TO_DISPLACEMENT},
+    {UINT16_C(0xfff8), UINT16_C(0x0800), OWNED_CPU_FAMILY_BIT_STATIC_TO_DATA_REGISTER},
+    {UINT16_C(0xfff8), UINT16_C(0x0840), OWNED_CPU_FAMILY_BIT_STATIC_TO_DATA_REGISTER},
+    {UINT16_C(0xfff8), UINT16_C(0x0880), OWNED_CPU_FAMILY_BIT_STATIC_TO_DATA_REGISTER},
+    {UINT16_C(0xfff8), UINT16_C(0x08c0), OWNED_CPU_FAMILY_BIT_STATIC_TO_DATA_REGISTER},
+    {UINT16_C(0xfff8), UINT16_C(0x31c8), OWNED_CPU_FAMILY_MOVE_WORD_ADDRESS_REGISTER_TO_MEMORY},
+    {UINT16_C(0xfff8), UINT16_C(0x33c8), OWNED_CPU_FAMILY_MOVE_WORD_ADDRESS_REGISTER_TO_MEMORY},
+    {UINT16_C(0xfff8), UINT16_C(0x4210), OWNED_CPU_FAMILY_CLEAR_BYTE_DATA_ALTERABLE_MEMORY},
+    {UINT16_C(0xfff8), UINT16_C(0x4218), OWNED_CPU_FAMILY_CLEAR_BYTE_DATA_ALTERABLE_MEMORY},
+    {UINT16_C(0xfff8), UINT16_C(0x4220), OWNED_CPU_FAMILY_CLEAR_BYTE_DATA_ALTERABLE_MEMORY},
+    {UINT16_C(0xfff8), UINT16_C(0x4228), OWNED_CPU_FAMILY_CLEAR_BYTE_DATA_ALTERABLE_MEMORY},
+    {UINT16_C(0xfff8), UINT16_C(0x4230), OWNED_CPU_FAMILY_CLEAR_BYTE_DATA_ALTERABLE_MEMORY},
+    {UINT16_C(0xfff8), UINT16_C(0x4a10), OWNED_CPU_FAMILY_TEST_BYTE_DATA_ALTERABLE_MEMORY},
+    {UINT16_C(0xfff8), UINT16_C(0x4a18), OWNED_CPU_FAMILY_TEST_BYTE_DATA_ALTERABLE_MEMORY},
+    {UINT16_C(0xfff8), UINT16_C(0x4a20), OWNED_CPU_FAMILY_TEST_BYTE_DATA_ALTERABLE_MEMORY},
+    {UINT16_C(0xfff8), UINT16_C(0x4a28), OWNED_CPU_FAMILY_TEST_BYTE_DATA_ALTERABLE_MEMORY},
+    {UINT16_C(0xfff8), UINT16_C(0x4a30), OWNED_CPU_FAMILY_TEST_BYTE_DATA_ALTERABLE_MEMORY},
+    {UINT16_C(0xffff), UINT16_C(0x4238), OWNED_CPU_FAMILY_CLEAR_BYTE_DATA_ALTERABLE_MEMORY},
+    {UINT16_C(0xffff), UINT16_C(0x4239), OWNED_CPU_FAMILY_CLEAR_BYTE_DATA_ALTERABLE_MEMORY},
+    {UINT16_C(0xffff), UINT16_C(0x4a38), OWNED_CPU_FAMILY_TEST_BYTE_DATA_ALTERABLE_MEMORY},
+    {UINT16_C(0xffff), UINT16_C(0x4a39), OWNED_CPU_FAMILY_TEST_BYTE_DATA_ALTERABLE_MEMORY},
+};
+
+typedef struct {
+    uint16_t first;
+    uint16_t last;
+    owned_cpu_family_id family;
+} owned_cpu_family_range;
+
+static const owned_cpu_family_range owned_cpu_family_ranges[] = {
+    {UINT16_C(0x0000), UINT16_C(0x00ff), OWNED_CPU_FAMILY_IMMEDIATE_LOGIC},
+    {UINT16_C(0x0100), UINT16_C(0x01ff), OWNED_CPU_FAMILY_BIT},
+    {UINT16_C(0x0200), UINT16_C(0x07ff), OWNED_CPU_FAMILY_IMMEDIATE_LOGIC},
+    {UINT16_C(0x0800), UINT16_C(0x09ff), OWNED_CPU_FAMILY_BIT},
+    {UINT16_C(0x0a00), UINT16_C(0x0bff), OWNED_CPU_FAMILY_IMMEDIATE_LOGIC},
+    {UINT16_C(0x0c00), UINT16_C(0x0dff), OWNED_CPU_FAMILY_CMPI},
+    {UINT16_C(0x0e00), UINT16_C(0x0fff), OWNED_CPU_FAMILY_SYSTEM},
+    {UINT16_C(0x1000), UINT16_C(0x103f), OWNED_CPU_FAMILY_MOVE_BYTE},
+    {UINT16_C(0x1040), UINT16_C(0x107f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x1080), UINT16_C(0x123f), OWNED_CPU_FAMILY_MOVE_BYTE},
+    {UINT16_C(0x1240), UINT16_C(0x127f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x1280), UINT16_C(0x143f), OWNED_CPU_FAMILY_MOVE_BYTE},
+    {UINT16_C(0x1440), UINT16_C(0x147f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x1480), UINT16_C(0x163f), OWNED_CPU_FAMILY_MOVE_BYTE},
+    {UINT16_C(0x1640), UINT16_C(0x167f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x1680), UINT16_C(0x183f), OWNED_CPU_FAMILY_MOVE_BYTE},
+    {UINT16_C(0x1840), UINT16_C(0x187f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x1880), UINT16_C(0x1a3f), OWNED_CPU_FAMILY_MOVE_BYTE},
+    {UINT16_C(0x1a40), UINT16_C(0x1a7f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x1a80), UINT16_C(0x1c3f), OWNED_CPU_FAMILY_MOVE_BYTE},
+    {UINT16_C(0x1c40), UINT16_C(0x1c7f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x1c80), UINT16_C(0x1e3f), OWNED_CPU_FAMILY_MOVE_BYTE},
+    {UINT16_C(0x1e40), UINT16_C(0x1e7f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x1e80), UINT16_C(0x1fff), OWNED_CPU_FAMILY_MOVE_BYTE},
+    {UINT16_C(0x2000), UINT16_C(0x203f), OWNED_CPU_FAMILY_MOVE_LONG},
+    {UINT16_C(0x2040), UINT16_C(0x207f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x2080), UINT16_C(0x223f), OWNED_CPU_FAMILY_MOVE_LONG},
+    {UINT16_C(0x2240), UINT16_C(0x227f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x2280), UINT16_C(0x243f), OWNED_CPU_FAMILY_MOVE_LONG},
+    {UINT16_C(0x2440), UINT16_C(0x247f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x2480), UINT16_C(0x263f), OWNED_CPU_FAMILY_MOVE_LONG},
+    {UINT16_C(0x2640), UINT16_C(0x267f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x2680), UINT16_C(0x283f), OWNED_CPU_FAMILY_MOVE_LONG},
+    {UINT16_C(0x2840), UINT16_C(0x287f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x2880), UINT16_C(0x2a3f), OWNED_CPU_FAMILY_MOVE_LONG},
+    {UINT16_C(0x2a40), UINT16_C(0x2a7f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x2a80), UINT16_C(0x2c3f), OWNED_CPU_FAMILY_MOVE_LONG},
+    {UINT16_C(0x2c40), UINT16_C(0x2c7f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x2c80), UINT16_C(0x2e3f), OWNED_CPU_FAMILY_MOVE_LONG},
+    {UINT16_C(0x2e40), UINT16_C(0x2e7f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x2e80), UINT16_C(0x2fff), OWNED_CPU_FAMILY_MOVE_LONG},
+    {UINT16_C(0x3000), UINT16_C(0x303f), OWNED_CPU_FAMILY_MOVE_WORD},
+    {UINT16_C(0x3040), UINT16_C(0x307f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x3080), UINT16_C(0x323f), OWNED_CPU_FAMILY_MOVE_WORD},
+    {UINT16_C(0x3240), UINT16_C(0x327f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x3280), UINT16_C(0x343f), OWNED_CPU_FAMILY_MOVE_WORD},
+    {UINT16_C(0x3440), UINT16_C(0x347f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x3480), UINT16_C(0x363f), OWNED_CPU_FAMILY_MOVE_WORD},
+    {UINT16_C(0x3640), UINT16_C(0x367f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x3680), UINT16_C(0x383f), OWNED_CPU_FAMILY_MOVE_WORD},
+    {UINT16_C(0x3840), UINT16_C(0x387f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x3880), UINT16_C(0x3a3f), OWNED_CPU_FAMILY_MOVE_WORD},
+    {UINT16_C(0x3a40), UINT16_C(0x3a7f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x3a80), UINT16_C(0x3c3f), OWNED_CPU_FAMILY_MOVE_WORD},
+    {UINT16_C(0x3c40), UINT16_C(0x3c7f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x3c80), UINT16_C(0x3e3f), OWNED_CPU_FAMILY_MOVE_WORD},
+    {UINT16_C(0x3e40), UINT16_C(0x3e7f), OWNED_CPU_FAMILY_MOVEA},
+    {UINT16_C(0x3e80), UINT16_C(0x3fff), OWNED_CPU_FAMILY_MOVE_WORD},
+    {UINT16_C(0x4000), UINT16_C(0x40ff), OWNED_CPU_FAMILY_NEGX},
+    {UINT16_C(0x4100), UINT16_C(0x41ff), OWNED_CPU_FAMILY_SYSTEM},
+    {UINT16_C(0x4200), UINT16_C(0x42ff), OWNED_CPU_FAMILY_CLR},
+    {UINT16_C(0x4300), UINT16_C(0x43ff), OWNED_CPU_FAMILY_SYSTEM},
+    {UINT16_C(0x4400), UINT16_C(0x44ff), OWNED_CPU_FAMILY_NEG},
+    {UINT16_C(0x4500), UINT16_C(0x45ff), OWNED_CPU_FAMILY_SYSTEM},
+    {UINT16_C(0x4600), UINT16_C(0x46ff), OWNED_CPU_FAMILY_NOT},
+    {UINT16_C(0x4700), UINT16_C(0x47ff), OWNED_CPU_FAMILY_SYSTEM},
+    {UINT16_C(0x4800), UINT16_C(0x48ff), OWNED_CPU_FAMILY_BCD},
+    {UINT16_C(0x4900), UINT16_C(0x49ff), OWNED_CPU_FAMILY_SYSTEM},
+    {UINT16_C(0x4a00), UINT16_C(0x4aff), OWNED_CPU_FAMILY_TST},
+    {UINT16_C(0x4b00), UINT16_C(0x4bff), OWNED_CPU_FAMILY_SYSTEM},
+    {UINT16_C(0x4c00), UINT16_C(0x4cff), OWNED_CPU_FAMILY_CONTROL_FLOW},
+    {UINT16_C(0x4d00), UINT16_C(0x4fff), OWNED_CPU_FAMILY_SYSTEM},
+    {UINT16_C(0x5000), UINT16_C(0x507f), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0x5080), UINT16_C(0x50ff), OWNED_CPU_FAMILY_CONTROL_FLOW},
+    {UINT16_C(0x5100), UINT16_C(0x517f), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0x5180), UINT16_C(0x51ff), OWNED_CPU_FAMILY_CONTROL_FLOW},
+    {UINT16_C(0x5200), UINT16_C(0x527f), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0x5280), UINT16_C(0x52ff), OWNED_CPU_FAMILY_CONTROL_FLOW},
+    {UINT16_C(0x5300), UINT16_C(0x537f), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0x5380), UINT16_C(0x53ff), OWNED_CPU_FAMILY_CONTROL_FLOW},
+    {UINT16_C(0x5400), UINT16_C(0x547f), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0x5480), UINT16_C(0x54ff), OWNED_CPU_FAMILY_CONTROL_FLOW},
+    {UINT16_C(0x5500), UINT16_C(0x557f), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0x5580), UINT16_C(0x55ff), OWNED_CPU_FAMILY_CONTROL_FLOW},
+    {UINT16_C(0x5600), UINT16_C(0x567f), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0x5680), UINT16_C(0x56ff), OWNED_CPU_FAMILY_CONTROL_FLOW},
+    {UINT16_C(0x5700), UINT16_C(0x577f), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0x5780), UINT16_C(0x57ff), OWNED_CPU_FAMILY_CONTROL_FLOW},
+    {UINT16_C(0x5800), UINT16_C(0x587f), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0x5880), UINT16_C(0x58ff), OWNED_CPU_FAMILY_CONTROL_FLOW},
+    {UINT16_C(0x5900), UINT16_C(0x597f), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0x5980), UINT16_C(0x59ff), OWNED_CPU_FAMILY_CONTROL_FLOW},
+    {UINT16_C(0x5a00), UINT16_C(0x5a7f), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0x5a80), UINT16_C(0x5aff), OWNED_CPU_FAMILY_CONTROL_FLOW},
+    {UINT16_C(0x5b00), UINT16_C(0x5b7f), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0x5b80), UINT16_C(0x5bff), OWNED_CPU_FAMILY_CONTROL_FLOW},
+    {UINT16_C(0x5c00), UINT16_C(0x5c7f), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0x5c80), UINT16_C(0x5cff), OWNED_CPU_FAMILY_CONTROL_FLOW},
+    {UINT16_C(0x5d00), UINT16_C(0x5d7f), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0x5d80), UINT16_C(0x5dff), OWNED_CPU_FAMILY_CONTROL_FLOW},
+    {UINT16_C(0x5e00), UINT16_C(0x5e7f), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0x5e80), UINT16_C(0x5eff), OWNED_CPU_FAMILY_CONTROL_FLOW},
+    {UINT16_C(0x5f00), UINT16_C(0x5f7f), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0x5f80), UINT16_C(0x6fff), OWNED_CPU_FAMILY_CONTROL_FLOW},
+    {UINT16_C(0x7000), UINT16_C(0x7fff), OWNED_CPU_FAMILY_MOVEQ},
+    {UINT16_C(0x8000), UINT16_C(0x80bf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0x80c0), UINT16_C(0x80ff), OWNED_CPU_FAMILY_MULTIPLY_DIVIDE},
+    {UINT16_C(0x8100), UINT16_C(0x81bf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0x81c0), UINT16_C(0x81ff), OWNED_CPU_FAMILY_BCD},
+    {UINT16_C(0x8200), UINT16_C(0x82bf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0x82c0), UINT16_C(0x82ff), OWNED_CPU_FAMILY_MULTIPLY_DIVIDE},
+    {UINT16_C(0x8300), UINT16_C(0x83bf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0x83c0), UINT16_C(0x83ff), OWNED_CPU_FAMILY_BCD},
+    {UINT16_C(0x8400), UINT16_C(0x84bf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0x84c0), UINT16_C(0x84ff), OWNED_CPU_FAMILY_MULTIPLY_DIVIDE},
+    {UINT16_C(0x8500), UINT16_C(0x85bf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0x85c0), UINT16_C(0x85ff), OWNED_CPU_FAMILY_BCD},
+    {UINT16_C(0x8600), UINT16_C(0x86bf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0x86c0), UINT16_C(0x86ff), OWNED_CPU_FAMILY_MULTIPLY_DIVIDE},
+    {UINT16_C(0x8700), UINT16_C(0x87bf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0x87c0), UINT16_C(0x87ff), OWNED_CPU_FAMILY_BCD},
+    {UINT16_C(0x8800), UINT16_C(0x88bf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0x88c0), UINT16_C(0x88ff), OWNED_CPU_FAMILY_MULTIPLY_DIVIDE},
+    {UINT16_C(0x8900), UINT16_C(0x89bf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0x89c0), UINT16_C(0x89ff), OWNED_CPU_FAMILY_BCD},
+    {UINT16_C(0x8a00), UINT16_C(0x8abf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0x8ac0), UINT16_C(0x8aff), OWNED_CPU_FAMILY_MULTIPLY_DIVIDE},
+    {UINT16_C(0x8b00), UINT16_C(0x8bbf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0x8bc0), UINT16_C(0x8bff), OWNED_CPU_FAMILY_BCD},
+    {UINT16_C(0x8c00), UINT16_C(0x8cbf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0x8cc0), UINT16_C(0x8cff), OWNED_CPU_FAMILY_MULTIPLY_DIVIDE},
+    {UINT16_C(0x8d00), UINT16_C(0x8dbf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0x8dc0), UINT16_C(0x8dff), OWNED_CPU_FAMILY_BCD},
+    {UINT16_C(0x8e00), UINT16_C(0x8ebf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0x8ec0), UINT16_C(0x8eff), OWNED_CPU_FAMILY_MULTIPLY_DIVIDE},
+    {UINT16_C(0x8f00), UINT16_C(0x8fbf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0x8fc0), UINT16_C(0x8fff), OWNED_CPU_FAMILY_BCD},
+    {UINT16_C(0x9000), UINT16_C(0x90bf), OWNED_CPU_FAMILY_SUB},
+    {UINT16_C(0x90c0), UINT16_C(0x90ff), OWNED_CPU_FAMILY_SUBX},
+    {UINT16_C(0x9100), UINT16_C(0x91bf), OWNED_CPU_FAMILY_SUB},
+    {UINT16_C(0x91c0), UINT16_C(0x91ff), OWNED_CPU_FAMILY_SUBX},
+    {UINT16_C(0x9200), UINT16_C(0x92bf), OWNED_CPU_FAMILY_SUB},
+    {UINT16_C(0x92c0), UINT16_C(0x92ff), OWNED_CPU_FAMILY_SUBX},
+    {UINT16_C(0x9300), UINT16_C(0x93bf), OWNED_CPU_FAMILY_SUB},
+    {UINT16_C(0x93c0), UINT16_C(0x93ff), OWNED_CPU_FAMILY_SUBX},
+    {UINT16_C(0x9400), UINT16_C(0x94bf), OWNED_CPU_FAMILY_SUB},
+    {UINT16_C(0x94c0), UINT16_C(0x94ff), OWNED_CPU_FAMILY_SUBX},
+    {UINT16_C(0x9500), UINT16_C(0x95bf), OWNED_CPU_FAMILY_SUB},
+    {UINT16_C(0x95c0), UINT16_C(0x95ff), OWNED_CPU_FAMILY_SUBX},
+    {UINT16_C(0x9600), UINT16_C(0x96bf), OWNED_CPU_FAMILY_SUB},
+    {UINT16_C(0x96c0), UINT16_C(0x96ff), OWNED_CPU_FAMILY_SUBX},
+    {UINT16_C(0x9700), UINT16_C(0x97bf), OWNED_CPU_FAMILY_SUB},
+    {UINT16_C(0x97c0), UINT16_C(0x97ff), OWNED_CPU_FAMILY_SUBX},
+    {UINT16_C(0x9800), UINT16_C(0x98bf), OWNED_CPU_FAMILY_SUB},
+    {UINT16_C(0x98c0), UINT16_C(0x98ff), OWNED_CPU_FAMILY_SUBX},
+    {UINT16_C(0x9900), UINT16_C(0x99bf), OWNED_CPU_FAMILY_SUB},
+    {UINT16_C(0x99c0), UINT16_C(0x99ff), OWNED_CPU_FAMILY_SUBX},
+    {UINT16_C(0x9a00), UINT16_C(0x9abf), OWNED_CPU_FAMILY_SUB},
+    {UINT16_C(0x9ac0), UINT16_C(0x9aff), OWNED_CPU_FAMILY_SUBX},
+    {UINT16_C(0x9b00), UINT16_C(0x9bbf), OWNED_CPU_FAMILY_SUB},
+    {UINT16_C(0x9bc0), UINT16_C(0x9bff), OWNED_CPU_FAMILY_SUBX},
+    {UINT16_C(0x9c00), UINT16_C(0x9cbf), OWNED_CPU_FAMILY_SUB},
+    {UINT16_C(0x9cc0), UINT16_C(0x9cff), OWNED_CPU_FAMILY_SUBX},
+    {UINT16_C(0x9d00), UINT16_C(0x9dbf), OWNED_CPU_FAMILY_SUB},
+    {UINT16_C(0x9dc0), UINT16_C(0x9dff), OWNED_CPU_FAMILY_SUBX},
+    {UINT16_C(0x9e00), UINT16_C(0x9ebf), OWNED_CPU_FAMILY_SUB},
+    {UINT16_C(0x9ec0), UINT16_C(0x9eff), OWNED_CPU_FAMILY_SUBX},
+    {UINT16_C(0x9f00), UINT16_C(0x9fbf), OWNED_CPU_FAMILY_SUB},
+    {UINT16_C(0x9fc0), UINT16_C(0x9fff), OWNED_CPU_FAMILY_SUBX},
+    {UINT16_C(0xa000), UINT16_C(0xafff), OWNED_CPU_FAMILY_UNIMPLEMENTED_LINE_A},
+    {UINT16_C(0xb000), UINT16_C(0xb0bf), OWNED_CPU_FAMILY_CMP},
+    {UINT16_C(0xb0c0), UINT16_C(0xb0ff), OWNED_CPU_FAMILY_CMPA},
+    {UINT16_C(0xb100), UINT16_C(0xb1bf), OWNED_CPU_FAMILY_CMP},
+    {UINT16_C(0xb1c0), UINT16_C(0xb1ff), OWNED_CPU_FAMILY_CMPA},
+    {UINT16_C(0xb200), UINT16_C(0xb2bf), OWNED_CPU_FAMILY_CMP},
+    {UINT16_C(0xb2c0), UINT16_C(0xb2ff), OWNED_CPU_FAMILY_CMPA},
+    {UINT16_C(0xb300), UINT16_C(0xb3bf), OWNED_CPU_FAMILY_CMP},
+    {UINT16_C(0xb3c0), UINT16_C(0xb3ff), OWNED_CPU_FAMILY_CMPA},
+    {UINT16_C(0xb400), UINT16_C(0xb4bf), OWNED_CPU_FAMILY_CMP},
+    {UINT16_C(0xb4c0), UINT16_C(0xb4ff), OWNED_CPU_FAMILY_CMPA},
+    {UINT16_C(0xb500), UINT16_C(0xb5bf), OWNED_CPU_FAMILY_CMP},
+    {UINT16_C(0xb5c0), UINT16_C(0xb5ff), OWNED_CPU_FAMILY_CMPA},
+    {UINT16_C(0xb600), UINT16_C(0xb6bf), OWNED_CPU_FAMILY_CMP},
+    {UINT16_C(0xb6c0), UINT16_C(0xb6ff), OWNED_CPU_FAMILY_CMPA},
+    {UINT16_C(0xb700), UINT16_C(0xb7bf), OWNED_CPU_FAMILY_CMP},
+    {UINT16_C(0xb7c0), UINT16_C(0xb7ff), OWNED_CPU_FAMILY_CMPA},
+    {UINT16_C(0xb800), UINT16_C(0xb8bf), OWNED_CPU_FAMILY_CMP},
+    {UINT16_C(0xb8c0), UINT16_C(0xb8ff), OWNED_CPU_FAMILY_CMPA},
+    {UINT16_C(0xb900), UINT16_C(0xb9bf), OWNED_CPU_FAMILY_CMP},
+    {UINT16_C(0xb9c0), UINT16_C(0xb9ff), OWNED_CPU_FAMILY_CMPA},
+    {UINT16_C(0xba00), UINT16_C(0xbabf), OWNED_CPU_FAMILY_CMP},
+    {UINT16_C(0xbac0), UINT16_C(0xbaff), OWNED_CPU_FAMILY_CMPA},
+    {UINT16_C(0xbb00), UINT16_C(0xbbbf), OWNED_CPU_FAMILY_CMP},
+    {UINT16_C(0xbbc0), UINT16_C(0xbbff), OWNED_CPU_FAMILY_CMPA},
+    {UINT16_C(0xbc00), UINT16_C(0xbcbf), OWNED_CPU_FAMILY_CMP},
+    {UINT16_C(0xbcc0), UINT16_C(0xbcff), OWNED_CPU_FAMILY_CMPA},
+    {UINT16_C(0xbd00), UINT16_C(0xbdbf), OWNED_CPU_FAMILY_CMP},
+    {UINT16_C(0xbdc0), UINT16_C(0xbdff), OWNED_CPU_FAMILY_CMPA},
+    {UINT16_C(0xbe00), UINT16_C(0xbebf), OWNED_CPU_FAMILY_CMP},
+    {UINT16_C(0xbec0), UINT16_C(0xbeff), OWNED_CPU_FAMILY_CMPA},
+    {UINT16_C(0xbf00), UINT16_C(0xbfbf), OWNED_CPU_FAMILY_CMP},
+    {UINT16_C(0xbfc0), UINT16_C(0xbfff), OWNED_CPU_FAMILY_CMPA},
+    {UINT16_C(0xc000), UINT16_C(0xc0bf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0xc0c0), UINT16_C(0xc0ff), OWNED_CPU_FAMILY_MULTIPLY_DIVIDE},
+    {UINT16_C(0xc100), UINT16_C(0xc1bf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0xc1c0), UINT16_C(0xc1ff), OWNED_CPU_FAMILY_BCD},
+    {UINT16_C(0xc200), UINT16_C(0xc2bf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0xc2c0), UINT16_C(0xc2ff), OWNED_CPU_FAMILY_MULTIPLY_DIVIDE},
+    {UINT16_C(0xc300), UINT16_C(0xc3bf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0xc3c0), UINT16_C(0xc3ff), OWNED_CPU_FAMILY_BCD},
+    {UINT16_C(0xc400), UINT16_C(0xc4bf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0xc4c0), UINT16_C(0xc4ff), OWNED_CPU_FAMILY_MULTIPLY_DIVIDE},
+    {UINT16_C(0xc500), UINT16_C(0xc5bf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0xc5c0), UINT16_C(0xc5ff), OWNED_CPU_FAMILY_BCD},
+    {UINT16_C(0xc600), UINT16_C(0xc6bf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0xc6c0), UINT16_C(0xc6ff), OWNED_CPU_FAMILY_MULTIPLY_DIVIDE},
+    {UINT16_C(0xc700), UINT16_C(0xc7bf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0xc7c0), UINT16_C(0xc7ff), OWNED_CPU_FAMILY_BCD},
+    {UINT16_C(0xc800), UINT16_C(0xc8bf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0xc8c0), UINT16_C(0xc8ff), OWNED_CPU_FAMILY_MULTIPLY_DIVIDE},
+    {UINT16_C(0xc900), UINT16_C(0xc9bf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0xc9c0), UINT16_C(0xc9ff), OWNED_CPU_FAMILY_BCD},
+    {UINT16_C(0xca00), UINT16_C(0xcabf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0xcac0), UINT16_C(0xcaff), OWNED_CPU_FAMILY_MULTIPLY_DIVIDE},
+    {UINT16_C(0xcb00), UINT16_C(0xcbbf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0xcbc0), UINT16_C(0xcbff), OWNED_CPU_FAMILY_BCD},
+    {UINT16_C(0xcc00), UINT16_C(0xccbf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0xccc0), UINT16_C(0xccff), OWNED_CPU_FAMILY_MULTIPLY_DIVIDE},
+    {UINT16_C(0xcd00), UINT16_C(0xcdbf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0xcdc0), UINT16_C(0xcdff), OWNED_CPU_FAMILY_BCD},
+    {UINT16_C(0xce00), UINT16_C(0xcebf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0xcec0), UINT16_C(0xceff), OWNED_CPU_FAMILY_MULTIPLY_DIVIDE},
+    {UINT16_C(0xcf00), UINT16_C(0xcfbf), OWNED_CPU_FAMILY_LOGIC},
+    {UINT16_C(0xcfc0), UINT16_C(0xcfff), OWNED_CPU_FAMILY_BCD},
+    {UINT16_C(0xd000), UINT16_C(0xd0bf), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0xd0c0), UINT16_C(0xd0ff), OWNED_CPU_FAMILY_ADDX},
+    {UINT16_C(0xd100), UINT16_C(0xd1bf), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0xd1c0), UINT16_C(0xd1ff), OWNED_CPU_FAMILY_ADDX},
+    {UINT16_C(0xd200), UINT16_C(0xd2bf), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0xd2c0), UINT16_C(0xd2ff), OWNED_CPU_FAMILY_ADDX},
+    {UINT16_C(0xd300), UINT16_C(0xd3bf), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0xd3c0), UINT16_C(0xd3ff), OWNED_CPU_FAMILY_ADDX},
+    {UINT16_C(0xd400), UINT16_C(0xd4bf), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0xd4c0), UINT16_C(0xd4ff), OWNED_CPU_FAMILY_ADDX},
+    {UINT16_C(0xd500), UINT16_C(0xd5bf), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0xd5c0), UINT16_C(0xd5ff), OWNED_CPU_FAMILY_ADDX},
+    {UINT16_C(0xd600), UINT16_C(0xd6bf), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0xd6c0), UINT16_C(0xd6ff), OWNED_CPU_FAMILY_ADDX},
+    {UINT16_C(0xd700), UINT16_C(0xd7bf), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0xd7c0), UINT16_C(0xd7ff), OWNED_CPU_FAMILY_ADDX},
+    {UINT16_C(0xd800), UINT16_C(0xd8bf), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0xd8c0), UINT16_C(0xd8ff), OWNED_CPU_FAMILY_ADDX},
+    {UINT16_C(0xd900), UINT16_C(0xd9bf), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0xd9c0), UINT16_C(0xd9ff), OWNED_CPU_FAMILY_ADDX},
+    {UINT16_C(0xda00), UINT16_C(0xdabf), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0xdac0), UINT16_C(0xdaff), OWNED_CPU_FAMILY_ADDX},
+    {UINT16_C(0xdb00), UINT16_C(0xdbbf), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0xdbc0), UINT16_C(0xdbff), OWNED_CPU_FAMILY_ADDX},
+    {UINT16_C(0xdc00), UINT16_C(0xdcbf), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0xdcc0), UINT16_C(0xdcff), OWNED_CPU_FAMILY_ADDX},
+    {UINT16_C(0xdd00), UINT16_C(0xddbf), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0xddc0), UINT16_C(0xddff), OWNED_CPU_FAMILY_ADDX},
+    {UINT16_C(0xde00), UINT16_C(0xdebf), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0xdec0), UINT16_C(0xdeff), OWNED_CPU_FAMILY_ADDX},
+    {UINT16_C(0xdf00), UINT16_C(0xdfbf), OWNED_CPU_FAMILY_ADD},
+    {UINT16_C(0xdfc0), UINT16_C(0xdfff), OWNED_CPU_FAMILY_ADDX},
+    {UINT16_C(0xe000), UINT16_C(0xefff), OWNED_CPU_FAMILY_SHIFT_ROTATE},
+    {UINT16_C(0xf000), UINT16_C(0xffff), OWNED_CPU_FAMILY_UNIMPLEMENTED_LINE_F},
+};
+
+#define OWNED_CPU_FAMILY_INFO_COUNT \
+    (sizeof(owned_cpu_family_info_table) / sizeof(owned_cpu_family_info_table[0]))
+#define OWNED_CPU_FAMILY_PATTERN_COUNT \
+    (sizeof(owned_cpu_family_patterns) / sizeof(owned_cpu_family_patterns[0]))
+#define OWNED_CPU_FAMILY_RANGE_COUNT \
+    (sizeof(owned_cpu_family_ranges) / sizeof(owned_cpu_family_ranges[0]))
+
+size_t owned_cpu_test_family_count(void) {
+    return OWNED_CPU_FAMILY_INFO_COUNT;
+}
+
+owned_cpu_family_info owned_cpu_test_family_at(size_t index) {
+    owned_cpu_family_info info = {OWNED_CPU_FAMILY_UNKNOWN, NULL};
+    if (index < OWNED_CPU_FAMILY_INFO_COUNT) info = owned_cpu_family_info_table[index];
+    return info;
+}
+
+const char *owned_cpu_test_family_name(owned_cpu_family_id id) {
+    for (size_t index = 0u; index < OWNED_CPU_FAMILY_INFO_COUNT; ++index) {
+        if (owned_cpu_family_info_table[index].id == id)
+            return owned_cpu_family_info_table[index].name;
+    }
+    return NULL;
+}
+
+size_t owned_cpu_test_family_pattern_count(void) {
+    return OWNED_CPU_FAMILY_PATTERN_COUNT;
+}
+
+void owned_cpu_test_family_pattern_at(size_t index, uint16_t *mask,
+                                      uint16_t *value,
+                                      owned_cpu_family_id *family) {
+    if (index >= OWNED_CPU_FAMILY_PATTERN_COUNT) return;
+    if (mask != NULL) *mask = owned_cpu_family_patterns[index].mask;
+    if (value != NULL) *value = owned_cpu_family_patterns[index].value;
+    if (family != NULL) *family = owned_cpu_family_patterns[index].family;
+}
+
+size_t owned_cpu_test_family_range_count(void) {
+    return OWNED_CPU_FAMILY_RANGE_COUNT;
+}
+
+void owned_cpu_test_family_range_at(size_t index, uint16_t *first,
+                                    uint16_t *last,
+                                    owned_cpu_family_id *family) {
+    if (index >= OWNED_CPU_FAMILY_RANGE_COUNT) return;
+    if (first != NULL) *first = owned_cpu_family_ranges[index].first;
+    if (last != NULL) *last = owned_cpu_family_ranges[index].last;
+    if (family != NULL) *family = owned_cpu_family_ranges[index].family;
+}
+
+owned_cpu_family_id owned_cpu_test_family_for_opcode(uint16_t opcode) {
+    for (size_t index = 0u; index < OWNED_CPU_FAMILY_PATTERN_COUNT; ++index) {
+        const owned_cpu_family_pattern *pattern = &owned_cpu_family_patterns[index];
+        if ((opcode & pattern->mask) == pattern->value) return pattern->family;
+    }
+    size_t low = 0u;
+    size_t high = OWNED_CPU_FAMILY_RANGE_COUNT;
+    while (low < high) {
+        const size_t middle = low + (high - low) / 2u;
+        const owned_cpu_family_range *range = &owned_cpu_family_ranges[middle];
+        if (opcode < range->first) {
+            high = middle;
+        } else if (opcode > range->last) {
+            low = middle + 1u;
+        } else {
+            return range->family;
+        }
+    }
+    return OWNED_CPU_FAMILY_UNKNOWN;
+}
+
+#endif /* OWNED_CPU_TEST_HOOKS */
+
 static uint32_t bus_address(uint32_t address) {
     return address & CPU_ADDRESS_MASK;
 }
@@ -389,12 +858,22 @@ static int is_move_long_address_register_to_memory(uint16_t opcode) {
 }
 
 static int is_move_word_address_register_to_memory(uint16_t opcode) {
-    /* Admit An-direct word sources only to (Am), d16(Am), and brief
-     * d8(Am,Xn). Byte An-direct sources are illegal on the MC68000; other
-     * word destinations remain closed. */
+    /* Admit An-direct word sources to all seven data-alterable memory
+     * destinations: (Am), (Am)+, -(Am), d16(Am), brief d8(Am,Xn), absolute
+     * short and absolute long. Byte An-direct sources are illegal on the
+     * MC68000 and long An-to-memory is a separate family. The absolute forms
+     * share mask 0xF1F8 value 0x31C8 with mode-7 registers 2-7, so the
+     * destination register in bits 11-9 must be 0 or 1. */
     const uint16_t masked = (uint16_t)(opcode & UINT16_C(0xf1f8));
-    return masked == UINT16_C(0x3088) || masked == UINT16_C(0x3148) ||
-        masked == UINT16_C(0x3188);
+    if (masked == UINT16_C(0x3088) || masked == UINT16_C(0x30c8) ||
+        masked == UINT16_C(0x3108) || masked == UINT16_C(0x3148) ||
+        masked == UINT16_C(0x3188))
+        return 1;
+    if (masked == UINT16_C(0x31c8)) {
+        const unsigned destination_register = (unsigned)((opcode >> 9) & 7u);
+        return destination_register <= 1u;
+    }
+    return 0;
 }
 
 static int is_movem_register_to_memory_ea(uint16_t ea_encoding) {
@@ -471,6 +950,10 @@ static int dynamic_bit_operation_data_alterable_memory(uint16_t opcode) {
 }
 
 static unsigned static_bit_modify_data_register_operation(uint16_t opcode) {
+    /* Static bit-to-Dn operations: 1 = BCHG (toggle), 2 = BCLR (clear),
+     * 3 = BSET (set). Mask 0xfff8 pins the operation field and the Dn field so
+     * only D0-D7 data-register destinations are admitted. */
+    if ((opcode & UINT16_C(0xfff8)) == UINT16_C(0x0840)) return 1u;
     if ((opcode & UINT16_C(0xfff8)) == UINT16_C(0x0880)) return 2u;
     if ((opcode & UINT16_C(0xfff8)) == UINT16_C(0x08c0)) return 3u;
     return 0u;
@@ -1001,6 +1484,20 @@ static int move_word_pc_indexed_source_to_absolute_long(uint16_t opcode) {
      * abs.W (0x31FB), byte (0x13FB) and invalid destination-register (0x35FB,
      * 0x37FB) neighbors closed. */
     return opcode == UINT16_C(0x33fb);
+}
+
+static int is_move_pc_indexed_source_to_displacement(uint16_t opcode) {
+    /* Exact observed family MOVE.B/W (d8,PC,Xn),d16(An). The brief PC-index
+     * source EA (mode 7/reg 3) is not a data-alterable memory EA, and the
+     * d16(An) destination (mode 5) is not reached by the shared
+     * memory-to-memory cycles table, so this stays a dedicated exact-match
+     * predicate rather than a widened generic branch. Mask 0xF1FF pins the
+     * size, the source EA and the destination mode while allowing only the
+     * destination register in bits 11-9. The long form 0x217B keeps its
+     * existing admitted path; neighboring PC-displacement (0x117A/0x317A),
+     * absolute and indexed destinations stay closed. */
+    const uint16_t masked = (uint16_t)(opcode & UINT16_C(0xf1ff));
+    return masked == UINT16_C(0x117b) || masked == UINT16_C(0x317b);
 }
 
 static uint64_t move_byte_word_memory_to_data_alterable_memory_cycles(
@@ -1883,6 +2380,118 @@ static owned_cpu_status execute_move_word_pc_indexed_source_to_absolute_long(
     return OWNED_CPU_OK;
 }
 
+/* MOVE.B/W (d8,PC,Xn),d16(An). UM Rev. 9.1 Table 8-2 p. 8-2 lists the brief
+ * PC-indexed source row to a displacement destination as 22 clocks (four
+ * reads / one write) for both byte and word. The brief PC-index source reuses
+ * the read-only memory-to-register resolver and the d16(An) destination reuses
+ * the data-alterable resolver. Order: opcode, source brief extension, source
+ * operand, destination displacement extension, one write. Byte operands may be
+ * odd; a word source or destination at an odd address enters vector 3 (source
+ * before the operand read, destination after the source read and before the
+ * write). */
+static owned_cpu_status execute_move_pc_indexed_source_to_displacement(
+    owned_cpu *cpu, uint32_t instruction_pc, uint16_t opcode,
+    uint32_t *cursor, uint32_t *next_pc, uint64_t *cycles,
+    step_kind *kind) {
+    const unsigned width = (opcode & UINT16_C(0xf000)) == UINT16_C(0x1000)
+                               ? 1u : 2u;
+    const uint64_t instruction_cycles = UINT64_C(22);
+    const uint16_t destination_ea = (uint16_t)(
+        (((opcode >> 6) & 7u) << 3) | ((opcode >> 9) & 7u));
+    data_alterable_memory_ea source;
+    data_alterable_memory_ea destination;
+    owned_cpu_status status = resolve_memory_to_register_source_ea(
+        cpu, opcode, cursor, width, &source);
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+    if (width == 2u && (source.address & UINT32_C(1)) != 0u) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                 EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        if (source.has_base_update != 0u)
+            write_address_register(cpu, source.base_register,
+                                   source.updated_base);
+        status = enter_address_exception(cpu, instruction_pc, opcode,
+                                         source.address, 0, 1);
+        if (status != OWNED_CPU_OK) return status;
+        *next_pc = cpu->pc;
+        *kind = STEP_ADDRESS_EXCEPTION;
+        *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+        return OWNED_CPU_OK;
+    }
+    /* The source brief extension is fetched before the exact instruction
+     * counter preflight; a failed preflight commits no operand access or
+     * destination write. */
+    status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles, 1u, 0u);
+    if (status != OWNED_CPU_OK) return status;
+    if (source.has_base_update != 0u && source.update_after_access == 0u)
+        write_address_register(cpu, source.base_register, source.updated_base);
+    uint16_t word_value = 0u;
+    uint8_t byte_value = 0u;
+    status = width == 1u
+        ? read_byte(cpu, source.address, &byte_value)
+        : read_word(cpu, source.address, &word_value);
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+    if (source.has_base_update != 0u && source.update_after_access != 0u)
+        write_address_register(cpu, source.base_register, source.updated_base);
+
+    /* The destination displacement extension is fetched only after the source
+     * operand has been read, matching the shared MOVE memory order. */
+    status = resolve_data_alterable_memory_ea(cpu, destination_ea, cursor,
+                                               width, &destination);
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+    if (width == 2u && (destination.address & UINT32_C(1)) != 0u) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                 EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        if (destination.has_base_update != 0u)
+            write_address_register(cpu, destination.base_register,
+                                   destination.updated_base);
+        status = enter_address_exception(cpu, instruction_pc, opcode,
+                                         destination.address, 0, 0);
+        if (status != OWNED_CPU_OK) return status;
+        *next_pc = cpu->pc;
+        *kind = STEP_ADDRESS_EXCEPTION;
+        *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+        return OWNED_CPU_OK;
+    }
+    if (destination.has_base_update != 0u &&
+        destination.update_after_access == 0u)
+        write_address_register(cpu, destination.base_register,
+                               destination.updated_base);
+    status = width == 1u
+        ? write_byte(cpu, destination.address, byte_value)
+        : write_word(cpu, destination.address, word_value);
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+    if (destination.has_base_update != 0u &&
+        destination.update_after_access != 0u)
+        write_address_register(cpu, destination.base_register,
+                               destination.updated_base);
+    if (width == 1u) set_move_byte_flags(cpu, byte_value);
+    else set_move_word_flags(cpu, word_value);
+    *cycles = instruction_cycles;
+    return OWNED_CPU_OK;
+}
+
 static owned_cpu_status execute_move_long_memory_to_memory(
     owned_cpu *cpu, uint32_t instruction_pc, uint16_t opcode,
     uint32_t *cursor, uint32_t *next_pc, uint64_t *cycles,
@@ -2345,6 +2954,33 @@ static owned_cpu_status execute_move_long_address_register_to_memory(
     return OWNED_CPU_OK;
 }
 
+static uint64_t move_word_address_register_to_memory_cycles(
+    uint16_t destination_ea) {
+    const unsigned mode = (unsigned)((destination_ea >> 3) & 7u);
+    const unsigned reg = (unsigned)(destination_ea & 7u);
+    /* UM Rev. 9.1 Table 8-2 p. 8-2 lists the word An-to-memory totals in
+     * destination order (Am) 8(1/1), (Am)+ 8(1/1), -(Am) 10(1/1),
+     * d16(Am) 12(2/1), brief d8(Am,Xn) 14(2/1), (xxx).W 12(2/1) and
+     * (xxx).L 16(3/1). */
+    switch (mode) {
+        case 2u:
+        case 3u:
+            return UINT64_C(8);
+        case 4u:
+            return UINT64_C(10);
+        case 5u:
+            return UINT64_C(12);
+        case 6u:
+            return UINT64_C(14);
+        case 7u:
+            if (reg == 0u) return UINT64_C(12);
+            if (reg == 1u) return UINT64_C(16);
+            return 0u;
+        default:
+            return 0u;
+    }
+}
+
 static owned_cpu_status execute_move_word_address_register_to_memory(
     owned_cpu *cpu, uint32_t instruction_pc, uint16_t opcode,
     uint32_t *cursor, uint32_t *next_pc, uint64_t *cycles,
@@ -2353,7 +2989,7 @@ static owned_cpu_status execute_move_word_address_register_to_memory(
     const uint16_t destination_ea = (uint16_t)(
         (((opcode >> 6) & UINT16_C(0x0007)) << 3) |
         ((opcode >> 9) & UINT16_C(0x0007)));
-    /* Source An is sampled before fetching the destination displacement. */
+    /* Source An is sampled before fetching the destination extensions. */
     const uint16_t value = (uint16_t)cpu->address_registers[source_register];
     data_alterable_memory_ea destination;
     owned_cpu_status status = resolve_data_alterable_memory_ea(
@@ -2363,11 +2999,20 @@ static owned_cpu_status execute_move_word_address_register_to_memory(
         cpu->instruction_register = opcode;
         return status;
     }
+    const uint64_t instruction_cycles =
+        move_word_address_register_to_memory_cycles(destination_ea);
+    if (instruction_cycles == 0u) return OWNED_CPU_UNSUPPORTED_OPCODE;
 
     if ((destination.address & UINT32_C(1)) != 0u) {
         status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
                                  EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
         if (status != OWNED_CPU_OK) return status;
+        /* The shared memory-to-memory family commits any pending PI/PD base
+         * update before vector 3. Keep that owned-core differential contract;
+         * the manuals do not specify instruction-specific fault chronology. */
+        if (destination.has_base_update != 0u)
+            write_address_register(cpu, destination.base_register,
+                                   destination.updated_base);
         cpu->fault_pc = instruction_pc;
         cpu->instruction_register = opcode;
         status = enter_address_exception(cpu, instruction_pc, opcode,
@@ -2379,19 +3024,24 @@ static owned_cpu_status execute_move_word_address_register_to_memory(
         return OWNED_CPU_OK;
     }
 
-    /* UM Rev. 9.1 Table 8-2 p. 8-2 gives 8(1/1) for (Am), 12(2/1) for
-     * d16(Am), and 14(2/1) for brief d8(Am,Xn). */
-    const unsigned destination_mode = (unsigned)((destination_ea >> 3) & 7u);
-    const uint64_t instruction_cycles = destination_mode == 2u
-        ? UINT64_C(8) : destination_mode == 6u ? UINT64_C(14) : UINT64_C(12);
     status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles, 1u, 0u);
     if (status != OWNED_CPU_OK) return status;
+    /* Predecrement is committed before the write; postincrement is deferred
+     * until the write succeeds, matching the shared memory-to-memory family. */
+    if (destination.has_base_update != 0u &&
+        destination.update_after_access == 0u)
+        write_address_register(cpu, destination.base_register,
+                               destination.updated_base);
     status = write_word(cpu, destination.address, value);
     if (status != OWNED_CPU_OK) {
         cpu->fault_pc = instruction_pc;
         cpu->instruction_register = opcode;
         return status;
     }
+    if (destination.has_base_update != 0u &&
+        destination.update_after_access != 0u)
+        write_address_register(cpu, destination.base_register,
+                               destination.updated_base);
     set_move_word_flags(cpu, value);
     *cycles = instruction_cycles;
     return OWNED_CPU_OK;
@@ -4416,6 +5066,11 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             cpu, instruction_pc, *opcode, &cursor, next_pc, cycles, kind);
         if (status != OWNED_CPU_OK) return status;
         if (*kind == STEP_ADDRESS_EXCEPTION) return OWNED_CPU_OK;
+    } else if (is_move_pc_indexed_source_to_displacement(*opcode) != 0) {
+        status = execute_move_pc_indexed_source_to_displacement(
+            cpu, instruction_pc, *opcode, &cursor, next_pc, cycles, kind);
+        if (status != OWNED_CPU_OK) return status;
+        if (*kind == STEP_ADDRESS_EXCEPTION) return OWNED_CPU_OK;
     } else if (move_byte_word_memory_to_data_alterable_memory_cycles(*opcode) != 0u) {
         status = execute_move_byte_word_memory_to_memory(
             cpu, instruction_pc, *opcode, &cursor, next_pc, cycles, kind);
@@ -4534,6 +5189,95 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_byte_flags(cpu, 0u);
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4218)) {
+        /* CLR.B (An)+ (measured family completion, plan 25-04). Byte
+         * addressing permits an odd An value and never enters vector 3. PRM
+         * §4 CLR pp. 4-73 to 4-74 requires the destination read before the
+         * byte write, N/V/C clear, Z set and X preserved. UM Rev. 9.1 Table
+         * 8-6 p. 8-6 gives CLR byte memory 8(1/1); Table 8-1 p. 8-2 adds
+         * 4(1/0) for (An)+, totaling 12 clocks. The base advances by one
+         * (two for A7) only after a successful read; a host read failure
+         * leaves the base unapplied, and the active stack bank follows A7. */
+        const unsigned base_register = (unsigned)(*opcode & 7u);
+        const uint32_t destination = cpu->address_registers[base_register];
+        const uint32_t step = base_register == 7u ? UINT32_C(2) : UINT32_C(1);
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t discarded = 0u;
+        status = read_byte(cpu, destination, &discarded);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        write_address_register(cpu, base_register, destination + step);
+        status = write_byte(cpu, destination, 0u);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_byte_flags(cpu, 0u);
+        *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4220)) {
+        /* CLR.B -(An) (measured family completion, plan 25-04). Byte
+         * addressing permits an odd An value and never enters vector 3. PRM
+         * §4 CLR pp. 4-73 to 4-74 requires the destination read before the
+         * byte write, N/V/C clear, Z set and X preserved. UM Rev. 9.1 Table
+         * 8-6 p. 8-6 gives CLR byte memory 8(1/1); Table 8-1 p. 8-2 adds
+         * 6(1/0) for -(An), totaling 14 clocks. The base is decremented by
+         * one (two for A7) and committed after timing preflight and before
+         * the read; the active stack bank follows A7. */
+        const unsigned base_register = (unsigned)(*opcode & 7u);
+        const uint32_t step = base_register == 7u ? UINT32_C(2) : UINT32_C(1);
+        const uint32_t destination =
+            cpu->address_registers[base_register] - step;
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(14), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        write_address_register(cpu, base_register, destination);
+        uint8_t discarded = 0u;
+        status = read_byte(cpu, destination, &discarded);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = write_byte(cpu, destination, 0u);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_byte_flags(cpu, 0u);
+        *cycles = UINT64_C(14);
+    } else if ((*opcode & UINT16_C(0xffff)) == UINT16_C(0x4238)) {
+        /* CLR.B (xxx).W (measured family completion, plan 25-04). The
+         * absolute-short extension is sign extended and byte accesses permit
+         * odd addresses without entering vector 3. PRM §4 CLR pp. 4-73 to
+         * 4-74 requires the destination read before the byte write, N/V/C
+         * clear, Z set and X preserved. UM Rev. 9.1 Table 8-6 p. 8-6 gives
+         * CLR byte memory 8(1/1); Table 8-1 p. 8-2 adds 8(2/0) for (xxx).W,
+         * totaling 16 clocks. */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t destination = sign_extend_word(extension);
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t discarded = 0u;
+        status = read_byte(cpu, destination, &discarded);
+        if (status == OWNED_CPU_OK) status = write_byte(cpu, destination, 0u);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_byte_flags(cpu, 0u);
+        *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4228)) {
         /* CLR.B (d16,An): size byte, mode 101 (guest demanded, plan 05-11).
          * Word size and every other mode stay unsupported. */
@@ -5362,6 +6106,51 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_byte_flags(cpu, value);
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a18)) {
+        /* TST.B (An)+ (measured family completion, plan 25-03). Byte
+         * addressing permits an odd An value and never enters vector 3. PRM
+         * §4 TST pp. 4-192 to 4-193 sets N/Z from the byte, clears V/C and
+         * preserves X. UM Rev. 9.1 Table 8-6 p. 8-6 gives 4(1/0); Table 8-1
+         * p. 8-2 adds 4(1/0) for (An)+, totaling 8 clocks. The address
+         * register advances by one (two for A7) only after a successful read;
+         * a host read failure leaves the base unapplied. */
+        const unsigned address_register = (unsigned)(*opcode & 7u);
+        const uint32_t address = cpu->address_registers[address_register];
+        const uint32_t step = address_register == 7u ? UINT32_C(2) : UINT32_C(1);
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t value = 0u;
+        status = read_byte(cpu, address, &value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        write_address_register(cpu, address_register, address + step);
+        set_move_byte_flags(cpu, value);
+        *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a20)) {
+        /* TST.B -(An) (measured family completion, plan 25-03). Byte
+         * addressing permits an odd An value and never enters vector 3. PRM
+         * §4 TST pp. 4-192 to 4-193 sets N/Z from the byte, clears V/C and
+         * preserves X. UM Rev. 9.1 Table 8-6 p. 8-6 gives 4(1/0); Table 8-1
+         * p. 8-2 adds 6(1/0) for -(An), totaling 10 clocks. The base is
+         * decremented by one (two for A7) and committed before the read. */
+        const unsigned address_register = (unsigned)(*opcode & 7u);
+        const uint32_t step = address_register == 7u ? UINT32_C(2) : UINT32_C(1);
+        const uint32_t address = cpu->address_registers[address_register] - step;
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(10), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        write_address_register(cpu, address_register, address);
+        uint8_t value = 0u;
+        status = read_byte(cpu, address, &value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_byte_flags(cpu, value);
+        *cycles = UINT64_C(10);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a50)) {
         /* TST.W (An) (selected guest continuation, plan 05-02 task 2). This
          * admits only the word address-indirect form. PRM section 4 TST,
@@ -7739,10 +8528,11 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         cpu->sr = flags;
         *cycles = UINT64_C(10);
     } else if (static_bit_modify_data_register_operation(*opcode) != 0u) {
-        /* Static BCLR/BSET to Dn use a long register operand; bit numbers wrap
-         * modulo 32, Z reflects the old bit, and X/N/V/C are preserved (PRM
-         * §4 BCLR pp. 4-30 to 4-33 and BSET pp. 4-55 to 4-56). UM Rev. 9.1
-         * Table 8-8 p. 8-7 gives 14(2/0) for BCLR and 12(2/0) for BSET. */
+        /* Static BCHG/BCLR/BSET to Dn use a long register operand; bit numbers
+         * wrap modulo 32, Z reflects the old bit, and X/N/V/C are preserved
+         * (PRM §4 BCHG pp. 4-26 to 4-29, BCLR pp. 4-30 to 4-33 and BSET
+         * pp. 4-55 to 4-56). UM Rev. 9.1 Table 8-8 p. 8-7 gives 12(2/0) for
+         * BCHG, 14(2/0) for BCLR and 12(2/0) for BSET. */
         uint16_t bit_extension = 0u;
         status = fetch_word(cpu, &cursor, &bit_extension);
         if (status != OWNED_CPU_OK) {
@@ -7752,8 +8542,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         const unsigned operation =
             static_bit_modify_data_register_operation(*opcode);
-        const uint64_t instruction_cycles = operation == 3u
-            ? UINT64_C(12) : UINT64_C(14);
+        const uint64_t instruction_cycles = operation == 2u
+            ? UINT64_C(14) : UINT64_C(12);
         status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
                                  1u, 0u);
         if (status != OWNED_CPU_OK) return status;
@@ -7764,7 +8554,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_Z);
         if ((before & mask) == 0u) flags = (uint16_t)(flags | SR_Z);
         cpu->data_registers[destination_register] = operation == 3u
-            ? before | mask : before & ~mask;
+            ? before | mask : operation == 2u ? before & ~mask : before ^ mask;
         cpu->sr = flags;
         *cycles = instruction_cycles;
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0810)) {

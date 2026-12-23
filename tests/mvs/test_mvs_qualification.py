@@ -925,6 +925,7 @@ IMPORT_EXIT = {
     "missing_input": 8, "unsupported_set": 9, "bios_missing": 10,
     "bios_incompatible": 11, "output_failed": 12,
     "zoom_incompatible": 13, "probe_budget": 14,
+    "transform_unsupported": 15,
 }
 IMPORT_MESSAGE = {
     "malformed": "malformed ZIP32 media archive",
@@ -940,6 +941,7 @@ IMPORT_MESSAGE = {
     "output_failed": "normalized media could not be published atomically",
     "zoom_incompatible": "board zoom lookup does not match the required MVS data",
     "probe_budget": "media set catalog probe budget exceeded",
+    "transform_unsupported": "media requires an unimplemented load-time transform",
 }
 
 
@@ -1241,7 +1243,7 @@ def make_probe_budget_gnset(game_payload: bytes, bios_payloads: tuple[bytes, ...
     set_records = bytearray()
     for set_id, profile, member_count, first_member, regions in (
             ("mslugx", 1, 2, 0,
-             (0x20000, 0x1000, 0, 0, 0, 0, 0x20000, 0x20000)),
+             (0x20000, 0x1000, 0x1000, 0x1000, 0x1000, 0x1000, 0x20000, 0x20000)),
             ("shared", 0, 3, 2,
              (0x20000, 0, 0, 0, 0, 0, 0x20000, 0x20000))):
         id_off, id_len = offsets[set_id]
@@ -1278,6 +1280,77 @@ def make_probe_budget_gnset(game_payload: bytes, bios_payloads: tuple[bytes, ...
     return struct.pack(
         "<6sHHIIIIIH32s", b"GNSET\0", 1, 0, 64, 2, 5, 5, len(blob),
         probe_budget, hashlib.sha256(body).digest()) + body
+
+
+def make_transform_gnset(
+        game_payload: bytes, bios_payloads: tuple[bytes, ...],
+        *, transform: int = 6) -> bytes:
+    """Build a GNSET v2 descriptor naming ``transform`` on the game members.
+
+    The default ``byte32_lane0`` (id 6) is recognized but unimplemented; id 4
+    (``word32_swap``) is implemented with a span-2 geometry."""
+    names: list[str] = ["mslugx", "shared", "alias0", "alias1",
+                        "sp-s2.sp1", "sm1.sm1", "000-lo.lo"]
+    blob = bytearray()
+    offsets: dict[str, tuple[int, int]] = {}
+    for name in names:
+        encoded = name.encode("utf-8")
+        offsets[name] = (len(blob), len(encoded))
+        blob.extend(encoded)
+        blob.append(0)
+
+    def crc(data: bytes) -> int:
+        return zlib.crc32(data) & 0xffffffff
+
+    alias_size = len(game_payload)
+    alias_crc = crc(game_payload)
+    alias_sha1 = hashlib.sha1(game_payload).digest()
+    bios_sizes = (0x20000, 0x20000, 0x20000)
+    bios_roles = (1, 7, 8)
+    bios_transforms = (1, 0, 0)
+    bios_crcs = tuple(crc(payload) for payload in bios_payloads)
+    bios_sha1s = tuple(hashlib.sha1(payload).digest() for payload in bios_payloads)
+
+    set_records = bytearray()
+    for set_id, profile, member_count, first_member, regions in (
+            ("mslugx", 1, 2, 0,
+             (0x20000, 0x1000, 0x1000, 0x1000, 0x1000, 0x1000, 0x20000, 0x20000)),
+            ("shared", 0, 3, 2,
+             (0x20000, 0, 0, 0, 0, 0, 0x20000, 0x20000))):
+        id_off, id_len = offsets[set_id]
+        set_records.extend(struct.pack(
+            "<HHBBH8II", id_off, id_len, profile, member_count, first_member,
+            *regions, 0))
+
+    member_records = bytearray()
+    for name, size, crc_value, sha1, role, member_transform, set_index, destination in (
+            ("alias0", alias_size, alias_crc, alias_sha1, 2, transform, 0, 0),
+            ("alias1", alias_size, alias_crc, alias_sha1, 2, transform, 0, 0),
+            ("sp-s2.sp1", bios_sizes[0], bios_crcs[0], bios_sha1s[0],
+             bios_roles[0], bios_transforms[0], 1, 0),
+            ("sm1.sm1", bios_sizes[1], bios_crcs[1], bios_sha1s[1],
+             bios_roles[1], bios_transforms[1], 1, 0),
+            ("000-lo.lo", bios_sizes[2], bios_crcs[2], bios_sha1s[2],
+             bios_roles[2], bios_transforms[2], 1, 0)):
+        name_off, name_len = offsets[name]
+        member_records.extend(struct.pack(
+            "<HHII20sBBHII", name_off, name_len, size, crc_value, sha1,
+            role, member_transform, set_index, destination, 0))
+
+    index_rows = sorted([
+        (alias_size, alias_crc, 0), (alias_size, alias_crc, 1),
+        (bios_sizes[0], bios_crcs[0], 2),
+        (bios_sizes[1], bios_crcs[1], 3),
+        (bios_sizes[2], bios_crcs[2], 4),
+    ])
+    index_records = bytearray()
+    for size, crc_value, member_index in index_rows:
+        index_records.extend(struct.pack("<IIHH", size, crc_value,
+                                         member_index, 0))
+    body = bytes(set_records + member_records + index_records + blob)
+    return struct.pack(
+        "<6sHHIIIIIH32sII", b"GNSET\0", 2, 0, 72, 2, 5, 5, len(blob),
+        16, hashlib.sha256(body).digest(), 0, 0) + body
 
 
 def merge_game_archives(*archives: bytes, reverse: bool = False) -> bytes:
@@ -1570,7 +1643,8 @@ def test_identity_importer(importer: str) -> tuple[str, tempfile.TemporaryDirect
                    f"/I{root / 'third_party/zlib'}", str(root / "tools/mvs/mvs_import.c"),
                    str(root / "src/host/mvs_archive.c"),
                    str(root / "src/host/mvs_set_catalog.c"),
-                   str(root / "src/host/mvs_set_catalog_file.c"), str(library),
+                   str(root / "src/host/mvs_set_catalog_file.c"),
+                   str(root / "src/host/neogeo_cmc.c"), str(library),
                    f"/Fo:{temporary.name}\\", f"/Fe:{binary}"]
     else:
         library = build_dir / "libglueyneo_mvs_zlib.a"
@@ -1589,7 +1663,8 @@ def test_identity_importer(importer: str) -> tuple[str, tempfile.TemporaryDirect
                    "-I", str(root / "third_party/zlib"), str(root / "tools/mvs/mvs_import.c"),
                    str(root / "src/host/mvs_archive.c"),
                    str(root / "src/host/mvs_set_catalog.c"),
-                   str(root / "src/host/mvs_set_catalog_file.c"), str(library),
+                   str(root / "src/host/mvs_set_catalog_file.c"),
+                   str(root / "src/host/neogeo_cmc.c"), str(library),
                    *sanitizer_flags, "-o", str(binary)]
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     if result.returncode != 0:
@@ -4919,6 +4994,107 @@ class ImporterTests(unittest.TestCase):
             self.assertEqual(imported.stderr.strip(),
                              IMPORT_MESSAGE["probe_budget"])
             self.assertFalse(output.exists())
+
+    def test_selected_catalog_unimplemented_transform_is_distinct(self) -> None:
+        # byte32_lane0 is a named transform (id 6) the importer recognizes but
+        # does not implement. The load-time write fails closed with its own
+        # exit code and a fixed, input-free message; no bytes are published.
+        game_payload = bytes((index * 11 + 5) & 0xff for index in range(0x400))
+        bios_payloads = (bytes([0x91]) * 0x20000, bytes([0x92]) * 0x20000,
+                         bytes([0x93]) * 0x20000)
+        descriptor = make_transform_gnset(game_payload,
+                                          bios_payloads)
+        game = io.BytesIO()
+        with zipfile.ZipFile(game, "w", compression=zipfile.ZIP_STORED,
+                             allowZip64=False) as archive:
+            archive.writestr("alias0", game_payload)
+        bios = io.BytesIO()
+        with zipfile.ZipFile(bios, "w", compression=zipfile.ZIP_STORED,
+                             allowZip64=False) as archive:
+            for name, payload in zip(("sp-s2.sp1", "sm1.sm1", "000-lo.lo"),
+                                     bios_payloads):
+                archive.writestr(name, payload)
+        with tempfile.TemporaryDirectory(prefix="mvs-catalog-transform-") as directory:
+            root_dir = Path(directory)
+            game_path, bios_path = root_dir / "game.zip", root_dir / "bios.zip"
+            game_path.write_bytes(game.getvalue())
+            bios_path.write_bytes(bios.getvalue())
+            catalog_path = root_dir / "transform.gnset"
+            catalog_path.write_bytes(descriptor)
+            output = root_dir / "transform.gnmv"
+            imported = subprocess.run(
+                [self.production_importer, "--selected", "--catalog",
+                 str(catalog_path), str(game_path), str(bios_path), str(output)],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(imported.returncode,
+                             IMPORT_EXIT["transform_unsupported"], imported.stderr)
+            self.assertEqual(imported.stderr.strip(),
+                             IMPORT_MESSAGE["transform_unsupported"])
+            self.assertFalse(output.exists())
+            for private in ("/", "alias", ".zip", ".gnset", "sp-s2"):
+                self.assertNotIn(private, imported.stderr)
+
+    def test_selected_catalog_word32_swap_transform_is_applied(self) -> None:
+        # word32_swap (id 4) reverses each source 2-byte group at a 4-byte
+        # stride. The 0x400-byte source is synthetic, and the aliased game
+        # members also exercise transform_matches on the written region.
+        game_payload = bytes((index * 7 + 3) & 0xff for index in range(0x400))
+        bios_payloads = (bytes([0xb1]) * 0x20000, bytes([0xb2]) * 0x20000,
+                         bytes([0xb3]) * 0x20000)
+        descriptor = make_transform_gnset(game_payload, bios_payloads,
+                                          transform=4)
+        game = io.BytesIO()
+        with zipfile.ZipFile(game, "w", compression=zipfile.ZIP_STORED,
+                             allowZip64=False) as archive:
+            archive.writestr("alias0", game_payload)
+        bios = io.BytesIO()
+        with zipfile.ZipFile(bios, "w", compression=zipfile.ZIP_STORED,
+                             allowZip64=False) as archive:
+            for name, payload in zip(("sp-s2.sp1", "sm1.sm1", "000-lo.lo"),
+                                     bios_payloads):
+                archive.writestr(name, payload)
+        with tempfile.TemporaryDirectory(prefix="mvs-catalog-word32-") as directory:
+            root_dir = Path(directory)
+            game_path, bios_path = root_dir / "game.zip", root_dir / "bios.zip"
+            game_path.write_bytes(game.getvalue())
+            bios_path.write_bytes(bios.getvalue())
+            catalog_path = root_dir / "word32.gnset"
+            catalog_path.write_bytes(descriptor)
+            output = root_dir / "word32.gnmv"
+            imported = subprocess.run(
+                [self.production_importer, "--selected", "--catalog",
+                 str(catalog_path), str(game_path), str(bios_path), str(output)],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(imported.returncode, 0, imported.stderr)
+            bundle = output.read_bytes()
+        self.assertEqual(bundle[:4], b"GNMV")
+        _version, _board, role_count = struct.unpack_from(">III", bundle, 4)
+        cursor = 16
+        regions: dict[int, bytes] = {}
+        for _ in range(role_count):
+            role, size = struct.unpack_from(">IQ", bundle, cursor)
+            cursor += 12
+            regions[role] = bundle[cursor:cursor + size]
+            cursor += size
+        program = regions[2]
+        self.assertEqual(len(program), 0x1000)
+        self.assertEqual(program[0], game_payload[1])
+        self.assertEqual(program[1], game_payload[0])
+        self.assertEqual(program[4], game_payload[3])
+        self.assertEqual(program[5], game_payload[2])
+        # The other 16-bit half is untouched and the region is zero-filled.
+        self.assertEqual(program[2:4], b"\x00\x00")
+        self.assertEqual(program[6:8], b"\x00\x00")
+
+    def test_generator_maps_load32_word_swap_to_the_named_transform(self) -> None:
+        from tools.mvs import make_corpus
+
+        self.assertEqual(make_corpus.transform_for("load32_word_swap", 0),
+                         "word32_swap")
+        self.assertEqual(make_corpus.transform_for("load32_word_swap", 2),
+                         "word32_swap")
+        self.assertEqual(make_corpus.TRANSFORM_NUMBER["word32_swap"], 4)
+        self.assertEqual(make_corpus.SPAN_FACTOR["word32_swap"], 2)
 
     def test_selected_lb2_renamed_reordered_deflated_archive_is_identical(self) -> None:
         game, bios = make_lb2_archives(identity_markers=True)
@@ -8730,8 +8906,10 @@ class ImporterTests(unittest.TestCase):
                  "--video-state-diagnostic"],
                 cwd=frame_root, capture_output=True, text=True, check=False)
             self.assertEqual(with_frame.returncode, 1, with_frame.stdout)
+            # An unsupported zoom is a render-capability limitation, not a
+            # host fault, so the checkpoint keeps the profile token.
             self.assertEqual(json.loads(with_frame.stdout)["status"],
-                             "native_video_unavailable")
+                             "native_video_unsupported")
             activity = json.loads(with_frame.stderr)["private_video_activity"]
             self.assertGreater(activity["nonzero_vram_words"], 0)
             self.assertGreater(activity["sprite_words"], 0)
@@ -9961,6 +10139,7 @@ def main() -> int:
             ImporterTests("test_selected_catalog_ambiguity_and_set_filter_independent_of_order"),
             ImporterTests("test_selected_catalog_rejects_corrupt_and_missing_descriptor"),
             ImporterTests("test_selected_catalog_probe_budget_is_distinct"),
+            ImporterTests("test_selected_catalog_unimplemented_transform_is_distinct"),
             ImporterTests("test_selected_split_archives_normalize_exact_mslugx_map"),
             ImporterTests("test_selected_audio_bios_and_zoom_emit_v3_bundle_and_load"),
             ImporterTests("test_selected_mode_requires_main_bios_sm1_and_zoom"),

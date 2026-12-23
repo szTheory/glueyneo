@@ -34,8 +34,8 @@
     {
       "key": "tests/fixture/rights-manifest.json",
       "kind": "rights",
-      "pin": "ed8bc53c5b6c4963177e18e66627f6ff045ff2a40b0103887b9e9aeeeaa47d8a",
-      "revision": "76c73db1bd842f928eb087122007d5df4e5affe9"
+      "pin": "0dd5eb7fa9b54e96fe31ac0b1213b56c80dd5f09d29fb20169ebd47e11a72ac8",
+      "revision": "66f61e2542c4b85e85579f58ebdd1b9d7c5c5fc3"
     },
     {
       "key": "tests/fixture/synthetic_zip.c",
@@ -238,8 +238,8 @@
     {
       "key": "tests/sdk/test_mvs_bundle.c",
       "kind": "rights",
-      "pin": "7575bbecf6aa190220c6e2da13d8acf147e04a626c2846a48e1fa9ccc61763c7",
-      "revision": "a04957e1e2051800831643973d77058a279985dd"
+      "pin": "1fc75c952fa4c7885ab7d97fd554f0bb2464259928661160fc63076b7ad0f952",
+      "revision": "f4ba1e52e0178f52dce2efc2ccb70619caf8b75d"
     },
     {
       "key": "tests/sdk/test_save_lifecycle.c",

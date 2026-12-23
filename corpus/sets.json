@@ -44,6 +44,194 @@
       "profile": "generic",
       "declaration": "lastblad",
       "c_table": "selected_lastblad_sources"
+    },
+    {
+      "set_id": "aof",
+      "software": "aof",
+      "display_name": "Art of Fighting / Ryuuko no Ken (NGM-044 ~ NGH-044)",
+      "profile": "generic",
+      "declaration": "aof",
+      "c_table": "selected_aof_sources"
+    },
+    {
+      "set_id": "blazstar",
+      "software": "blazstar",
+      "display_name": "Blazing Star",
+      "profile": "generic",
+      "declaration": "blazstar",
+      "c_table": "selected_blazstar_sources"
+    },
+    {
+      "set_id": "fatfury1",
+      "software": "fatfury1",
+      "display_name": "Fatal Fury - King of Fighters / Garou Densetsu - Shukumei no Tatakai (NGM-033 ~ NGH-033)",
+      "profile": "generic",
+      "declaration": "fatfury1",
+      "c_table": "selected_fatfury1_sources"
+    },
+    {
+      "set_id": "kof2002",
+      "software": "kof2002",
+      "display_name": "The King of Fighters 2002 (NGM-2650 ~ NGH-2650)",
+      "profile": "generic",
+      "declaration": "kof2002",
+      "c_table": "selected_kof2002_sources",
+      "transforms": [
+        {
+          "role": "program",
+          "transform": "k2k2_prot"
+        },
+        {
+          "role": "sprites",
+          "transform": "cmc50_gfx",
+          "key": 236
+        },
+        {
+          "role": "audio_program",
+          "transform": "cmc50_m1"
+        }
+      ]
+    },
+    {
+      "set_id": "kof98",
+      "software": "kof98",
+      "display_name": "The King of Fighters '98 - The Slugfest / King of Fighters '98 - Dream Match Never Ends (NGM-2420)",
+      "profile": "generic",
+      "declaration": "kof98",
+      "c_table": "selected_kof98_sources",
+      "transforms": [
+        {
+          "role": "program",
+          "transform": "kof98_prot"
+        }
+      ]
+    },
+    {
+      "set_id": "magdrop3",
+      "software": "magdrop3",
+      "display_name": "Magical Drop III",
+      "profile": "generic",
+      "declaration": "magdrop3",
+      "c_table": "selected_magdrop3_sources"
+    },
+    {
+      "set_id": "mslug",
+      "software": "mslug",
+      "display_name": "Metal Slug - Super Vehicle-001",
+      "profile": "generic",
+      "declaration": "mslug",
+      "c_table": "selected_mslug_sources"
+    },
+    {
+      "set_id": "pulstar",
+      "software": "pulstar",
+      "display_name": "Pulstar",
+      "profile": "generic",
+      "declaration": "pulstar",
+      "c_table": "selected_pulstar_sources"
+    },
+    {
+      "set_id": "samsho2",
+      "software": "samsho2",
+      "display_name": "Samurai Shodown II / Shin Samurai Spirits - Haohmaru Jigokuhen (NGM-063 ~ NGH-063)",
+      "profile": "generic",
+      "declaration": "samsho2",
+      "c_table": "selected_samsho2_sources"
+    },
+    {
+      "set_id": "shocktr2",
+      "software": "shocktr2",
+      "display_name": "Shock Troopers - 2nd Squad",
+      "profile": "generic",
+      "declaration": "shocktr2",
+      "c_table": "selected_shocktr2_sources"
+    },
+    {
+      "set_id": "turfmast",
+      "software": "turfmast",
+      "display_name": "Neo Turf Masters / Big Tournament Golf",
+      "profile": "generic",
+      "declaration": "turfmast",
+      "c_table": "selected_turfmast_sources"
+    },
+    {
+      "set_id": "garou",
+      "software": "garou",
+      "display_name": "Garou - Mark of the Wolves (NGM-2530)",
+      "profile": "generic",
+      "declaration": "garou",
+      "c_table": "selected_garou_sources",
+      "transforms": [
+        {
+          "role": "program",
+          "transform": "sma_prot"
+        },
+        {
+          "role": "sprites",
+          "transform": "cmc42_gfx",
+          "key": 6
+        },
+        {
+          "role": "fixed",
+          "source_role": "sprites",
+          "transform": "sfix_generate_512k",
+          "size": 524288
+        }
+      ]
+    },
+    {
+      "set_id": "lbowling",
+      "software": "lbowling",
+      "display_name": "League Bowling (NGM-019 ~ NGH-019)",
+      "profile": "generic",
+      "declaration": "lbowling",
+      "c_table": "selected_lbowling_sources"
+    },
+    {
+      "set_id": "mslug3",
+      "software": "mslug3",
+      "display_name": "Metal Slug 3 (NGM-2560)",
+      "profile": "generic",
+      "declaration": "mslug3",
+      "c_table": "selected_mslug3_sources",
+      "transforms": [
+        {
+          "role": "program",
+          "transform": "sma_prot"
+        },
+        {
+          "role": "sprites",
+          "transform": "cmc42_gfx",
+          "key": 173
+        },
+        {
+          "role": "fixed",
+          "source_role": "sprites",
+          "transform": "sfix_generate_512k",
+          "size": 524288
+        }
+      ]
+    },
+    {
+      "set_id": "sengoku3",
+      "software": "sengoku3",
+      "display_name": "Sengoku 3 / Sengoku Densho 2001 (set 1)",
+      "profile": "generic",
+      "declaration": "sengoku3",
+      "c_table": "selected_sengoku3_sources",
+      "transforms": [
+        {
+          "role": "sprites",
+          "transform": "cmc42_gfx",
+          "key": 254
+        },
+        {
+          "role": "fixed",
+          "source_role": "sprites",
+          "transform": "sfix_generate",
+          "size": 131072
+        }
+      ]
     }
   ]
 }

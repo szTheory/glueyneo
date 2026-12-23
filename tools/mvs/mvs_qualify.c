@@ -20,8 +20,13 @@
 #define HEADER_BYTES 16u
 #define REGION_HEADER_BYTES 12u
 #define MAX_PROFILE_MEDIA_BYTES \
-    (GN_MVS_LB2_MAX_MEDIA_BYTES > GN_MVS_MAX_MEDIA_BYTES ? \
-         GN_MVS_LB2_MAX_MEDIA_BYTES : GN_MVS_MAX_MEDIA_BYTES)
+    (GN_MVS_GENERIC_MAX_MEDIA_BYTES > GN_MVS_LB2_MAX_MEDIA_BYTES \
+         ? (GN_MVS_GENERIC_MAX_MEDIA_BYTES > GN_MVS_MAX_MEDIA_BYTES \
+                ? GN_MVS_GENERIC_MAX_MEDIA_BYTES : GN_MVS_MAX_MEDIA_BYTES) \
+         : (GN_MVS_LB2_MAX_MEDIA_BYTES > GN_MVS_MAX_MEDIA_BYTES \
+                ? GN_MVS_LB2_MAX_MEDIA_BYTES : GN_MVS_MAX_MEDIA_BYTES))
+_Static_assert(MAX_PROFILE_MEDIA_BYTES >= GN_MVS_GENERIC_MAX_MEDIA_BYTES,
+               "qualifier ceiling must cover the generic media ceiling");
 #define MAX_BUNDLE_BYTES (MAX_PROFILE_MEDIA_BYTES + HEADER_BYTES + \
                           GN_MVS_V3_MAX_REGIONS * REGION_HEADER_BYTES)
 #define MAX_RUN_CHUNKS 256u
@@ -350,23 +355,40 @@ static int write_private_ppm(const char *path, const uint32_t *pixels,
     return ok;
 }
 
-static int render_local_frame(const gn_instance *instance,
-                              const char *frame_output_path) {
+/* A render limitation is a profile outcome, not a host fault. The token is
+ * derived from the native status so a 512 KiB-fixed set is reported as a
+ * video gap while every other render failure keeps native_video_unavailable. */
+static const char *video_status_token(gn_status status) {
+    return status == GN_STATUS_UNSUPPORTED_PROFILE
+        ? "native_video_unsupported" : "native_video_unavailable";
+}
+
+static int print_video_failure(gn_status status) {
+    printf("{\"status\":\"%s\"}\n", video_status_token(status));
+    return 1;
+}
+
+static gn_status render_local_frame(const gn_instance *instance,
+                                    const char *frame_output_path) {
     /* The attract checkpoint is a CPU/protocol result. Optional rendering can
      * fail on an unimplemented video feature, but a caller that requested no
      * pixels must not have that unrelated failure replace the checkpoint. */
-    if (frame_output_path == NULL) return 1;
+    if (frame_output_path == NULL) return GN_STATUS_OK;
     const size_t pixel_count = (size_t)320u * (size_t)224u;
     uint32_t *pixels = (uint32_t *)malloc(pixel_count * sizeof(*pixels));
-    if (pixels == NULL) return 0;
+    if (pixels == NULL) return GN_STATUS_OUT_OF_MEMORY;
     size_t produced = 0u;
     const gn_status status = gn_private_mvs_render_frame(
         instance, 320u, 224u, (size_t)320u * sizeof(*pixels),
         (uint8_t *)pixels, pixel_count * sizeof(*pixels), &produced);
-    const int rendered = status == GN_STATUS_OK && produced == pixel_count &&
+    if (status != GN_STATUS_OK) {
+        free(pixels);
+        return status;
+    }
+    const int written = produced == pixel_count &&
         write_private_ppm(frame_output_path, pixels, produced);
     free(pixels);
-    return rendered;
+    return written != 0 ? GN_STATUS_OK : GN_STATUS_INVALID_STATE;
 }
 
 #if !defined(GN_MVS_QUALIFY_NO_MAIN)
@@ -438,10 +460,13 @@ static int report_attract_start(gn_instance *instance, unsigned chunk,
              * guest-rendered pixels at the fault boundary. Save them only to
              * the caller's validated ignored local path; the guest-fault
              * status remains authoritative and this is not title acceptance. */
-            if (frame_output_path != NULL &&
-                !render_local_frame(instance, frame_output_path)) {
-                puts("{\"status\":\"native_video_unavailable\"}");
-                return -1;
+            if (frame_output_path != NULL) {
+                const gn_status video = render_local_frame(instance,
+                                                           frame_output_path);
+                if (video != GN_STATUS_OK) {
+                    (void)print_video_failure(video);
+                    return -1;
+                }
             }
             print_unsupported_guest_event(instance, &result, 1,
                                           frame_output_path != NULL,
@@ -449,10 +474,13 @@ static int report_attract_start(gn_instance *instance, unsigned chunk,
             return 1;
         }
         if (result.reason == GN_RUN_STOPPED) {
-            if (frame_output_path != NULL &&
-                !render_local_frame(instance, frame_output_path)) {
-                puts("{\"status\":\"native_video_unavailable\"}");
-                return -1;
+            if (frame_output_path != NULL) {
+                const gn_status video = render_local_frame(instance,
+                                                           frame_output_path);
+                if (video != GN_STATUS_OK) {
+                    (void)print_video_failure(video);
+                    return -1;
+                }
             }
             if (frame_output_path != NULL)
                 printf("{\"status\":\"guest_stopped\",\"guest_executed\":true,"
@@ -468,8 +496,9 @@ static int report_attract_start(gn_instance *instance, unsigned chunk,
             return 1;
         }
     }
-    if (!render_local_frame(instance, frame_output_path)) {
-        puts("{\"status\":\"native_video_unavailable\"}");
+    const gn_status final_video = render_local_frame(instance, frame_output_path);
+    if (final_video != GN_STATUS_OK) {
+        (void)print_video_failure(final_video);
         return -1;
     }
     print_attract_start(chunk, &verdict, video_advance_frames,
@@ -533,8 +562,9 @@ static int scripted_frame_failure(const gn_instance *instance,
         return 1;
     }
     if (result->reason == GN_RUN_FAULT) {
-        if (!render_local_frame(instance, frame_output_path)) {
-            puts("{\"status\":\"native_video_unavailable\"}");
+        const gn_status video = render_local_frame(instance, frame_output_path);
+        if (video != GN_STATUS_OK) {
+            (void)print_video_failure(video);
             *out_exit_code = 1;
             return 1;
         }
@@ -560,6 +590,27 @@ static void print_active_input_events(const active_schedule *schedule) {
                index == 0u ? "" : ",", schedule->inputs[index].frame,
                schedule->inputs[index].mask);
     putchar(']');
+}
+
+/* One active-scene video-failure object shared by the capture and sound-window
+ * paths so both report the same bounded counters and a status-derived token. */
+static int print_active_video_failure(const active_schedule *schedule,
+                                      int start_observed, uint32_t completed,
+                                      const uint32_t *completed_captures,
+                                      size_t completed_capture_count,
+                                      const char *token) {
+    printf("{\"status\":\"%s\","
+           "\"guest_executed\":true,\"start_observed\":%s,"
+           "\"active_frames_requested\":%u,"
+           "\"active_frames_completed\":%u,"
+           "\"capture_frames_requested\":",
+           token, start_observed != 0 ? "true" : "false",
+           schedule->active_frames, completed);
+    print_active_capture_frames(schedule->captures, schedule->capture_count);
+    printf(",\"capture_frames\":");
+    print_active_capture_frames(completed_captures, completed_capture_count);
+    puts("}");
+    return 1;
 }
 
 static int print_native_failure_object(const gn_mvs_failure *failure);
@@ -699,6 +750,17 @@ static int run_active_frames(gn_instance *instance,
         } else {
             status = gn_mvs_run_frame_budget(instance, &result);
         }
+        if (selected_window != NULL && status == GN_STATUS_UNSUPPORTED_PROFILE) {
+            /* The advance-frame render preflight rejects an unimplemented video
+             * profile before the guest executes. Report the profile limitation
+             * as a video gap, not a host fault. */
+            (void)print_active_video_failure(
+                schedule, start_observed, completed, completed_captures,
+                next_capture, video_status_token(status));
+            (void)active_sound_windows_close(&runtime_schedule);
+            free(pixels);
+            return 1;
+        }
         if (status != GN_STATUS_OK || result.reason == GN_RUN_ERROR) {
             (void)active_sound_windows_close(&runtime_schedule);
             free(pixels);
@@ -785,25 +847,28 @@ static int run_active_frames(gn_instance *instance,
         if (next_capture < schedule->capture_count &&
             schedule->captures[next_capture] == frame) {
             char path[160];
-            const int capture_ok = active_capture_path(schedule, frame, path,
-                                                       sizeof(path)) &&
-                (pixels != NULL ? write_private_ppm(path, pixels, pixel_count)
-                                : render_local_frame(instance, path));
-            if (!capture_ok) {
-                printf("{\"status\":\"native_video_unavailable\","
-                       "\"guest_executed\":true,\"start_observed\":%s,"
-                       "\"active_frames_requested\":%u,"
-                       "\"active_frames_completed\":%u,"
-                       "\"capture_frames_requested\":",
-                       start_observed != 0 ? "true" : "false",
-                       schedule->active_frames, completed);
-                print_active_capture_frames(schedule->captures,
-                                            schedule->capture_count);
-                printf(",\"capture_frames\":");
-                print_active_capture_frames(completed_captures, next_capture);
+            const int path_ok = active_capture_path(schedule, frame, path,
+                                                    sizeof(path));
+            gn_status capture_status = GN_STATUS_OK;
+            if (path_ok) {
+                /* `pixels` is only populated on a frame that advanced inside a
+                 * sound window. A capture outside every window must render the
+                 * live frame instead of reusing a stale or uninitialized
+                 * buffer. */
+                if (selected_window != NULL) {
+                    capture_status = write_private_ppm(path, pixels, pixel_count)
+                        ? GN_STATUS_OK : GN_STATUS_INVALID_STATE;
+                } else {
+                    capture_status = render_local_frame(instance, path);
+                }
+            }
+            if (!path_ok || capture_status != GN_STATUS_OK) {
+                (void)print_active_video_failure(
+                    schedule, start_observed, completed, completed_captures,
+                    next_capture, path_ok ? video_status_token(capture_status)
+                                          : "native_video_unavailable");
                 (void)active_sound_windows_close(&runtime_schedule);
                 free(pixels);
-                puts("}");
                 return 1;
             }
             completed_captures[next_capture] = frame;
@@ -881,8 +946,10 @@ static int run_scripted_start(gn_instance *instance, unsigned attract_chunk,
         if (progress.player_start_with_p1_indication != 0u) {
             if (active != NULL)
                 return run_active_frames(instance, active, 1);
-            if (!render_local_frame(instance, frame_output_path)) {
-                puts("{\"status\":\"native_video_unavailable\"}");
+            const gn_status video = render_local_frame(instance,
+                                                       frame_output_path);
+            if (video != GN_STATUS_OK) {
+                (void)print_video_failure(video);
                 return 1;
             }
             print_scripted_start_indication(attract_chunk, verdict, 1,
@@ -921,8 +988,9 @@ static int run_scripted_start(gn_instance *instance, unsigned attract_chunk,
         puts("}");
         return 0;
     }
-    if (!render_local_frame(instance, frame_output_path)) {
-        puts("{\"status\":\"native_video_unavailable\"}");
+    const gn_status final_video = render_local_frame(instance, frame_output_path);
+    if (final_video != GN_STATUS_OK) {
+        (void)print_video_failure(final_video);
         return 1;
     }
     print_scripted_start_indication(attract_chunk, verdict, 0,

@@ -1,35 +1,56 @@
 {
+  "board_roles": [],
   "display_name": "Europe MVS (Ver. 2)",
+  "fills": [],
   "kind": "bios",
   "members": [
     {
       "crc32": "9036d879",
-      "destination": 0,
       "name": "sp-s2.sp1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 131072,
+          "source_offset": 0,
+          "transform": "word_swap"
+        }
+      ],
       "role": "bios",
       "sha1": "4f5ed7105b7128794654ce82b51723e16e389543",
-      "size": 131072,
-      "transform": "word_swap"
+      "size": 131072
     },
     {
       "crc32": "94416d67",
-      "destination": 0,
       "name": "sm1.sm1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 131072,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
       "role": "audio_bios",
       "sha1": "42f9d7ddd6c0931fd64226a60dc73602b2819dcf",
-      "size": 131072,
-      "transform": "copy"
+      "size": 131072
     },
     {
       "crc32": "5a86cff2",
-      "destination": 0,
       "name": "000-lo.lo",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 131072,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
       "role": "y_zoom",
       "sha1": "5992277debadeb64d1c1c64b0a92d9293eaf7e4a",
-      "size": 131072,
-      "transform": "copy"
+      "size": 131072
     }
   ],
+  "optional_members": [],
   "profile": "shared",
   "provenance": {
     "declaration": "NEOGEO_BIOS / NEO_BIOS_AUDIO_128K / ROM_Y_ZOOM",
@@ -60,7 +81,13 @@
       "size": 131072
     }
   ],
-  "schema": "mvs-set-manifest/v1",
-  "schema_version": 1,
-  "set_id": "europe-mvs-v2"
+  "schema": "mvs-set-manifest/v3",
+  "schema_version": 3,
+  "set_id": "europe-mvs-v2",
+  "system_bios": {
+    "display_name": "Europe MVS (Ver. 2)",
+    "id": "euro",
+    "index": 0
+  },
+  "transforms": []
 }

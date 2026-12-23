@@ -2042,33 +2042,6 @@ static void clr_byte_indexed_reserved_extension_stays_unsupported(void) {
     TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
 }
 
-/* Unobserved neighbors of CLR.B (d16,An) must stay unsupported. */
-static void clr_neighbors_stay_unsupported(void) {
-    static const struct {
-        uint8_t program[4];
-        const char *name;
-    } neighbors[] = {
-        {{0x42, 0x38, 0x00, 0x00}, "CLR.B (xxx).W"},
-        {{0x42, 0x25, 0x00, 0x00}, "CLR.B -(A5)"},
-        {{0x42, 0x1d, 0x00, 0x00}, "CLR.B (A5)+"},
-    };
-    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
-        memset(&memory, 0, sizeof(memory));
-        create_cpu();
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 4u));
-        owned_cpu_state state;
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
-        state.address_registers[5] = UINT32_C(0x1f0);
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
-        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
-        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
-                                  neighbors[index].name);
-        TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, memory.write_attempts, neighbors[index].name);
-        owned_cpu_destroy(cpu);
-        cpu = NULL;
-    }
-}
-
 /* Guest-observed encoding (05-02 task 2): TST.B Dn. */
 static void tst_byte_data_register_updates_flags_for_all_registers(void) {
     static const uint8_t operand_bytes[3] = {0u, UINT8_C(0x80), 1u};
@@ -27250,26 +27223,6 @@ static void clr_byte_absolute_long_reads_then_clears_in_20_cycles(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
 }
 
-static void clr_byte_absolute_long_neighbors_stay_unsupported(void) {
-    static const struct {
-        uint8_t program[6];
-        const char *name;
-    } neighbors[] = {
-        {{0x42, 0x38, 0x01, 0xe0, 0x00, 0x00}, "CLR.B (xxx).W"},
-    };
-    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
-        memset(&memory, 0, sizeof(memory));
-        create_cpu();
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 6u));
-        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
-        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
-                                  neighbors[index].name);
-        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
-        owned_cpu_destroy(cpu);
-        cpu = NULL;
-    }
-}
-
 static void move_byte_data_register_to_address_indirect_writes_one_byte(void) {
     create_cpu();
     const uint8_t program[] = {0x18, 0x83}; /* MOVE.B D3,(A4) */
@@ -31020,9 +30973,13 @@ static void move_word_address_register_to_data_register_preserves_upper_word(voi
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xabcd8001), observation.data_registers[4]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), observation.sr);
 
-    const uint8_t unsupported_memory_destination[] = {0x30u, 0xc8u};
+    /* The seven data-alterable memory destinations are now admitted by the
+     * completed word An-to-memory family. A PC-relative destination remains an
+     * invalid MOVE destination and stays closed. */
+    const uint8_t unsupported_pc_relative_destination[] = {0x35u, 0xc8u};
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
-        unsupported_memory_destination, sizeof(unsupported_memory_destination)));
+        unsupported_pc_relative_destination,
+        sizeof(unsupported_pc_relative_destination)));
     result = owned_cpu_run(cpu, UINT64_C(4));
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
 }
@@ -36017,7 +35974,9 @@ static void move_word_pc_indexed_source_to_absolute_long_uses_26_cycles(void) {
  * byte size, PC displacement, absolute-short destination, indirect and
  * displacement destinations, and a non-brief/full-format source extension.
  * Each returns OWNED_CPU_UNSUPPORTED_OPCODE with zero cycles, instructions and
- * writes and unchanged PC/SR/registers. */
+ * writes and unchanged PC/SR/registers. The d16(An) destination (0x317B) moved
+ * into the admitted move_pc_indexed_to_displacement family and is covered by
+ * the family tests, so it is no longer a neighbor here. */
 static void move_word_pc_indexed_source_to_absolute_long_neighbors_stay_unsupported(void) {
     static const uint8_t byte_pc_indexed_to_absolute_long[] = {
         0x13u, 0xfbu, 0x00u, 0x06u, 0x00u, 0x00u, 0x02u, 0x00u
@@ -36030,9 +35989,6 @@ static void move_word_pc_indexed_source_to_absolute_long_neighbors_stay_unsuppor
     };
     static const uint8_t pc_indexed_to_address_indirect[] = {
         0x30u, 0xbbu, 0x00u, 0x06u
-    };
-    static const uint8_t pc_indexed_to_displacement[] = {
-        0x31u, 0x7bu, 0x00u, 0x06u, 0x00u, 0x10u
     };
     static const uint8_t pc_indexed_nonbrief_extension[] = {
         0x33u, 0xfbu, 0x01u, 0x06u, 0x00u, 0x00u, 0x02u, 0x00u
@@ -36048,8 +36004,6 @@ static void move_word_pc_indexed_source_to_absolute_long_neighbors_stay_unsuppor
     assert_unobserved_encoding_has_no_side_effect(
         pc_indexed_to_address_indirect,
         sizeof(pc_indexed_to_address_indirect));
-    assert_unobserved_encoding_has_no_side_effect(
-        pc_indexed_to_displacement, sizeof(pc_indexed_to_displacement));
     assert_unobserved_encoding_has_no_side_effect_after_fetches(
         pc_indexed_nonbrief_extension,
         sizeof(pc_indexed_nonbrief_extension), 2u);
@@ -37072,6 +37026,71 @@ static void move_word_address_register_to_indexed_memory_uses_14_cycles(void) {
     }
 }
 
+/* 0x33C9 is MOVE.W A1,(xxx).L: size word, source mode 001/register 001
+ * (An-direct A1), destination mode 111/register 001 (absolute long). It is not
+ * MOVE.W (A1),(xxx).L, which is 0x33D1 and belongs to the memory-to-memory
+ * family. UM Rev. 9.1 Table 8-2 p. 8-2 gives 16(3/1): opcode plus two
+ * absolute-long extension reads, one word write. */
+static void move_word_address_register_to_absolute_long_uses_16_cycles(void) {
+    const uint16_t opcode = UINT16_C(0x33c9);
+    const uint16_t address_high = UINT16_C(0x0000);
+    const uint16_t address_low = UINT16_C(0x02a4);
+    uint8_t program[6];
+    size_t length = 0u;
+    emit_word(program, &length, opcode);
+    emit_word(program, &length, address_high);
+    emit_word(program, &length, address_low);
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[1] = UINT32_C(0xdeadbeef);
+    before.address_registers[7] = UINT32_C(0x00001e00);
+    before.ssp = before.address_registers[7];
+    before.usp = UINT32_C(0x000001d0);
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+    const uint16_t source_word = (uint16_t)before.address_registers[1];
+    const size_t reads_before = memory.reads;
+    const size_t writes_before = memory.write_attempts;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+        "0x33C9 must decode as MOVE.W A1,(xxx).L");
+    TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 3u, memory.reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                            memory.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                            memory.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
+                            memory.read_addresses[reads_before + 2u]);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_UINT(writes_before + 1u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x2a4),
+                            memory.write_addresses[writes_before]);
+    TEST_ASSERT_EQUAL_HEX16(source_word,
+                            memory.write_values[writes_before]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0xbeef), source_word);
+
+    owned_cpu_state after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), after.sr); /* X kept; N set. */
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+    TEST_ASSERT_EQUAL_HEX32(before.usp, after.usp);
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                after.address_registers[reg]);
+        TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                after.data_registers[reg]);
+    }
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
 /* MOVE.W An,(Am) copies only the source low word, updates N/Z/V/C like MOVE,
  * preserves X, and uses the direct-indirect 8(1/1) timing row. */
 static void move_word_address_register_to_address_indirect_covers_all_pairs_in_8_cycles(void) {
@@ -37225,13 +37244,17 @@ static void move_word_address_register_to_address_indirect_odd_destination_enter
 }
 
 static void move_word_address_register_unadmitted_destination_eas_stay_unsupported(void) {
+    /* The seven data-alterable destinations are now admitted. These genuine
+     * neighbors stay closed: the illegal byte An-direct source, the invalid
+     * MOVE.B An,d16(Am) form, a PC-relative destination (mode 7/register 2),
+     * and an immediate destination (mode 7/register 4). */
     static const uint8_t unsupported[][4] = {
-        {UINT8_C(0x30), UINT8_C(0xc8), 0u, 0u}, /* MOVE.W An,(Am)+ */
-        {UINT8_C(0x31), UINT8_C(0x08), 0u, 0u}, /* MOVE.W An,-(Am) */
-        {UINT8_C(0x31), UINT8_C(0xc8), 0u, 0u}, /* MOVE.W An,(xxx).W */
         {UINT8_C(0x11), UINT8_C(0x48), 0u, 0u}, /* invalid MOVE.B An,d16(Am) */
+        {UINT8_C(0x13), UINT8_C(0xc9), 0u, 0u}, /* MOVE.B A1,(xxx).L */
+        {UINT8_C(0x35), UINT8_C(0xc8), 0u, 0u}, /* MOVE.W An,(d16,PC) */
+        {UINT8_C(0x39), UINT8_C(0xc8), 0u, 0u}, /* MOVE.W An,#imm */
     };
-    static const size_t lengths[] = {2u, 2u, 4u, 4u};
+    static const size_t lengths[] = {4u, 6u, 4u, 4u};
 
     for (size_t index = 0u; index < sizeof(lengths) / sizeof(lengths[0]);
          ++index) {
@@ -41099,14 +41122,6 @@ static void clr_long_absolute_long_odd_address_takes_vector_three_before_operand
         TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1e1), memory.write_addresses[i]);
     owned_cpu_destroy(cpu);
     cpu = NULL;
-}
-
-static void clr_long_postincrement_neighbors_stay_unsupported(void) {
-    static const uint8_t programs[][2] = {
-        {0x42u, 0x18u}, /* CLR.B (A0)+ */
-    };
-    for (size_t i = 0u; i < sizeof(programs) / sizeof(programs[0]); ++i)
-        assert_unobserved_encoding_has_no_side_effect(programs[i], 2u);
 }
 
 static void clr_word_address_index_reads_then_clears_for_register_and_index_sizes(void) {
@@ -45068,7 +45083,6 @@ static void btst_and_dynamic_bit_modify_unimplemented_neighbors_stay_unsupported
         {{0x03u, 0x7au, 0x00u, 0x00u}, 4u, 1u, "BCHG D1,(d16,PC)"},
         {{0x03u, 0xb0u, 0x01u, 0x00u}, 4u, 2u, "BCLR D1,full-format indexed"},
         {{0x08u, 0x7au, 0x00u, 0x00u, 0x00u, 0x00u}, 6u, 1u, "BCHG #0,(d16,PC)"},
-        {{0x08u, 0x40u, 0x00u, 0x00u}, 4u, 1u, "BCHG #0,D0"},
         {{0x01u, 0x08u, 0x00u, 0x00u}, 4u, 1u, "MOVEP.W d16(A0),D0"},
     };
 
@@ -45252,6 +45266,9 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[2],
                         "move_word_address_register_to_indexed_memory_uses_14_cycles") == 0)
             RUN_TEST(move_word_address_register_to_indexed_memory_uses_14_cycles);
+        else if (strcmp(argv[2],
+                        "move_word_address_register_to_absolute_long_uses_16_cycles") == 0)
+            RUN_TEST(move_word_address_register_to_absolute_long_uses_16_cycles);
         else if (strcmp(argv[2],
                         "move_word_address_register_to_address_indirect_covers_all_pairs_in_8_cycles") == 0)
             RUN_TEST(move_word_address_register_to_address_indirect_covers_all_pairs_in_8_cycles);
@@ -45470,7 +45487,6 @@ int main(int argc, char **argv) {
     RUN_TEST(clr_long_postincrement_odd_address_commits_before_vector_three);
     RUN_TEST(clr_long_predecrement_odd_address_commits_before_vector_three);
     RUN_TEST(clr_long_absolute_long_odd_address_takes_vector_three_before_operand_access);
-    RUN_TEST(clr_long_postincrement_neighbors_stay_unsupported);
     RUN_TEST(clr_long_missing_data_alterable_forms_follow_mc68000_ea_contract);
     RUN_TEST(clr_long_address_indirect_reads_then_clears_for_all_registers);
     RUN_TEST(clr_long_address_indirect_odd_address_enters_vector_three);
@@ -45618,7 +45634,6 @@ int main(int argc, char **argv) {
     RUN_TEST(clr_byte_address_indirect_reads_then_clears_for_all_registers);
     RUN_TEST(clr_byte_indexed_reads_then_clears_for_all_base_registers);
     RUN_TEST(clr_byte_indexed_reserved_extension_stays_unsupported);
-    RUN_TEST(clr_neighbors_stay_unsupported);
     RUN_TEST(move_word_address_index_to_data_register_covers_registers_and_index_sizes);
     RUN_TEST(move_word_address_index_aliases_base_register_without_scaling);
     RUN_TEST(move_word_address_index_odd_address_takes_vector_three_before_operand_read);
@@ -46139,7 +46154,6 @@ int main(int argc, char **argv) {
     RUN_TEST(move_long_immediate_to_predecrement_fault_and_counter_boundaries);
     RUN_TEST(move_long_immediate_to_address_indirect_neighbors_stay_unsupported);
     RUN_TEST(clr_byte_absolute_long_reads_then_clears_in_20_cycles);
-    RUN_TEST(clr_byte_absolute_long_neighbors_stay_unsupported);
     RUN_TEST(move_word_address_register_to_data_register_preserves_upper_word);
     RUN_TEST(jmp_pc_displacement_uses_extension_word_base_and_10_cycles);
     RUN_TEST(jmp_absolute_short_sign_extends_target_in_10_cycles);
@@ -46221,6 +46235,7 @@ int main(int argc, char **argv) {
     RUN_TEST(move_word_data_register_to_displacement_memory_uses_12_cycles);
     RUN_TEST(move_word_address_register_to_displacement_memory_uses_12_cycles);
     RUN_TEST(move_word_address_register_to_indexed_memory_uses_14_cycles);
+    RUN_TEST(move_word_address_register_to_absolute_long_uses_16_cycles);
     RUN_TEST(move_word_address_register_unadmitted_destination_eas_stay_unsupported);
     RUN_TEST(move_word_address_register_to_indexed_memory_rejects_full_format);
     RUN_TEST(move_word_data_register_to_address_indirect_uses_8_cycles);

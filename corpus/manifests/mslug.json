@@ -1,0 +1,201 @@
+{
+  "bios_ref": "europe-mvs-v2",
+  "board_roles": [],
+  "display_name": "Metal Slug - Super Vehicle-001",
+  "fills": [],
+  "kind": "set",
+  "members": [
+    {
+      "crc32": "08d8daa5",
+      "name": "201-p1.p1",
+      "placements": [
+        {
+          "destination": 1048576,
+          "size": 1048576,
+          "source_offset": 0,
+          "transform": "word_swap"
+        },
+        {
+          "destination": 0,
+          "size": 1048576,
+          "source_offset": 1048576,
+          "transform": "word_swap"
+        }
+      ],
+      "role": "program",
+      "sha1": "b888993dbb7e9f0a28a01d7d2e1da00ef9cf6f38",
+      "size": 2097152
+    },
+    {
+      "crc32": "2f55958d",
+      "name": "201-s1.s1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 131072,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "fixed",
+      "sha1": "550b53628daec9f1e1e11a398854092d90f9505a",
+      "size": 131072
+    },
+    {
+      "crc32": "c28b3253",
+      "name": "201-m1.m1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 131072,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "audio_program",
+      "sha1": "fd75bd15aed30266a8b3775f276f997af57d1c06",
+      "size": 131072
+    },
+    {
+      "crc32": "23d22ed1",
+      "name": "201-v1.v1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "samples",
+      "sha1": "cd076928468ad6bcc5f19f88cb843ecb5e660681",
+      "size": 4194304
+    },
+    {
+      "crc32": "472cf9db",
+      "name": "201-v2.v2",
+      "placements": [
+        {
+          "destination": 4194304,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "samples",
+      "sha1": "5f79ea9286d22ed208128f9c31ca75552ce08b57",
+      "size": 4194304
+    },
+    {
+      "crc32": "72813676",
+      "name": "201-c1.c1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "7b045d1a48980cb1a140699011cb1a3d4acdc4d1",
+      "size": 4194304
+    },
+    {
+      "crc32": "96f62574",
+      "name": "201-c2.c2",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "cb7254b885989223bba597b8ff0972dfa5957816",
+      "size": 4194304
+    },
+    {
+      "crc32": "5121456a",
+      "name": "201-c3.c3",
+      "placements": [
+        {
+          "destination": 8388608,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "0a7a27d603d1bb2520b5570ebf5b34a106e255a6",
+      "size": 4194304
+    },
+    {
+      "crc32": "f4ad59a3",
+      "name": "201-c4.c4",
+      "placements": [
+        {
+          "destination": 8388608,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "4e94fda8ee63abf0f92afe08060a488546e5c280",
+      "size": 4194304
+    }
+  ],
+  "optional_members": [],
+  "profile": "generic",
+  "provenance": {
+    "declaration": "mslug",
+    "declaration_file": "src/mame/snk/neogeo.cpp",
+    "declaration_file_bytes": 795545,
+    "declaration_file_sha256": "77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97",
+    "hash_file": "hash/neogeo.xml",
+    "hash_file_bytes": 861653,
+    "hash_file_sha256": "7a5336c9d4f337f2cc41a1171ac2a5fa9464662e59b2c1d1133bdbc27fe42402",
+    "licenses": [
+      "CC0-1.0 (hash/neogeo.xml)",
+      "BSD-3-Clause (src/mame/snk/neogeo.cpp)"
+    ],
+    "revision": "31e52312c59e4d60d70235118bcbccd220f5232e",
+    "source": "mame"
+  },
+  "regions": [
+    {
+      "role": "program",
+      "size": 2097152
+    },
+    {
+      "role": "fixed",
+      "size": 131072
+    },
+    {
+      "role": "audio_program",
+      "size": 131072
+    },
+    {
+      "role": "samples",
+      "size": 8388608
+    },
+    {
+      "role": "sprites",
+      "size": 16777216
+    },
+    {
+      "role": "audio_bios",
+      "size": 131072
+    },
+    {
+      "role": "y_zoom",
+      "size": 131072
+    }
+  ],
+  "schema": "mvs-set-manifest/v3",
+  "schema_version": 3,
+  "set_id": "mslug",
+  "transforms": []
+}

@@ -128,6 +128,11 @@ class PublicContentTests(unittest.TestCase):
         self.assertIn(".github/workflows", content.REPOSITORY_PATHS)
         self.assertIn("release-please-config.json", content.REPOSITORY_PATHS)
         self.assertNotIn(".github/workflows", content.SOURCE_PATHS)
+        # The pinned SingleStepTests fixture is publication-scanned but never a
+        # release-archive input or runtime dependency.
+        self.assertIn("third_party/singlestep-m68000", content.REPOSITORY_PATHS)
+        self.assertNotIn("third_party/singlestep-m68000", content.SOURCE_PATHS)
+        self.assertNotIn("third_party/singlestep-m68000", release.SOURCE_PATHS)
 
     def test_corpus_paths_are_public_and_release_registered(self) -> None:
         public = (
@@ -1057,6 +1062,26 @@ class PublicContentTests(unittest.TestCase):
                 self.assertEqual(caught.exception.reason, reason)
             finally:
                 archive.unlink(missing_ok=True)
+
+    def test_archive_rights_gate_allows_a_declared_test_only_item_to_be_absent(self) -> None:
+        inventory = content.load_rights_inventory(ROOT)
+        test_only = [item for item in inventory["items"]
+                     if item["path"].startswith("third_party/singlestep-m68000/")]
+        self.assertTrue(test_only, "expected the test-only fixture inventory rows")
+        shipped = [(item["path"], (ROOT / item["path"]).read_bytes())
+                   for item in inventory["items"] if item not in test_only]
+        shipped.append(("LICENSE", (ROOT / "LICENSE").read_bytes()))
+        archive = Path(tempfile.mkstemp(suffix=".tar.gz")[1])
+        try:
+            with tarfile.open(archive, "w:gz") as stream:
+                for name, body in shipped:
+                    item = tarfile.TarInfo(name)
+                    item.size = len(body)
+                    stream.addfile(item, io.BytesIO(body))
+            report = content.scan_archive(archive)
+            self.assertTrue(report["rights"]["passed"])
+        finally:
+            archive.unlink(missing_ok=True)
 
     def test_repository_inventory_matches_recorded_fixture_and_dependency_bytes(self) -> None:
         result = content.validate_repository_inventory(ROOT)

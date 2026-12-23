@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "scope": "These exclusions cover only text that names a prohibited timing source in order to reject it or as superseded provenance. Every record names the Section 8 value in force and the correction or differential that justifies keeping the mention; an occurrence without an exact record fails the audit.",
+  "exclusions": [
+    {
+      "document": "tests/owned_cpu/ORACLE.md",
+      "row": "ADDA.{W,L} Dm/Am,An (selected-guest direct-register family)",
+      "token": "68010",
+      "reason": "The row states the Section 8 Table 8-4 value of 8(1/0) for both direct widths and records that the Chapter 9 later-processor table must not be used; the mention rejects the later-processor number."
+    },
+    {
+      "document": "tests/owned_cpu/ORACLE.md",
+      "row": "MOVE.W SR,Dn (reached bounded route)",
+      "token": "68010",
+      "reason": "The row states the Section 8 Table 8-12 value of 6(1/0) and cites UM section 6.3.7 only to record that the privilege restriction belongs to the later processor; the MC68000 path is not privileged."
+    },
+    {
+      "document": "tests/owned_cpu/ORACLE.md",
+      "row": "MOVE SR,-(An) (plan 05-02 task 2, guest-demanded)",
+      "token": "68010",
+      "reason": "The row states the Section 8 Table 8-12 plus Table 8-1 total of 14 clocks and cites UM section 6.3.7 only to record that MOVE from SR is privileged on the later processor, not the MC68000."
+    },
+    {
+      "document": "tests/owned_cpu/ORACLE.md",
+      "row": "MOVEM.{W,L} <list>,<ea> / <ea>,<list> (plan 05-03, guest-observed)",
+      "token": "68010",
+      "reason": "The row states the Chapter 8 Table 8-10 totals and records that an apparent 24+8n value seen during review came from the later-processor Chapter 9 table and is not used."
+    },
+    {
+      "document": "tests/owned_cpu/ORACLE.md",
+      "row": "ORI.L #imm,Dn (Phase 13 Neo Bomberman route)",
+      "token": "68010",
+      "reason": "The row states the Section 8 Table 8-5 MC68000 value of 16(3/0) and records that the pinned Musashi differential 14-clock column is the later processor's number; the mention rejects that column."
+    },
+    {
+      "document": "tests/owned_cpu/ORACLE.md",
+      "row": "EORI.L #imm,Dn (Phase 14 The Last Blade boot window, PC 0x4A44E, opcode 0x0a80)",
+      "token": "68010",
+      "reason": "The row states the Section 8 Table 8-5 MC68000 value of 16(3/0) and records that the pinned Musashi differential 14-clock column is the later processor's number; the mention rejects that column."
+    },
+    {
+      "document": "experiments/owned_cpu/SUBSET.md",
+      "row": "MOVE.W SR,Dn",
+      "token": "68010",
+      "reason": "The row states the Section 8 Table 8-12 value of 6(1/0) and cites UM section 6.3.7 only to record that the privilege restriction belongs to the later processor; the MC68000 form is legal in user mode."
+    },
+    {
+      "document": "experiments/owned_cpu/SUBSET.md",
+      "row": "MOVE SR,-(An)",
+      "token": "68010",
+      "reason": "The row states the Section 8 Table 8-12 plus Table 8-1 total of 14 clocks and cites UM section 6.3.7 only to record that the privilege restriction belongs to the later processor, not the MC68000."
+    },
+    {
+      "document": "experiments/owned_cpu/SUBSET.md",
+      "row": "ORI.L #imm,Dn",
+      "token": "68010",
+      "reason": "The row states the Section 8 Table 8-5 MC68000 value of 16(3/0) and records that the pinned Musashi differential 14-clock column is the later processor's number; the mention rejects that column."
+    },
+    {
+      "document": "experiments/owned_cpu/SUBSET.md",
+      "row": "EORI.L #imm,Dn",
+      "token": "68010",
+      "reason": "The row states the Section 8 Table 8-5 MC68000 value of 16(3/0) and records that the pinned Musashi differential 14-clock column is the later processor's number; the mention rejects that column."
+    }
+  ]
+}

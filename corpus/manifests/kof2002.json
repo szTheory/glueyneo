@@ -1,0 +1,286 @@
+{
+  "annotations": {
+    "audio_protection": "k2k2-deferred"
+  },
+  "bios_ref": "europe-mvs-v2",
+  "board_roles": [],
+  "display_name": "The King of Fighters 2002 (NGM-2650 ~ NGH-2650)",
+  "fills": [
+    {
+      "role": "fixed",
+      "size": 131072,
+      "value": 0
+    }
+  ],
+  "kind": "set",
+  "members": [
+    {
+      "crc32": "9ede7323",
+      "name": "265-p1.p1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 1048576,
+          "source_offset": 0,
+          "transform": "word_swap"
+        }
+      ],
+      "role": "program",
+      "sha1": "ad9d45498777fda9fa58e75781f48e09aee705a6",
+      "size": 1048576
+    },
+    {
+      "crc32": "327266b8",
+      "name": "265-p2.sp2",
+      "placements": [
+        {
+          "destination": 1048576,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "word_swap"
+        }
+      ],
+      "role": "program",
+      "sha1": "98f445cc0a94f8744d74bca71cb420277622b034",
+      "size": 4194304
+    },
+    {
+      "crc32": "85aaa632",
+      "name": "265-m1.m1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 131072,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "audio_program",
+      "sha1": "744fba4ca3bc3a5873838af886efb97a8a316104",
+      "size": 131072
+    },
+    {
+      "crc32": "15e8f3f5",
+      "name": "265-v1.v1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "samples",
+      "sha1": "7c9e6426b9fa6db0158baa17a6485ffce057d889",
+      "size": 8388608
+    },
+    {
+      "crc32": "da41d6f9",
+      "name": "265-v2.v2",
+      "placements": [
+        {
+          "destination": 8388608,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "samples",
+      "sha1": "a43021f1e58947dcbe3c8ca5283b20b649f0409d",
+      "size": 8388608
+    },
+    {
+      "crc32": "2b65a656",
+      "name": "265-c1.c1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "9c46d8cf5b1ef322db442ac6a9b9406ab49206c5",
+      "size": 8388608
+    },
+    {
+      "crc32": "adf18983",
+      "name": "265-c2.c2",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "150cd4a5e51e9df88688469d2ea7675c2cf3658a",
+      "size": 8388608
+    },
+    {
+      "crc32": "875e9fd7",
+      "name": "265-c3.c3",
+      "placements": [
+        {
+          "destination": 16777216,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "28f52d56192d48bbc5dc3c97abf456bd34a58cbd",
+      "size": 8388608
+    },
+    {
+      "crc32": "2da13947",
+      "name": "265-c4.c4",
+      "placements": [
+        {
+          "destination": 16777216,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "f8d79ec2c236aa3d3648a4f715676899602122c1",
+      "size": 8388608
+    },
+    {
+      "crc32": "61bd165d",
+      "name": "265-c5.c5",
+      "placements": [
+        {
+          "destination": 33554432,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "b3424db84bc683d858fb635bc42728f9cdd89caf",
+      "size": 8388608
+    },
+    {
+      "crc32": "03fdd1eb",
+      "name": "265-c6.c6",
+      "placements": [
+        {
+          "destination": 33554432,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "6155c7e802062f4eafa27e414c4e73ee59b868bf",
+      "size": 8388608
+    },
+    {
+      "crc32": "1a2749d8",
+      "name": "265-c7.c7",
+      "placements": [
+        {
+          "destination": 50331648,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "af7d9ec1d576209826fa568f676bbff92f6d6ddd",
+      "size": 8388608
+    },
+    {
+      "crc32": "ab0bb549",
+      "name": "265-c8.c8",
+      "placements": [
+        {
+          "destination": 50331648,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "d23afb60b7f831f7d4a98ad3c4a00ee19877a1ce",
+      "size": 8388608
+    }
+  ],
+  "optional_members": [],
+  "profile": "generic",
+  "provenance": {
+    "declaration": "kof2002",
+    "declaration_file": "src/mame/snk/neogeo.cpp",
+    "declaration_file_bytes": 795545,
+    "declaration_file_sha256": "77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97",
+    "hash_file": "hash/neogeo.xml",
+    "hash_file_bytes": 861653,
+    "hash_file_sha256": "7a5336c9d4f337f2cc41a1171ac2a5fa9464662e59b2c1d1133bdbc27fe42402",
+    "licenses": [
+      "CC0-1.0 (hash/neogeo.xml)",
+      "BSD-3-Clause (src/mame/snk/neogeo.cpp)"
+    ],
+    "revision": "31e52312c59e4d60d70235118bcbccd220f5232e",
+    "source": "mame"
+  },
+  "regions": [
+    {
+      "role": "program",
+      "size": 5242880
+    },
+    {
+      "role": "fixed",
+      "size": 131072
+    },
+    {
+      "role": "audio_program",
+      "size": 131072
+    },
+    {
+      "role": "samples",
+      "size": 16777216
+    },
+    {
+      "role": "sprites",
+      "size": 67108864
+    },
+    {
+      "role": "audio_bios",
+      "size": 131072
+    },
+    {
+      "role": "y_zoom",
+      "size": 131072
+    }
+  ],
+  "schema": "mvs-set-manifest/v3",
+  "schema_version": 3,
+  "set_id": "kof2002",
+  "transforms": [
+    {
+      "key": 0,
+      "role": "program",
+      "size": 5242880,
+      "source_role": "program",
+      "transform": "k2k2_prot"
+    },
+    {
+      "key": 236,
+      "role": "sprites",
+      "size": 67108864,
+      "source_role": "sprites",
+      "transform": "cmc50_gfx"
+    },
+    {
+      "key": 0,
+      "role": "audio_program",
+      "size": 131072,
+      "source_role": "audio_program",
+      "transform": "cmc50_m1"
+    }
+  ]
+}

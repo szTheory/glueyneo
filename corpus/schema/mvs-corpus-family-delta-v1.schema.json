@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mvs-corpus-family-delta-v1.schema.json",
+  "title": "MVS corpus family fault-count delta v1",
+  "description": "Path-free, identity-bound per-batch fault-count delta recomputed from two v2 aggregates. Every object level is an explicit allow-list; the builder recomputes every count, closed family and new family.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "batch", "denominator", "before", "after", "by_classification",
+    "by_family", "by_family_delta", "by_classification_delta",
+    "closed_families", "new_families"
+  ],
+  "properties": {
+    "schema": {"const": "mvs-corpus-family-delta/v1"},
+    "batch": {"type": "string", "pattern": "^[0-9]{2}-[0-9]{2}$"},
+    "denominator": {"type": "integer", "minimum": 1, "maximum": 100000},
+    "before": {"$ref": "#/$defs/identity"},
+    "after": {"$ref": "#/$defs/identity"},
+    "by_classification": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "pass", "media_set_mismatch", "load_rejected",
+          "unsupported_cpu_encoding", "board_fault", "bios_mismatch",
+          "video_gap", "audio_gap", "host_fault", "budget_exhausted",
+          "transform_unsupported", "unknown"
+        ]
+      },
+      "additionalProperties": {"type": "integer", "minimum": 0}
+    },
+    "by_family": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
+      "additionalProperties": {"type": "integer", "minimum": 1}
+    },
+    "by_family_delta": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
+      "additionalProperties": {"$ref": "#/$defs/count_pair"}
+    },
+    "by_classification_delta": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "pass", "media_set_mismatch", "load_rejected",
+          "unsupported_cpu_encoding", "board_fault", "bios_mismatch",
+          "video_gap", "audio_gap", "host_fault", "budget_exhausted",
+          "transform_unsupported", "unknown"
+        ]
+      },
+      "additionalProperties": {"type": "integer"}
+    },
+    "closed_families": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
+    },
+    "new_families": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
+    }
+  },
+  "$defs": {
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_revision", "catalog_sha256", "plan_sha256", "inventory_id",
+        "denominator", "run_id"
+      ],
+      "properties": {
+        "source_revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "catalog_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "plan_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "inventory_id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "denominator": {"type": "integer", "minimum": 1, "maximum": 100000},
+        "run_id": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "count_pair": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["before", "after"],
+      "properties": {
+        "before": {"type": "integer", "minimum": 0},
+        "after": {"type": "integer", "minimum": 0}
+      }
+    }
+  }
+}

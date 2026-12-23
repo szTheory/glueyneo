@@ -1,90 +1,147 @@
 {
   "bios_ref": "europe-mvs-v2",
+  "board_roles": [],
   "display_name": "Last Resort",
+  "fills": [],
   "kind": "set",
   "members": [
     {
       "crc32": "89c4ab97",
-      "destination": 0,
       "name": "024-p1.p1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 524288,
+          "source_offset": 0,
+          "transform": "word_swap"
+        }
+      ],
       "role": "program",
       "sha1": "3a1817c427185ea1b44fe52f009c00b0a9007c85",
-      "size": 524288,
-      "transform": "word_swap"
+      "size": 524288
     },
     {
       "crc32": "5cef5cc6",
-      "destination": 0,
       "name": "024-s1.s1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 131072,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
       "role": "fixed",
       "sha1": "9ec305007bdb356e9f8f279beae5e2bcb3f2cf7b",
-      "size": 131072,
-      "transform": "copy"
+      "size": 131072
     },
     {
       "crc32": "cec19742",
-      "destination": 0,
       "name": "024-m1.m1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 131072,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
       "role": "audio_program",
       "sha1": "ab6c6ba7737e68d2420a0617719c6d4c89039c45",
-      "size": 131072,
-      "transform": "copy"
+      "size": 131072
     },
     {
       "crc32": "efdfa063",
-      "destination": 0,
       "name": "024-v1.v1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 1048576,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
       "role": "samples",
       "sha1": "e4609ecbcc1c820758f229da5145f51285b50555",
-      "size": 1048576,
-      "transform": "copy"
+      "size": 1048576
     },
     {
       "crc32": "3c7997c0",
-      "destination": 1048576,
       "name": "024-v2.v2",
+      "placements": [
+        {
+          "destination": 1048576,
+          "size": 1048576,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
       "role": "samples",
       "sha1": "8cb7e8e69892b19d318978370dbc510d51b06a69",
-      "size": 1048576,
-      "transform": "copy"
+      "size": 1048576
     },
     {
       "crc32": "3617c2dc",
-      "destination": 0,
       "name": "024-c1.c1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 1048576,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
       "role": "sprites",
       "sha1": "8de2643a618272f8aa1c705363edb007f4a5f5b7",
-      "size": 1048576,
-      "transform": "even"
+      "size": 1048576
     },
     {
       "crc32": "3f0a7fd8",
-      "destination": 0,
       "name": "024-c2.c2",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 1048576,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
       "role": "sprites",
       "sha1": "d0c9c7a9dde9ce175fb243d33ec11fa719d0158c",
-      "size": 1048576,
-      "transform": "odd"
+      "size": 1048576
     },
     {
       "crc32": "e9f745f8",
-      "destination": 2097152,
       "name": "024-c3.c3",
+      "placements": [
+        {
+          "destination": 2097152,
+          "size": 524288,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
       "role": "sprites",
       "sha1": "bbe6141da28b0db7bf5cf321d69b7e613e2414d7",
-      "size": 524288,
-      "transform": "even"
+      "size": 524288
     },
     {
       "crc32": "7382fefb",
-      "destination": 2097152,
       "name": "024-c4.c4",
+      "placements": [
+        {
+          "destination": 2097152,
+          "size": 524288,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
       "role": "sprites",
       "sha1": "e916dec5bb5462eb9ae9711f08c7388937abb980",
-      "size": 524288,
-      "transform": "odd"
+      "size": 524288
     }
   ],
+  "optional_members": [],
   "profile": "generic",
   "provenance": {
     "declaration": "lresort",
@@ -131,7 +188,8 @@
       "size": 131072
     }
   ],
-  "schema": "mvs-set-manifest/v1",
-  "schema_version": 1,
-  "set_id": "lresort"
+  "schema": "mvs-set-manifest/v3",
+  "schema_version": 3,
+  "set_id": "lresort",
+  "transforms": []
 }

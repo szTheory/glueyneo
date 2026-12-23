@@ -40,7 +40,8 @@
         "enum": [
           "pass", "media_set_mismatch", "load_rejected",
           "unsupported_cpu_encoding", "board_fault", "bios_mismatch",
-          "video_gap", "audio_gap", "host_fault", "budget_exhausted", "unknown"
+          "video_gap", "audio_gap", "host_fault", "budget_exhausted",
+          "transform_unsupported", "unknown"
         ]
       },
       "additionalProperties": {"type": "integer", "minimum": 1}
@@ -69,7 +70,8 @@
           "enum": [
             "pass", "media_set_mismatch", "load_rejected",
             "unsupported_cpu_encoding", "board_fault", "bios_mismatch",
-            "video_gap", "audio_gap", "host_fault", "budget_exhausted", "unknown"
+            "video_gap", "audio_gap", "host_fault", "budget_exhausted",
+            "transform_unsupported", "unknown"
           ]
         },
         "component": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
@@ -106,7 +108,8 @@
           "enum": [
             "pass", "media_set_mismatch", "load_rejected",
             "unsupported_cpu_encoding", "board_fault", "bios_mismatch",
-            "video_gap", "audio_gap", "host_fault", "budget_exhausted", "unknown"
+            "video_gap", "audio_gap", "host_fault", "budget_exhausted",
+            "transform_unsupported", "unknown"
           ]
         },
         "frames_completed": {

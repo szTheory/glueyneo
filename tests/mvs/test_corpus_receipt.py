@@ -13,6 +13,8 @@ import argparse
 import json
 import os
 import shutil
+import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -24,8 +26,10 @@ sys.path.insert(0, str(ROOT / "tools/mvs"))
 
 import qualify_runner as runner  # noqa: E402
 from tests.mvs.test_mvs_qualification import (  # noqa: E402
-    make_split_archives, test_identity_importer,
+    AUDIO_BIOS_SIZE, make_split_archives, test_identity_importer,
 )
+
+GENERIC_PROFILE = 0x47454E4D
 
 BUILD_NAMES = ("owned-debug-isolated", "owned-debug")
 CORE_NAMES = ("libglueyneo.a", "libglueyneo_runtime_static.a",
@@ -206,6 +210,24 @@ class ClassifierTests(unittest.TestCase):
             with self.subTest(expected=expected):
                 self.assertEqual(runner.classify(receipt, plan), expected)
 
+    def test_profile_video_limitation_is_a_video_gap(self) -> None:
+        plan = _plan()
+        receipt = _receipt(plan, run_status="native_video_unsupported",
+                           frames_completed=0, video_frames=0,
+                           video_nonzero=None)
+        receipt["classification"] = runner.classify(receipt, plan)
+        runner.validate_receipt(receipt, plan)
+        self.assertEqual(receipt["classification"], "video_gap")
+
+    def test_non_profile_render_failure_stays_a_host_fault(self) -> None:
+        plan = _plan()
+        receipt = _receipt(plan, run_status="native_video_unavailable",
+                           frames_completed=0, video_frames=0,
+                           video_nonzero=None)
+        receipt["classification"] = runner.classify(receipt, plan)
+        runner.validate_receipt(receipt, plan)
+        self.assertEqual(receipt["classification"], "host_fault")
+
     def test_mutating_one_token_changes_the_class(self) -> None:
         plan = _plan()
         base = _receipt(plan, import_status="malformed", exit_code=1,
@@ -224,6 +246,22 @@ class ClassifierTests(unittest.TestCase):
         self.assertEqual(runner.classify(run, plan), "host_fault")
         run["run"]["status"] = "guest_instruction_budget_exhausted"
         self.assertEqual(runner.classify(run, plan), "budget_exhausted")
+
+    def test_unimplemented_transform_is_its_own_class(self) -> None:
+        plan = _plan()
+        receipt = _receipt(plan, import_status="transform_unsupported",
+                           exit_code=15, load_status=None, run_status=None,
+                           frames_completed=None, guest_executed=None,
+                           start_observed=None, video_frames=0,
+                           video_nonzero=None)
+        receipt["classification"] = runner.classify(receipt, plan)
+        runner.validate_receipt(receipt, plan)
+        self.assertEqual(receipt["classification"], "transform_unsupported")
+        # A stored class that disagrees with the recomputation is rejected.
+        tampered = json.loads(json.dumps(receipt))
+        tampered["classification"] = "media_set_mismatch"
+        with self.assertRaises(runner.ReceiptError):
+            runner.validate_receipt(tampered, plan)
 
     def test_mutating_one_fault_field_changes_the_class(self) -> None:
         plan = _plan()
@@ -277,6 +315,21 @@ class PlanValidationTests(unittest.TestCase):
             {"sound_windows": "music:0"},
             {"sound_windows": "music:2-3"},
             {"sound_windows": "music:1-0"},
+        ):
+            with self.subTest(override=override):
+                with self.assertRaises(runner.PlanError):
+                    runner.validate_plan(_plan(**override))
+
+    def test_plan_rejects_qualifier_only_grammar(self) -> None:
+        """WR-04: validate_plan applies the qualifier's window-name allowlist,
+        span cap, strictly-increasing in-range frame_inputs and input mask."""
+        for override in (
+            {"sound_windows": "effects:0-1"},
+            {"active_frames": 200, "capture_frames": [0],
+             "sound_windows": "music:0-120"},
+            {"frame_inputs": "1:0x0,0:0x0"},
+            {"frame_inputs": "0:0x0,2:0x0"},
+            {"frame_inputs": "0:0x100000"},
         ):
             with self.subTest(override=override):
                 with self.assertRaises(runner.PlanError):
@@ -597,6 +650,194 @@ class EndToEndReceiptTests(unittest.TestCase):
         runner.validate_receipt(receipt, loaded)
         return receipt
 
+    # -- Plan 24-04: a media-admitted 512 KiB-fixed set is a video gap -----
+
+    def _import_bundle(self, directory: Path, *,
+                       attract_guest: bool, attract_loop: bool,
+                       active_input_guest: bool) -> bytes:
+        game, bios = make_split_archives(
+            attract_guest=attract_guest, attract_loop=attract_loop,
+            active_input_guest=active_input_guest,
+            bios_extras=(("sm1.sm1", bytes(AUDIO_BIOS_SIZE)),))
+        game_path, bios_path = directory / "game.zip", directory / "bios.zip"
+        game_path.write_bytes(game)
+        bios_path.write_bytes(bios)
+        bundle_path = directory / "selected.gnmv"
+        imported = subprocess.run(
+            [str(self.importer), "--selected", str(game_path), str(bios_path),
+             str(bundle_path)], capture_output=True, text=True, check=False)
+        self.assertEqual(imported.returncode, 0, imported.stderr)
+        return bundle_path.read_bytes()
+
+    @staticmethod
+    def _rebind_generic_fixed(bundle: bytes, fixed_bytes: int) -> bytes:
+        """Re-emit the importer's v3 payload with the generic profile and a
+        512 KiB fixed region, keeping every role payload byte-identical."""
+        if bundle[:4] != b"GNMV":
+            raise AssertionError("importer output is not a GNMV bundle")
+        version, _profile, count = struct.unpack_from(">III", bundle, 4)
+        if version != 3:
+            raise AssertionError("importer output is not a v3 bundle")
+        cursor = 16
+        regions: dict[int, bytes] = {}
+        for _ in range(count):
+            role, size = struct.unpack_from(">IQ", bundle, cursor)
+            cursor += 12
+            regions[role] = bundle[cursor:cursor + size]
+            cursor += size
+        if cursor != len(bundle) or 3 not in regions:
+            raise AssertionError("importer bundle layout is unexpected")
+        out = bytearray(b"GNMV" + struct.pack(">III", 3, GENERIC_PROFILE, count))
+        for role in sorted(regions):
+            payload = regions[role]
+            if role == 3:
+                if fixed_bytes < len(payload):
+                    raise AssertionError("fixed region does not fit the target size")
+                payload = payload + bytes(fixed_bytes - len(payload))
+            out.extend(struct.pack(">IQ", role, len(payload)))
+            out.extend(payload)
+        return bytes(out)
+
+    def _generic_fixed_bundle(self, directory: Path) -> bytes:
+        return self._rebind_generic_fixed(
+            self._import_bundle(directory, attract_guest=True,
+                                attract_loop=True, active_input_guest=True),
+            0x80000)
+
+    def _run_qualifier(self, bundle: Path, directory: Path,
+                       arguments: list[str]) -> tuple[int, dict[str, object]]:
+        result = subprocess.run(
+            [str(self.qualifier), str(bundle), *arguments], cwd=directory,
+            capture_output=True, text=True, check=False)
+        return result.returncode, json.loads(result.stdout)
+
+    @staticmethod
+    def _capture_directory(directory: Path, marker: str) -> str:
+        capture = directory / "local/qualification/phase06" / ("run-" + marker)
+        capture.mkdir(parents=True)
+        return capture.relative_to(directory).as_posix()
+
+    def _assert_video_gap_receipt(self, run_status: str) -> None:
+        plan = _plan()
+        receipt = _receipt(plan, run_status=run_status, frames_completed=0,
+                           video_frames=0, video_nonzero=None)
+        receipt["classification"] = runner.classify(receipt, plan)
+        runner.validate_receipt(receipt, plan)
+        self.assertEqual(receipt["classification"], "video_gap")
+
+    def test_512k_fixed_profile_reports_video_gap_on_attract_path(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="corpus-unsupported-") as temp:
+            directory = Path(temp)
+            bundle = self._generic_fixed_bundle(directory)
+            bundle_path = directory / "generic-fixed.gnmv"
+            bundle_path.write_bytes(bundle)
+            (directory / "local/qualification").mkdir(parents=True)
+            frame_output = "local/qualification/phase05-" + "0" * 32 + ".ppm"
+            code, report = self._run_qualifier(
+                bundle_path, directory, ["--frame-output", frame_output])
+        self.assertEqual(report, {"status": "native_video_unsupported"})
+        self.assertEqual(code, 1)
+        self._assert_video_gap_receipt("native_video_unsupported")
+
+    def test_512k_fixed_profile_reports_video_gap_on_active_capture_path(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="corpus-unsupported-active-") as temp:
+            directory = Path(temp)
+            bundle_path = directory / "generic-fixed.gnmv"
+            bundle_path.write_bytes(self._generic_fixed_bundle(directory))
+            capture = self._capture_directory(directory, "a" * 32)
+            code, report = self._run_qualifier(bundle_path, directory, [
+                "--input-script", "coin@1,start@2", "--active-frames", "2",
+                "--frame-inputs", "0:0x20,1:0x0", "--capture-frames", "0,1",
+                "--capture-directory", capture])
+        self.assertEqual(code, 1)
+        self.assertEqual(report["status"], "native_video_unsupported")
+        self.assertEqual(report["active_frames_requested"], 2)
+        self.assertEqual(report["active_frames_completed"], 1)
+        self.assertEqual(report["capture_frames_requested"], [0, 1])
+        self.assertEqual(report["capture_frames"], [])
+        self._assert_video_gap_receipt("native_video_unsupported")
+
+    def test_512k_fixed_profile_reports_video_gap_on_sound_window_path(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="corpus-unsupported-sound-") as temp:
+            directory = Path(temp)
+            bundle_path = directory / "generic-fixed.gnmv"
+            bundle_path.write_bytes(self._generic_fixed_bundle(directory))
+            capture = self._capture_directory(directory, "b" * 32)
+            code, report = self._run_qualifier(bundle_path, directory, [
+                "--input-script", "coin@1,start@2",
+                "--sound-windows", "music:0-2", "--active-frames", "3",
+                "--capture-directory", capture])
+        self.assertEqual(code, 1)
+        self.assertEqual(report["status"], "native_video_unsupported")
+        self.assertEqual(report["active_frames_requested"], 3)
+        self.assertEqual(report["active_frames_completed"], 0)
+        self.assertEqual(report["capture_frames_requested"], [])
+        self.assertEqual(report["capture_frames"], [])
+        self._assert_video_gap_receipt("native_video_unsupported")
+
+    def test_active_capture_outside_a_sound_window_renders_the_live_frame(self) -> None:
+        """CR-01: a capture frame outside every sound window renders the live
+        frame instead of reusing the sound-window pixel buffer (stale before the
+        first window, uninitialized otherwise).
+
+        The synthetic active guest draws a fixed tile while P1 RIGHT is held and
+        clears it on release, so frame 0 (inside ``music:0-0``) and frame 1
+        (the capture, outside the window) render differently. The capture must
+        equal the no-window run's frame 1; the pre-fix code re-wrote frame 0's
+        pixel buffer and differed."""
+        with tempfile.TemporaryDirectory(
+                prefix="corpus-capture-outside-window-") as temp:
+            directory = Path(temp)
+            bundle_path = directory / "selected.gnmv"
+            bundle_path.write_bytes(self._import_bundle(
+                directory, attract_guest=True, attract_loop=True,
+                active_input_guest=True))
+            windowed_capture = self._capture_directory(directory, "d" * 32)
+            plain_capture = self._capture_directory(directory, "e" * 32)
+            common = ["--input-script", "coin@1,start@2", "--active-frames", "2",
+                      "--frame-inputs", "0:0x20,1:0x0", "--capture-frames", "1"]
+            windowed_code, windowed_report = self._run_qualifier(
+                bundle_path, directory,
+                [*common, "--sound-windows", "music:0-0",
+                 "--capture-directory", windowed_capture])
+            plain_code, plain_report = self._run_qualifier(
+                bundle_path, directory,
+                [*common, "--capture-directory", plain_capture])
+            windowed_frame = (directory / windowed_capture /
+                              "frame-0001.ppm").read_bytes()
+            plain_frame = (directory / plain_capture /
+                           "frame-0001.ppm").read_bytes()
+        self.assertEqual(windowed_code, 0, windowed_report)
+        self.assertEqual(plain_code, 0, plain_report)
+        self.assertEqual(windowed_report["status"], "active_frames_completed")
+        self.assertEqual(windowed_report["capture_frames"], [1])
+        self.assertEqual(windowed_frame, plain_frame)
+
+    def test_non_profile_render_failure_keeps_native_video_unavailable(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="corpus-video-control-") as temp:
+            directory = Path(temp)
+            bundle = self._import_bundle(directory, attract_guest=True,
+                                         attract_loop=True,
+                                         active_input_guest=False)
+            bundle_path = directory / "selected.gnmv"
+            bundle_path.write_bytes(bundle)
+            (directory / "local/qualification").mkdir(parents=True)
+            frame_output = "local/qualification/phase05-" + "c" * 32 + ".ppm"
+            # The render succeeds; the exclusive PPM create fails because the
+            # path is already occupied. That is not a profile limitation.
+            (directory / frame_output).write_bytes(b"occupied")
+            code, report = self._run_qualifier(
+                bundle_path, directory, ["--frame-output", frame_output])
+        self.assertEqual(code, 1)
+        self.assertEqual(report, {"status": "native_video_unavailable"})
+        plan = _plan()
+        receipt = _receipt(plan, run_status="native_video_unavailable",
+                           frames_completed=0, video_frames=0,
+                           video_nonzero=None)
+        receipt["classification"] = runner.classify(receipt, plan)
+        runner.validate_receipt(receipt, plan)
+        self.assertEqual(receipt["classification"], "host_fault")
+
     def test_import_load_bounded_run_produces_a_valid_receipt(self) -> None:
         plan = _plan()
         with tempfile.TemporaryDirectory(prefix="corpus-receipt-") as temp:
@@ -757,6 +998,19 @@ class BoundedChildOutcomeTests(unittest.TestCase):
                          "guest_instruction_budget_exhausted")
         self.assertEqual(receipt["observations"]["video_frames"], 0)
         self.assertIsNone(receipt["observations"]["video_nonzero"])
+        self.assertEqual(receipt["classification"], "budget_exhausted")
+
+    def test_active_budget_exhaustion_records_zero_completed_frames(self) -> None:
+        plan = _plan()
+        receipt = self._run(
+            plan, {"status": "guest_instruction_budget_exhausted",
+                   "guest_executed": True}, 0)
+        self.assertEqual(receipt["run"]["status"],
+                         "guest_instruction_budget_exhausted")
+        self.assertEqual(receipt["run"]["frames_requested"],
+                         plan["active_frames"])
+        self.assertEqual(receipt["run"]["frames_completed"], 0)
+        self.assertEqual(receipt["observations"]["frames_completed"], 0)
         self.assertEqual(receipt["classification"], "budget_exhausted")
 
     def test_attract_success_still_requires_the_frame_witness(self) -> None:

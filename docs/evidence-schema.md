@@ -124,10 +124,12 @@ The load token set is `normalized_bundle_unavailable`,
 `attract_start`, `guest_stopped`, `unsupported_guest_event`,
 `native_execution_error`, `active_frames_completed`,
 `start_input_not_observed`, `native_video_unavailable`,
-`native_audio_capture_unavailable`, `native_sound_observation_unavailable`,
+`native_video_unsupported`, `native_audio_capture_unavailable`,
+`native_sound_observation_unavailable`,
 `native_audio_capture_inconsistent`, `guest_instruction_budget_exhausted` and
 `mvs_bus_access_fault`. The import token set is `ok` plus the documented
-`mvs_importer --selected` classes, including `probe_budget`; an exit code
+`mvs_importer --selected` classes, including `probe_budget` and
+`transform_unsupported`; an exit code
 outside that contract is the named `import_failed` fallback.
 
 ### Total classification
@@ -142,10 +144,12 @@ never a silent default.
 |-----------|-------|
 | import `bios_missing`, `bios_incompatible`, `zoom_incompatible` | `bios_mismatch` |
 | import `malformed`, `unsupported_feature`, `limit_exceeded`, `decompress_failed`, `ambiguous`, `missing_input`, `unsupported_set`, `probe_budget` | `media_set_mismatch` |
+| import `transform_unsupported` (a recognized load-time transform the importer does not implement) | `transform_unsupported` |
 | import `memory`, `output_failed`, `import_failed` | `host_fault` |
 | load `native_instance_unavailable` | `host_fault` |
 | any other non-`ok` load, including `missing_audio_region` | `load_rejected` |
 | run `native_video_unavailable`, `native_audio_capture_unavailable`, `native_sound_observation_unavailable`, `native_audio_capture_inconsistent`, `native_execution_error` | `host_fault` |
+| run `native_video_unsupported` (a media-admitted profile limitation, not a host failure) | `video_gap` |
 | run `mvs_bus_access_fault` | `board_fault` |
 | run `guest_instruction_budget_exhausted`, `start_input_not_observed`, `guest_stopped`, `attract_start` | `budget_exhausted` |
 | run `unsupported_guest_event` with `component=main_cpu`, `stage=execute`, `underlying_status=owned_cpu_unsupported_opcode` | `unsupported_cpu_encoding` |
@@ -192,6 +196,30 @@ The invariants are `covered + missing.count == denominator` and
 false` and `covered == denominator`, while a partial run carries a nonzero
 missing count and a reason. A membership change creates a new `inventory_id`
 and invalidates comparisons with the previous baseline.
+
+`mvs-corpus-baseline/v2` is the after-admission measurement. It carries every
+v1 field unchanged, keeps `media_caps` as the same 12 legacy fields so the
+frozen v1 equality test stays meaningful, and adds a six-field
+`generic_media_caps` object (`generic_max_media_bytes`,
+`generic_max_region_bytes`, `generic_program_bytes`, `generic_fixed_bytes`,
+`generic_audio_program_bytes`, `generic_sprites_bytes`) read from the same
+`include/glueyneo/glueyneo.h`. Its `measurement.command` names
+`corpus_run.py --baseline-v2`. The frozen `corpus/baseline/corpus-v1.json`
+stays the v1 provenance record and is never rewritten.
+
+`mvs-corpus-delta/v1` is the before/after comparison. Its `before` and `after`
+blocks each bind the five identities (`source_revision`, `catalog_sha256`,
+`plan_sha256`, `inventory_id`, `denominator`), and both blocks must name one
+inventory and denominator. `counts` records each of `media_rejected`,
+`load_rejected` and `run_outcome` as a `before`/`after` pair, while
+`by_classification_delta` records the after-minus-before difference for every
+class present in either baseline. The sum of the count differences equals the
+sum of the classification differences. The delta is canonical JSON, path-free
+and scanner-clean: a free-form field, a private path, a bare digest or a
+per-title row for an anonymous title is rejected. The v2 baseline, v2 aggregate
+and delta are tracked under `corpus/baseline` and `corpus/coverage`, with the
+schema under `corpus/schema`; all three directories are in the publication and
+release source paths, so the existing scanners cover the new files.
 
 ## Identity and result records
 

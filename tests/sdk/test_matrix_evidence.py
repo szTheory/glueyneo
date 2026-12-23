@@ -21,6 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "tests" / "sdk"))
 import sdk_evidence as evidence  # noqa: E402
 import verify_sdk  # noqa: E402
 import controls  # noqa: E402
@@ -925,7 +926,7 @@ def mvs_lane_controls() -> None:
             return lane
 
     lane = collect(output_for(names))
-    assert (lane["ctest_cases"] == len(names) == 44
+    assert (lane["ctest_cases"] == len(names) == 45
             and lane["named_tests"] == names)
     assert lane["source_revision"] == identity["source_revision"]
     verify_sdk.validate_mvs_lane(lane, identity)
@@ -1026,7 +1027,7 @@ class CtestLabelContractTests(unittest.TestCase):
         self.assertIn("-E", arguments)
         self.assertEqual(arguments[arguments.index("-E") + 1], "mvs_import_fuzz_corpus")
         self.assertIn("mvs_import_fuzz_corpus", verify_sdk.CTEST_CASES["mvs"])
-        self.assertEqual(len(verify_sdk.CTEST_CASES["mvs"]), 44)
+        self.assertEqual(len(verify_sdk.CTEST_CASES["mvs"]), 45)
 
     def test_mvs_lane_receipt_accepts_the_pr_only_exclusion(self) -> None:
         excluded = frozenset({"mvs_import_fuzz_corpus"})
@@ -1054,7 +1055,7 @@ class CtestLabelContractTests(unittest.TestCase):
         with mock.patch.object(verify_sdk, "run", return_value=subprocess.CompletedProcess(
                 [], 0, self._mvs_ctest_stream(names), "")):
             total, _ = verify_sdk.run_existing_ctest("mvs", "mvs")
-        self.assertEqual(total, 44)
+        self.assertEqual(total, 45)
         short = [name for name in names if name != "mvs_import_fuzz_corpus"]
         with mock.patch.object(verify_sdk, "run", return_value=subprocess.CompletedProcess(
                 [], 0, self._mvs_ctest_stream(short), "")):
@@ -1147,7 +1148,7 @@ class MvsLaneTests(unittest.TestCase):
                     self.assertEqual(caught.exception.reason, "matrix-lane-malformed")
 
     def test_board_partitions_preserve_exact_subcheck_coverage(self) -> None:
-        # Structural harness oracle: retain the 31 pre-partition subchecks once.
+        # Structural harness oracle: retain the 32 pre-partition subchecks once.
         # Their executable assertions, rather than this registration check,
         # supply the board behavior evidence.
         source = (ROOT / "tests/mvs/test_mvs.c").read_text()
@@ -1161,9 +1162,10 @@ class MvsLaneTests(unittest.TestCase):
             "check_calendar_resume_commands", "check_status_a",
             "check_controller_select_without_host_input", "check_sound_command_reply",
             "check_disabled_nmi_pending_then_enable", "check_sound_bus_boundary",
-            "check_sound_clock_and_sources", "check_sound_ym_board",
-            "check_sound_selector_reset", "check_status_b", "check_output3_latch",
-            "check_output2_latch", "check_single_cartridge_slot_selection",
+            "check_sound_clock_and_sources", "check_sound_m1_bank_mask",
+            "check_sound_ym_board", "check_sound_selector_reset", "check_status_b",
+            "check_output3_latch", "check_output2_latch",
+            "check_single_cartridge_slot_selection",
             "check_p2_banking_guest_write_and_instance_reset",
             "check_p2_banking_guest_byte_lanes", "check_mslugx_protection_guest",
             "check_mslugx_protection_instance_isolation", "check_mvs_fixed_renderer",
@@ -1220,7 +1222,8 @@ class MvsLaneTests(unittest.TestCase):
             "mvs_lb2_import_contract", "mvs_lb2_state_contract",
             "mvs_lb2_isolation_contract", "mvs_lb2_profile_contract",
             "libretro_lb2_route_contract", "libretro_lb2_fresh_process_contract",
-            "corpus_baseline", "corpus_manifest", "corpus_receipt", "corpus_run",
+            "corpus_baseline", "corpus_breadth", "corpus_manifest",
+            "corpus_receipt", "corpus_run",
             "corpus_tables", "mvs_catalog_contract", "mvs_catalog_loader",
         }
         self.assertEqual(verify_sdk.CTEST_CASES.get("mvs"), expected)

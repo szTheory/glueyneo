@@ -38,6 +38,7 @@ YM2610_RUNTIME_SOURCE_FILES = (
 MVS_IMPORTER_SOURCE_FILES = tuple(sorted(set((
     "CMakeLists.txt", "cmake/GlueyneoBuildIdentity.cmake",
     "CMakePresets.json",
+    "corpus/generated/mvs_set_catalog_v2.inc",
     "corpus/generated/mvs_set_tables_v1.inc",
     "docs/mvs-media.md",
     "src/host/mvs_archive.c",

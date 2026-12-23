@@ -46,7 +46,7 @@ SOURCE_PATHS = (
 # source archive; its generated outputs are tracked and shipped instead.
 REPOSITORY_PATHS = SOURCE_PATHS + (
     ".github/workflows", "release-please-config.json", ".gitattributes", "corpus/source",
-    "tools")
+    "third_party/singlestep-m68000", "tools")
 TEST_SOURCE_PATHS = frozenset({
     "tests/cmake/test_state_test_metadata.py",
     "tests/consumers/CMakeLists.txt", "tests/consumers/check_package.py",
@@ -65,10 +65,18 @@ TEST_SOURCE_PATHS = frozenset({
     "tests/fuzz/state_mutation.c", "tests/fuzz/state_oom.c",
     "tests/fuzz/verify_state_controls.py", "tests/owned_cpu/cold.py",
     "tests/owned_cpu/isolation_fixture.h", "tests/owned_cpu/negative.py",
+    "tests/owned_cpu/negative_families.py",
     "tests/owned_cpu/negative_timing.py", "tests/owned_cpu/test_acceptance.py",
     "tests/owned_cpu/test_cold.c", "tests/owned_cpu/test_contract.py",
     "tests/owned_cpu/test_diagnostic.c", "tests/owned_cpu/test_faults.c",
+    "tests/owned_cpu/test_families.c", "tests/owned_cpu/test_families.py",
     "tests/owned_cpu/test_inventory.py", "tests/owned_cpu/test_isolation.c",
+    "tests/owned_cpu/singlestep_runner.c",
+    "tests/owned_cpu/singlestep_exclusions.json",
+    "tests/owned_cpu/musashi_differential.c",
+    "tests/owned_cpu/musashi_differential_exclusions.json",
+    "tests/owned_cpu/test_differential.py",
+    "tests/owned_cpu/test_singlestep.py",
     "tests/owned_cpu/test_semantics.c", "tests/owned_cpu/test_state.c",
     "tests/owned_cpu/test_timing.c", "tests/sdk/controls.py", "tests/sdk/guest_fixture.c",
     "tests/sdk/guest_fixture.h", "tests/sdk/state_controls.py",
@@ -515,7 +523,10 @@ def _validate_archive_inventory(rows: list[dict[str, Any]], root: Path = ROOT) -
     if not normalized:
         return None
     inventory = load_rights_inventory(root)
-    declared = _validated_inventory_items(inventory, set(normalized))
+    # Test-only fixtures are declared in the inventory but deliberately excluded
+    # from the release archive, so an archive requires declared-and-matching
+    # candidates, not two-way set equality.
+    declared = _validated_inventory_items(inventory, set(normalized), exact=False)
     for path, row in normalized.items():
         item = declared[path]
         if item.get("rights") != "affirmative":
@@ -586,8 +597,16 @@ def scan_archive(path: Path) -> dict[str, Any]:
             "inventory_sha256": sha256_bytes(canonical_bytes([{k: row[k] for k in ("path", "sha256", "bytes")} for row in rows]))}
 
 
-def _validated_inventory_items(inventory: Any, actual_paths: set[str]) -> dict[str, dict[str, Any]]:
-    """Validate inventory structure before building maps or comparing source paths."""
+def _validated_inventory_items(inventory: Any, actual_paths: set[str],
+                               *, exact: bool = True) -> dict[str, dict[str, Any]]:
+    """Validate inventory structure before building maps or comparing source paths.
+
+    ``exact`` requires the inventory and the shipped paths to match in both
+    directions; the repository tree uses that. A release source archive passes
+    ``exact=False``: every shipped rights candidate must still be declared and
+    digest-matched, but inventory items deliberately excluded from the archive
+    (test-only fixtures) are allowed to be absent.
+    """
     if (not isinstance(inventory, dict) or type(inventory.get("schema")) is not int
             or inventory["schema"] != 1 or not isinstance(inventory.get("items"), list)):
         raise ContentError("rights-schema", "rights inventory schema is invalid")
@@ -610,8 +629,11 @@ def _validated_inventory_items(inventory: Any, actual_paths: set[str]) -> dict[s
             raise ContentError("rights-record", "source revision must be an immutable Git object ID")
         if not isinstance(item.get("sha256"), str) or re.fullmatch(r"[0-9a-f]{64}", item["sha256"]) is None:
             raise ContentError("rights-record", "shipped item digest is malformed")
-    if set(declared) != actual_paths:
-        raise ContentError("rights-path-set", "shipped content differs from the exact rights inventory")
+    if exact:
+        if set(declared) != actual_paths:
+            raise ContentError("rights-path-set", "shipped content differs from the exact rights inventory")
+    elif not actual_paths <= set(declared):
+        raise ContentError("rights-path-set", "shipped content contains an undeclared rights item")
     return declared
 
 

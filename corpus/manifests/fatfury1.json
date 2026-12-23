@@ -1,0 +1,210 @@
+{
+  "bios_ref": "europe-mvs-v2",
+  "board_roles": [],
+  "display_name": "Fatal Fury - King of Fighters / Garou Densetsu - Shukumei no Tatakai (NGM-033 ~ NGH-033)",
+  "fills": [],
+  "kind": "set",
+  "members": [
+    {
+      "crc32": "47ebdc2f",
+      "name": "033-p1.p1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 524288,
+          "source_offset": 0,
+          "transform": "word_swap"
+        }
+      ],
+      "role": "program",
+      "sha1": "d46786502920fb510f1999db00c5e09fb641c0bd",
+      "size": 524288
+    },
+    {
+      "crc32": "c473af1c",
+      "name": "033-p2.p2",
+      "placements": [
+        {
+          "destination": 524288,
+          "size": 131072,
+          "source_offset": 0,
+          "transform": "word_swap"
+        }
+      ],
+      "role": "program",
+      "sha1": "4919eeca20abe807493872ca7c79a5d1f496fe68",
+      "size": 131072
+    },
+    {
+      "crc32": "3c3bdf8c",
+      "name": "033-s1.s1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 131072,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "fixed",
+      "sha1": "2f3e5feed6c27850b2a0f6fae0b97041690e944c",
+      "size": 131072
+    },
+    {
+      "crc32": "5be10ffd",
+      "name": "033-m1.m1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 131072,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "audio_program",
+      "sha1": "90a5e6cbbc58a7883cd2a3a597180d631a466882",
+      "size": 131072
+    },
+    {
+      "crc32": "212fd20d",
+      "name": "033-v1.v1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 1048576,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "samples",
+      "sha1": "120c040db8c01a6f140eea03725448bfa9ca98c2",
+      "size": 1048576
+    },
+    {
+      "crc32": "fa2ae47f",
+      "name": "033-v2.v2",
+      "placements": [
+        {
+          "destination": 1048576,
+          "size": 1048576,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
+      "role": "samples",
+      "sha1": "80d0ba4cd30aab59b6f0db8fa341387bd7388afc",
+      "size": 1048576
+    },
+    {
+      "crc32": "74317e54",
+      "name": "033-c1.c1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 1048576,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "67b9c2814a12603b959612456f59de55f9bf6f57",
+      "size": 1048576
+    },
+    {
+      "crc32": "5bb952f3",
+      "name": "033-c2.c2",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 1048576,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "ea964bbcc0408b6ae07cbb5043d003281b1aca15",
+      "size": 1048576
+    },
+    {
+      "crc32": "9b714a7c",
+      "name": "033-c3.c3",
+      "placements": [
+        {
+          "destination": 2097152,
+          "size": 1048576,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "b62bdcede3207d062a89e0a4a9adf706101bb681",
+      "size": 1048576
+    },
+    {
+      "crc32": "9397476a",
+      "name": "033-c4.c4",
+      "placements": [
+        {
+          "destination": 2097152,
+          "size": 1048576,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
+      "role": "sprites",
+      "sha1": "a12dbb74020aeb6ebf24ec2abbfba5129cabcb7d",
+      "size": 1048576
+    }
+  ],
+  "optional_members": [],
+  "profile": "generic",
+  "provenance": {
+    "declaration": "fatfury1",
+    "declaration_file": "src/mame/snk/neogeo.cpp",
+    "declaration_file_bytes": 795545,
+    "declaration_file_sha256": "77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97",
+    "hash_file": "hash/neogeo.xml",
+    "hash_file_bytes": 861653,
+    "hash_file_sha256": "7a5336c9d4f337f2cc41a1171ac2a5fa9464662e59b2c1d1133bdbc27fe42402",
+    "licenses": [
+      "CC0-1.0 (hash/neogeo.xml)",
+      "BSD-3-Clause (src/mame/snk/neogeo.cpp)"
+    ],
+    "revision": "31e52312c59e4d60d70235118bcbccd220f5232e",
+    "source": "mame"
+  },
+  "regions": [
+    {
+      "role": "program",
+      "size": 655360
+    },
+    {
+      "role": "fixed",
+      "size": 131072
+    },
+    {
+      "role": "audio_program",
+      "size": 131072
+    },
+    {
+      "role": "samples",
+      "size": 2097152
+    },
+    {
+      "role": "sprites",
+      "size": 4194304
+    },
+    {
+      "role": "audio_bios",
+      "size": 131072
+    },
+    {
+      "role": "y_zoom",
+      "size": 131072
+    }
+  ],
+  "schema": "mvs-set-manifest/v3",
+  "schema_version": 3,
+  "set_id": "fatfury1",
+  "transforms": []
+}

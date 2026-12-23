@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "evidence_class": "Musashi-derived comparison; agreement locates disagreements and is not hardware truth",
+  "exclusions": [
+    {
+      "opcode": "0x3108",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-2 p. 8-2 MOVE.W An,-(An) total of 10 clocks; Musashi reports 8"
+    },
+    {
+      "opcode": "0x310f",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-2 p. 8-2 MOVE.W An,-(An) total of 10 clocks; Musashi reports 8"
+    },
+    {
+      "opcode": "0x3f08",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-2 p. 8-2 MOVE.W An,-(An) total of 10 clocks; Musashi reports 8"
+    },
+    {
+      "opcode": "0x3f0f",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-2 p. 8-2 MOVE.W An,-(An) total of 10 clocks; Musashi reports 8"
+    },
+    {
+      "opcode": "0x8080",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-4 p. 8-4 long <ea>,Dn 6-clock base plus the footnote ** register-direct 2 clocks (8); Musashi reports 6"
+    },
+    {
+      "opcode": "0x8087",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-4 p. 8-4 long <ea>,Dn 6-clock base plus the footnote ** register-direct 2 clocks (8); Musashi reports 6"
+    },
+    {
+      "opcode": "0x80c0",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-10 p. 8-8 DIVU.W timing-report value; Musashi reports its operand-dependent 140 clocks"
+    },
+    {
+      "opcode": "0x80c7",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-10 p. 8-8 DIVU.W timing-report value; Musashi reports its operand-dependent 140 clocks"
+    },
+    {
+      "opcode": "0x8100",
+      "field": "undefined_flags",
+      "reason": "ABCD/SBCD define X and C only; N, Z and V are undefined, so the owned model's undefined-flag choice is not compared"
+    },
+    {
+      "opcode": "0x8107",
+      "field": "undefined_flags",
+      "reason": "ABCD/SBCD define X and C only; N, Z and V are undefined, so the owned model's undefined-flag choice is not compared"
+    },
+    {
+      "opcode": "0x81c0",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-10 p. 8-8 DIVS.W timing-report value; Musashi reports its operand-dependent 158 clocks"
+    },
+    {
+      "opcode": "0x81c7",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-10 p. 8-8 DIVS.W timing-report value; Musashi reports its operand-dependent 158 clocks"
+    },
+    {
+      "opcode": "0x8e80",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-4 p. 8-4 long <ea>,Dn 6-clock base plus the footnote ** register-direct 2 clocks (8); Musashi reports 6"
+    },
+    {
+      "opcode": "0x8e87",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-4 p. 8-4 long <ea>,Dn 6-clock base plus the footnote ** register-direct 2 clocks (8); Musashi reports 6"
+    },
+    {
+      "opcode": "0x8ec0",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-10 p. 8-8 DIVU.W timing-report value; Musashi reports its operand-dependent 140 clocks"
+    },
+    {
+      "opcode": "0x8ec7",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-10 p. 8-8 DIVU.W timing-report value; Musashi reports its operand-dependent 140 clocks"
+    },
+    {
+      "opcode": "0x8f00",
+      "field": "undefined_flags",
+      "reason": "ABCD/SBCD define X and C only; N, Z and V are undefined, so the owned model's undefined-flag choice is not compared"
+    },
+    {
+      "opcode": "0x8f07",
+      "field": "undefined_flags",
+      "reason": "ABCD/SBCD define X and C only; N, Z and V are undefined, so the owned model's undefined-flag choice is not compared"
+    },
+    {
+      "opcode": "0x8fc0",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-10 p. 8-8 DIVS.W timing-report value; Musashi reports its operand-dependent 158 clocks"
+    },
+    {
+      "opcode": "0x8fc7",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-10 p. 8-8 DIVS.W timing-report value; Musashi reports its operand-dependent 158 clocks"
+    },
+    {
+      "opcode": "0x9080",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-4 p. 8-4 long <ea>,Dn 6-clock base plus the footnote ** register-direct 2 clocks (8); Musashi reports 6"
+    },
+    {
+      "opcode": "0x9087",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-4 p. 8-4 long <ea>,Dn 6-clock base plus the footnote ** register-direct 2 clocks (8); Musashi reports 6"
+    },
+    {
+      "opcode": "0x9e80",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-4 p. 8-4 long <ea>,Dn 6-clock base plus the footnote ** register-direct 2 clocks (8); Musashi reports 6"
+    },
+    {
+      "opcode": "0x9e87",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-4 p. 8-4 long <ea>,Dn 6-clock base plus the footnote ** register-direct 2 clocks (8); Musashi reports 6"
+    },
+    {
+      "opcode": "0xc080",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-4 p. 8-4 long <ea>,Dn 6-clock base plus the footnote ** register-direct 2 clocks (8); Musashi reports 6"
+    },
+    {
+      "opcode": "0xc087",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-4 p. 8-4 long <ea>,Dn 6-clock base plus the footnote ** register-direct 2 clocks (8); Musashi reports 6"
+    },
+    {
+      "opcode": "0xc100",
+      "field": "undefined_flags",
+      "reason": "ABCD/SBCD define X and C only; N, Z and V are undefined, so the owned model's undefined-flag choice is not compared"
+    },
+    {
+      "opcode": "0xc107",
+      "field": "undefined_flags",
+      "reason": "ABCD/SBCD define X and C only; N, Z and V are undefined, so the owned model's undefined-flag choice is not compared"
+    },
+    {
+      "opcode": "0xc1c0",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-10 p. 8-8 MULS.W register-direct maximum of 54 clocks; Musashi reports its operand-dependent 52"
+    },
+    {
+      "opcode": "0xc1c7",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-10 p. 8-8 MULS.W register-direct maximum of 54 clocks; Musashi reports its operand-dependent 52"
+    },
+    {
+      "opcode": "0xce80",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-4 p. 8-4 long <ea>,Dn 6-clock base plus the footnote ** register-direct 2 clocks (8); Musashi reports 6"
+    },
+    {
+      "opcode": "0xce87",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-4 p. 8-4 long <ea>,Dn 6-clock base plus the footnote ** register-direct 2 clocks (8); Musashi reports 6"
+    },
+    {
+      "opcode": "0xcf00",
+      "field": "undefined_flags",
+      "reason": "ABCD/SBCD define X and C only; N, Z and V are undefined, so the owned model's undefined-flag choice is not compared"
+    },
+    {
+      "opcode": "0xcf07",
+      "field": "undefined_flags",
+      "reason": "ABCD/SBCD define X and C only; N, Z and V are undefined, so the owned model's undefined-flag choice is not compared"
+    },
+    {
+      "opcode": "0xcfc0",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-10 p. 8-8 MULS.W register-direct maximum of 54 clocks; Musashi reports its operand-dependent 52"
+    },
+    {
+      "opcode": "0xcfc7",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-10 p. 8-8 MULS.W register-direct maximum of 54 clocks; Musashi reports its operand-dependent 52"
+    },
+    {
+      "opcode": "0xd080",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-4 p. 8-4 long <ea>,Dn 6-clock base plus the footnote ** register-direct 2 clocks (8); Musashi reports 6"
+    },
+    {
+      "opcode": "0xd087",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-4 p. 8-4 long <ea>,Dn 6-clock base plus the footnote ** register-direct 2 clocks (8); Musashi reports 6"
+    },
+    {
+      "opcode": "0xde80",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-4 p. 8-4 long <ea>,Dn 6-clock base plus the footnote ** register-direct 2 clocks (8); Musashi reports 6"
+    },
+    {
+      "opcode": "0xde87",
+      "field": "cycles",
+      "reason": "owned model charges the documented Table 8-4 p. 8-4 long <ea>,Dn 6-clock base plus the footnote ** register-direct 2 clocks (8); Musashi reports 6"
+    }
+  ]
+}

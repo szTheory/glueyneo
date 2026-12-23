@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "mvs_archive.h"
 #include "mvs_set_catalog.h"
+#include "neogeo_cmc.h"
 #include "glueyneo/glueyneo.h"
 #include <zlib.h>
 
@@ -30,6 +31,7 @@
 #define IMPORT_OUTPUT GN_MVS_ARCHIVE_OUTPUT
 #define IMPORT_ZOOM_INCOMPATIBLE GN_MVS_ARCHIVE_ZOOM_INCOMPATIBLE
 #define IMPORT_PROBE_BUDGET GN_MVS_ARCHIVE_PROBE_BUDGET
+#define IMPORT_TRANSFORM_UNSUPPORTED GN_MVS_ARCHIVE_TRANSFORM_UNSUPPORTED
 
 /* Stable process exit codes: `--selected` returns the status value itself, so
  * the numeric values are an interface (docs/ownership-and-errors.md "MVS import
@@ -51,6 +53,9 @@
 #define REGION_MAX (48u * 1024u * 1024u)
 #define OUTPUT_MAX (64u * 1024u * 1024u + 16u + SELECTED_ROLE_MAX * 12u)
 #define LB2_OUTPUT_MAX (70u * 1024u * 1024u + 16u + SELECTED_ROLE_MAX * 12u)
+#define GENERIC_OUTPUT_MAX (96u * 1024u * 1024u + 16u + SELECTED_ROLE_MAX * 12u)
+_Static_assert(GENERIC_OUTPUT_MAX >= GN_MVS_GENERIC_MAX_MEDIA_BYTES + 112u,
+               "generic output ceiling must cover the media ceiling");
 #define BUNDLE_HEADER 16u
 #define BUNDLE_ENTRY_HEADER 12u
 
@@ -278,7 +283,13 @@ typedef struct {
     int named[3];
 } selected_bios_index;
 
-enum { TRANSFORM_COPY, TRANSFORM_WORD_SWAP, TRANSFORM_EVEN, TRANSFORM_ODD };
+enum {
+    TRANSFORM_COPY,
+    TRANSFORM_WORD_SWAP,
+    TRANSFORM_EVEN,
+    TRANSFORM_ODD,
+    TRANSFORM_WORD32_SWAP
+};
 
 typedef struct {
     size_t used;
@@ -995,40 +1006,362 @@ static int source_geometry_equal(const gn_mvs_catalog_member *left,
            left->size == right->size && left->transform == right->transform;
 }
 
-static int source_image_matches(const gn_mvs_catalog_member *member,
-                                const uint8_t *region,
-                                const uint8_t *source) {
-    const uint8_t *destination = region + member->destination;
-    if (member->transform == TRANSFORM_COPY)
-        return memcmp(destination, source, member->size) == 0;
-    if (member->transform == TRANSFORM_WORD_SWAP) {
-        for (size_t index = 0u; index < member->size; index += 2u)
-            if (destination[index] != source[index + 1u] ||
-                destination[index + 1u] != source[index]) return 0;
+/* Classify one transform id before any byte is written. A named id that the
+ * table does not implement is a distinct media outcome, never a fallback. */
+static int transform_status(uint32_t transform) {
+    if (gn_mvs_transform_implemented(transform)) return IMPORT_OK;
+    return gn_mvs_transform_span(transform) == 0u ? IMPORT_MALFORMED
+                                                  : IMPORT_TRANSFORM_UNSUPPORTED;
+}
+
+/* The named transform table is the single source of implemented ids. A
+ * recognized-but-unimplemented id fails closed with its own status; an id
+ * outside the table is malformed. Neither path copies bytes. */
+static int transform_write(uint8_t *region, uint32_t destination,
+                           uint32_t transform, const uint8_t *source,
+                           uint32_t size) {
+    const int state = transform_status(transform);
+    if (state != IMPORT_OK) return state;
+    uint8_t *target = region + destination;
+    if (transform == TRANSFORM_COPY) {
+        memcpy(target, source, size);
+    } else if (transform == TRANSFORM_WORD_SWAP) {
+        for (size_t index = 0u; index < size; index += 2u) {
+            target[index] = source[index + 1u];
+            target[index + 1u] = source[index];
+        }
+    } else if (transform == TRANSFORM_WORD32_SWAP) {
+        /* Each source 2-byte group is reversed at a 4-byte stride; the
+         * destination (0 or 2) selects the 16-bit half of the 32-bit word. */
+        for (size_t group = 0u; group < (size_t)size / 2u; ++group) {
+            target[group * 4u] = source[group * 2u + 1u];
+            target[group * 4u + 1u] = source[group * 2u];
+        }
+    } else {
+        const size_t lane = transform == TRANSFORM_ODD ? 1u : 0u;
+        for (size_t index = 0u; index < size; ++index)
+            target[index * 2u + lane] = source[index];
+    }
+    return IMPORT_OK;
+}
+
+static int transform_matches(const uint8_t *region, uint32_t destination,
+                             uint32_t transform, const uint8_t *source,
+                             uint32_t size) {
+    const uint8_t *target = region + destination;
+    if (transform == TRANSFORM_COPY)
+        return memcmp(target, source, size) == 0;
+    if (transform == TRANSFORM_WORD_SWAP) {
+        for (size_t index = 0u; index < size; index += 2u)
+            if (target[index] != source[index + 1u] ||
+                target[index + 1u] != source[index]) return 0;
         return 1;
     }
-    const size_t lane = member->transform == TRANSFORM_ODD ? 1u : 0u;
-    for (size_t index = 0u; index < member->size; ++index)
-        if (destination[index * 2u + lane] != source[index]) return 0;
+    if (transform == TRANSFORM_WORD32_SWAP) {
+        for (size_t group = 0u; group < (size_t)size / 2u; ++group)
+            if (target[group * 4u] != source[group * 2u + 1u] ||
+                target[group * 4u + 1u] != source[group * 2u]) return 0;
+        return 1;
+    }
+    const size_t lane = transform == TRANSFORM_ODD ? 1u : 0u;
+    for (size_t index = 0u; index < size; ++index)
+        if (target[index * 2u + lane] != source[index]) return 0;
     return 1;
 }
 
-static void source_image_write(const gn_mvs_catalog_member *member,
-                               uint8_t *region,
-                               const uint8_t *source) {
-    uint8_t *destination = region + member->destination;
-    if (member->transform == TRANSFORM_COPY) {
-        memcpy(destination, source, member->size);
-    } else if (member->transform == TRANSFORM_WORD_SWAP) {
-        for (size_t index = 0u; index < member->size; index += 2u) {
-            destination[index] = source[index + 1u];
-            destination[index + 1u] = source[index];
-        }
-    } else {
-        const size_t lane = member->transform == TRANSFORM_ODD ? 1u : 0u;
-        for (size_t index = 0u; index < member->size; ++index)
-            destination[index * 2u + lane] = source[index];
+/* Apply one placement after checking its source extent and written span.
+ * `source_size` is the expanded member size; `region_size` is the role
+ * capacity. No byte is written before every bound has passed. */
+static int placement_apply(const gn_mvs_catalog_placement *placement,
+                           uint8_t *region, uint32_t region_size,
+                           const uint8_t *source, size_t source_size,
+                           uint32_t role,
+                           gn_mvs_archive_role *failure_role) {
+    const int transform_state = transform_status(placement->transform);
+    const int odd_word_size =
+        (placement->transform == TRANSFORM_WORD_SWAP ||
+         placement->transform == TRANSFORM_WORD32_SWAP) &&
+        (placement->size & 1u) != 0u;
+    const int odd_word32_destination =
+        placement->transform == TRANSFORM_WORD32_SWAP &&
+        (placement->destination & 1u) != 0u;
+    if (transform_state != IMPORT_OK || placement->size == 0u ||
+        odd_word_size || odd_word32_destination) {
+        if (failure_role != NULL) *failure_role = (gn_mvs_archive_role)role;
+        return transform_state != IMPORT_OK ? transform_state : IMPORT_MALFORMED;
     }
+    if ((size_t)placement->source_offset > source_size ||
+        (size_t)placement->size >
+            source_size - (size_t)placement->source_offset) {
+        if (failure_role != NULL) *failure_role = (gn_mvs_archive_role)role;
+        return IMPORT_MALFORMED;
+    }
+    const size_t span =
+        (size_t)placement->size * gn_mvs_transform_span(placement->transform);
+    if (placement->destination > region_size ||
+        span > (size_t)region_size - placement->destination) {
+        if (failure_role != NULL) *failure_role = (gn_mvs_archive_role)role;
+        return IMPORT_LIMIT;
+    }
+    return transform_write(region, placement->destination, placement->transform,
+                           source + placement->source_offset, placement->size);
+}
+
+/* Apply every placement record for `member_index` in its owning set. A member
+ * with no record uses one implicit placement from its member record, so the
+ * five legacy sets keep their existing single-destination output. */
+static int apply_placements(uint16_t member_index,
+                            const gn_mvs_catalog_set *set,
+                            const gn_mvs_catalog_member *member,
+                            const uint8_t *source, size_t source_size,
+                            uint8_t *const regions[SELECTED_ROLE_MAX + 1u],
+                            gn_mvs_archive_role *failure_role) {
+    if (member == NULL || member->role == 0u ||
+        member->role > SELECTED_ROLE_MAX)
+        return IMPORT_MALFORMED;
+    uint8_t *region = regions[member->role];
+    if (region == NULL) return IMPORT_MALFORMED;
+    const uint32_t region_size =
+        set == NULL ? 0u : set->region_size[member->role - 1u];
+    size_t applied = 0u;
+    if (set != NULL && set->placements != NULL) {
+        for (size_t index = 0u; index < set->placement_count; ++index) {
+            const gn_mvs_catalog_placement *placement = &set->placements[index];
+            if (placement->member_index != member_index) continue;
+            ++applied;
+            const int status = placement_apply(
+                placement, region, region_size, source, source_size,
+                member->role, failure_role);
+            if (status != IMPORT_OK) return status;
+        }
+    }
+    if (applied != 0u) return IMPORT_OK;
+    gn_mvs_catalog_placement implicit;
+    implicit.member_index = member_index;
+    implicit.source_offset = 0u;
+    implicit.size = member->size;
+    implicit.destination = member->destination;
+    implicit.transform = member->transform;
+    return placement_apply(&implicit, region, region_size, source, source_size,
+                           member->role, failure_role);
+}
+
+static int source_image_write(const gn_mvs_catalog_set *set,
+                              uint16_t member_index,
+                              const gn_mvs_catalog_member *member,
+                              uint8_t *const regions[SELECTED_ROLE_MAX + 1u],
+                              const uint8_t *source, size_t source_size,
+                              gn_mvs_archive_role *failure_role) {
+    return apply_placements(member_index, set, member, source, source_size,
+                            regions, failure_role);
+}
+
+/* Validate the whole region-transform list before applying any of it. A
+ * later defect must prevent every earlier transform, so this pass writes no
+ * byte. A recognized-unimplemented id is its own media outcome; an unknown
+ * id, a bad role, key, size, duplicate target or geometry is malformed. */
+static int region_transforms_validate(const gn_mvs_catalog_set *set,
+                                      gn_mvs_archive_role *failure_role) {
+    if (set->region_transform_count == 0u) return IMPORT_OK;
+    if (set->region_transforms == NULL ||
+        set->region_transform_count > GN_MVS_CATALOG_MAX_REGION_TRANSFORMS)
+        return IMPORT_MALFORMED;
+    for (size_t index = 0u; index < set->region_transform_count; ++index) {
+        const gn_mvs_catalog_region_transform *transform =
+            &set->region_transforms[index];
+        const uint32_t role = transform->role;
+        const uint32_t source_role = transform->source_role;
+        if (failure_role != NULL) *failure_role = (gn_mvs_archive_role)role;
+        if (role == 0u || role > SELECTED_ROLE_MAX ||
+            source_role == 0u || source_role > SELECTED_ROLE_MAX)
+            return IMPORT_MALFORMED;
+        if (set->region_size[role - 1u] == 0u ||
+            set->region_size[source_role - 1u] == 0u)
+            return IMPORT_MALFORMED;
+        for (size_t prior = 0u; prior < index; ++prior) {
+            if (set->region_transforms[prior].role == transform->role)
+                return IMPORT_MALFORMED;
+        }
+        if (!gn_mvs_region_transform_known(transform->transform))
+            return IMPORT_MALFORMED;
+        if (!gn_mvs_region_transform_implemented(transform->transform))
+            return IMPORT_TRANSFORM_UNSUPPORTED;
+        if (transform->transform == GN_MVS_REGION_TRANSFORM_SFIX_GENERATE) {
+            /* The fixed layer is generated from a distinct source role. */
+            if (role == source_role) return IMPORT_MALFORMED;
+            if (transform->size == 0u ||
+                (transform->size & UINT32_C(0x1f)) != 0u ||
+                transform->size > set->region_size[source_role - 1u] ||
+                transform->size > set->region_size[role - 1u])
+                return IMPORT_MALFORMED;
+            if (transform->key != 0u) return IMPORT_MALFORMED;
+        } else if (transform->transform == GN_MVS_REGION_TRANSFORM_CMC42_GFX ||
+                   transform->transform == GN_MVS_REGION_TRANSFORM_CMC50_GFX) {
+            /* The CMC decrypts its target region in place, so the descriptor
+             * size is exactly that region. The module classifies the word
+             * count and the two special sizes. */
+            if (transform->size != set->region_size[role - 1u] ||
+                (transform->size & UINT32_C(0x3)) != 0u)
+                return IMPORT_MALFORMED;
+            /* The module takes a one-byte key. A caller-built catalog must
+             * fail closed rather than have its key silently truncated. */
+            if (transform->key > UINT32_C(0xff)) return IMPORT_MALFORMED;
+        } else {
+            /* Validation rejected every other id above. */
+            return IMPORT_MALFORMED;
+        }
+    }
+    return IMPORT_OK;
+}
+
+/* Apply every validated descriptor once, in declared order. The source is
+ * read-only; the transform writes the target region in place. No member
+ * placement can express or trigger these writes. One scratch buffer sized to
+ * the largest CMC target region serves every CMC descriptor; it is allocated
+ * after every other allocation and freed on every path. */
+static int region_transforms_apply(
+    const gn_mvs_catalog_set *set,
+    uint8_t *const regions[SELECTED_ROLE_MAX + 1u],
+    gn_mvs_archive_role *failure_role) {
+    if (set == NULL) return IMPORT_MALFORMED;
+    const int validation = region_transforms_validate(set, failure_role);
+    if (validation != IMPORT_OK) return validation;
+    uint32_t scratch_size = 0u;
+    for (size_t index = 0u; index < set->region_transform_count; ++index) {
+        const gn_mvs_catalog_region_transform *transform =
+            &set->region_transforms[index];
+        if (transform->transform == GN_MVS_REGION_TRANSFORM_CMC42_GFX ||
+            transform->transform == GN_MVS_REGION_TRANSFORM_CMC50_GFX) {
+            const uint32_t target = set->region_size[transform->role - 1u];
+            if (target > scratch_size) scratch_size = target;
+        }
+    }
+    uint8_t *scratch = scratch_size == 0u
+        ? NULL : (uint8_t *)archive_malloc((size_t)scratch_size);
+    if (scratch_size != 0u && scratch == NULL) return IMPORT_MEMORY;
+    int status = IMPORT_OK;
+    for (size_t index = 0u; index < set->region_transform_count; ++index) {
+        const gn_mvs_catalog_region_transform *transform =
+            &set->region_transforms[index];
+        uint8_t *target = regions[transform->role];
+        const uint8_t *source = regions[transform->source_role];
+        if (failure_role != NULL)
+            *failure_role = (gn_mvs_archive_role)transform->role;
+        if (target == NULL || source == NULL) {
+            status = IMPORT_MALFORMED;
+            break;
+        }
+        if (transform->transform == GN_MVS_REGION_TRANSFORM_SFIX_GENERATE) {
+            if (gn_neogeo_sfix_generate(
+                    source, set->region_size[transform->source_role - 1u],
+                    target, transform->size) != 0) {
+                status = IMPORT_MALFORMED;
+                break;
+            }
+        } else if (transform->transform == GN_MVS_REGION_TRANSFORM_CMC42_GFX ||
+                   transform->transform ==
+                       GN_MVS_REGION_TRANSFORM_CMC50_GFX) {
+            const uint32_t region_size = set->region_size[transform->role - 1u];
+            const int result = transform->transform ==
+                    GN_MVS_REGION_TRANSFORM_CMC42_GFX
+                ? gn_neogeo_cmc42_gfx_decrypt(target, region_size,
+                                              (uint8_t)transform->key, scratch)
+                : gn_neogeo_cmc50_gfx_decrypt(target, region_size,
+                                              (uint8_t)transform->key, scratch);
+            if (result == GN_NEOGEO_CMC_UNSUPPORTED_SIZE) {
+                status = IMPORT_TRANSFORM_UNSUPPORTED;
+                break;
+            }
+            if (result != GN_NEOGEO_CMC_OK) {
+                status = IMPORT_MALFORMED;
+                break;
+            }
+        } else {
+            /* Validation rejects every other id, so this is unreachable. */
+            status = IMPORT_MALFORMED;
+            break;
+        }
+    }
+    archive_free(scratch);
+    return status;
+}
+
+static int source_image_matches(const gn_mvs_catalog_set *set,
+                                uint16_t member_index,
+                                const gn_mvs_catalog_member *member,
+                                const uint8_t *region, const uint8_t *source,
+                                size_t source_size) {
+    if (member == NULL || region == NULL) return 0;
+    size_t applied = 0u;
+    if (set != NULL && set->placements != NULL) {
+        for (size_t index = 0u; index < set->placement_count; ++index) {
+            const gn_mvs_catalog_placement *placement = &set->placements[index];
+            if (placement->member_index != member_index) continue;
+            ++applied;
+            if (!gn_mvs_transform_implemented(placement->transform) ||
+                (size_t)placement->source_offset > source_size ||
+                (size_t)placement->size >
+                    source_size - (size_t)placement->source_offset)
+                return 0;
+            if (!transform_matches(region, placement->destination,
+                                   placement->transform,
+                                   source + placement->source_offset,
+                                   placement->size))
+                return 0;
+        }
+    }
+    if (applied != 0u) return 1;
+    if (source_size < member->size) return 0;
+    return transform_matches(region, member->destination, member->transform,
+                             source, member->size);
+}
+
+/* Two catalog members share output geometry only when their placement lists
+ * match too; a continue split is not interchangeable with its first chunk. */
+static int member_placements_equal(const gn_mvs_catalog_set *set,
+                                   uint16_t left_index,
+                                   uint16_t right_index) {
+    if (set == NULL) return 1;
+    size_t left_count = 0u, right_count = 0u;
+    if (set->placements != NULL) {
+        for (size_t index = 0u; index < set->placement_count; ++index) {
+            const gn_mvs_catalog_placement *placement = &set->placements[index];
+            if (placement->member_index == left_index) ++left_count;
+            if (placement->member_index == right_index) ++right_count;
+        }
+    }
+    if (left_count != right_count) return 0;
+    if (left_count == 0u) return 1;
+    size_t left_seen = 0u;
+    for (size_t index = 0u; index < set->placement_count; ++index) {
+        const gn_mvs_catalog_placement *left = &set->placements[index];
+        if (left->member_index != left_index) continue;
+        size_t right_seen = 0u;
+        int matched = 0;
+        for (size_t other = 0u; other < set->placement_count; ++other) {
+            const gn_mvs_catalog_placement *right = &set->placements[other];
+            if (right->member_index != right_index) continue;
+            if (right_seen++ == left_seen) {
+                matched = left->source_offset == right->source_offset &&
+                          left->size == right->size &&
+                          left->destination == right->destination &&
+                          left->transform == right->transform;
+                break;
+            }
+        }
+        if (!matched) return 0;
+        ++left_seen;
+    }
+    return 1;
+}
+
+static int game_geometry_equal(const gn_mvs_catalog_set *set,
+                               uint16_t left_index,
+                               const gn_mvs_catalog_member *left,
+                               uint16_t right_index,
+                               const gn_mvs_catalog_member *right) {
+    return source_geometry_equal(left, right) &&
+           member_placements_equal(set, left_index, right_index);
 }
 
 static int selected_bios_index_build(const uint8_t *bios_zip, size_t bios_size,
@@ -1290,7 +1623,9 @@ static int selected_profile_game_complete(
             const gn_mvs_catalog_member *first = &sources[matched[0]];
             for (size_t candidate_index = 1u;
                  candidate_index < matched_count; ++candidate_index) {
-                if (!source_geometry_equal(first,
+                if (!game_geometry_equal(
+                        set, (uint16_t)(source_base + matched[0]), first,
+                        (uint16_t)(source_base + matched[candidate_index]),
                         &sources[matched[candidate_index]])) {
                     status = IMPORT_AMBIGUOUS;
                     goto game_index_fail;
@@ -1306,8 +1641,9 @@ static int selected_profile_game_complete(
                 goto game_index_fail;
             }
             for (size_t prior = 0u; prior < source_count; ++prior) {
-                if (seen[prior] && source_geometry_equal(
-                        member, &sources[prior]) &&
+                if (seen[prior] && game_geometry_equal(
+                        set, (uint16_t)(source_base + local), member,
+                        (uint16_t)(source_base + prior), &sources[prior]) &&
                     strcmp(seen_digests[prior], digest) != 0) {
                     status = IMPORT_AMBIGUOUS;
                     goto game_index_fail;
@@ -1367,7 +1703,9 @@ static int normalize_selected_profile(
                          (size_t)output_count * BUNDLE_ENTRY_HEADER;
     const size_t output_max = set->profile == GN_MVS_CATALOG_PROFILE_LB2
                                   ? LB2_OUTPUT_MAX
-                                  : OUTPUT_MAX;
+                                  : set->profile == GN_MVS_CATALOG_PROFILE_GENERIC
+                                        ? GENERIC_OUTPUT_MAX
+                                        : OUTPUT_MAX;
     for (uint32_t index = 0u; index < output_count; ++index) {
         const uint32_t role_size = catalog_region_size(set, output_roles[index]);
         if (role_size > output_max - output_size) return IMPORT_LIMIT;
@@ -1429,9 +1767,12 @@ static int normalize_selected_profile(
                         continue;
                     const gn_mvs_catalog_member *member =
                         catalog_bios_member(catalog, candidate);
+                    const uint16_t member_index = (uint16_t)(
+                        catalog->bios_first_member + candidate);
                     if (bios_seen[candidate]) {
-                        if (!source_image_matches(member,
-                                regions[member->role], temporary)) {
+                        if (!source_image_matches(set, member_index, member,
+                                regions[member->role], temporary,
+                                (size_t)entries[i].expanded)) {
                             if (failure_role != NULL)
                                 *failure_role = (gn_mvs_archive_role)member->role;
                             archive_free(temporary);
@@ -1439,8 +1780,13 @@ static int normalize_selected_profile(
                             goto selected_fail;
                         }
                     } else {
-                        source_image_write(member, regions[member->role],
-                                           temporary);
+                        status = source_image_write(
+                            set, member_index, member, regions, temporary,
+                            (size_t)entries[i].expanded, failure_role);
+                        if (status != IMPORT_OK) {
+                            archive_free(temporary);
+                            goto selected_fail;
+                        }
                     }
                     bios_seen[candidate] = 1u;
                 }
@@ -1502,7 +1848,10 @@ static int normalize_selected_profile(
                  ++candidate_index) {
                 const gn_mvs_catalog_member *candidate_member =
                     &sources[matched[candidate_index]];
-                if (!source_geometry_equal(member, candidate_member)) {
+                if (!game_geometry_equal(
+                        set, (uint16_t)(source_base + matched[0]), member,
+                        (uint16_t)(source_base + matched[candidate_index]),
+                        candidate_member)) {
                     archive_free(temporary);
                     status = IMPORT_AMBIGUOUS;
                     goto selected_fail;
@@ -1512,9 +1861,12 @@ static int normalize_selected_profile(
                  ++candidate_index) {
                 const size_t local = matched[candidate_index];
                 const gn_mvs_catalog_member *candidate_member = &sources[local];
+                const uint16_t member_index = (uint16_t)(source_base + local);
                 if (game_seen[local]) {
-                    if (!source_image_matches(candidate_member,
-                            regions[candidate_member->role], temporary)) {
+                    if (!source_image_matches(set, member_index,
+                            candidate_member,
+                            regions[candidate_member->role], temporary,
+                            (size_t)entries[i].expanded)) {
                         if (failure_role != NULL)
                             *failure_role =
                                 (gn_mvs_archive_role)candidate_member->role;
@@ -1526,10 +1878,14 @@ static int normalize_selected_profile(
                 }
                 int alias_seen = 0;
                 for (size_t prior = 0u; prior < source_count; ++prior) {
-                    if (!game_seen[prior] || !source_geometry_equal(
-                            candidate_member, &sources[prior])) continue;
-                    if (!source_image_matches(&sources[prior],
-                            regions[candidate_member->role], temporary)) {
+                    if (!game_seen[prior] || !game_geometry_equal(
+                            set, member_index, candidate_member,
+                            (uint16_t)(source_base + prior),
+                            &sources[prior])) continue;
+                    if (!source_image_matches(
+                            set, (uint16_t)(source_base + prior),
+                            &sources[prior], regions[candidate_member->role],
+                            temporary, (size_t)entries[i].expanded)) {
                         if (failure_role != NULL)
                             *failure_role =
                                 (gn_mvs_archive_role)candidate_member->role;
@@ -1541,9 +1897,13 @@ static int normalize_selected_profile(
                     break;
                 }
                 if (!alias_seen) {
-                    source_image_write(candidate_member,
-                                       regions[candidate_member->role],
-                                       temporary);
+                    status = source_image_write(
+                        set, member_index, candidate_member, regions, temporary,
+                        (size_t)entries[i].expanded, failure_role);
+                    if (status != IMPORT_OK) {
+                        archive_free(temporary);
+                        goto selected_fail;
+                    }
                 }
                 game_seen[local] = 1u;
             }
@@ -1573,6 +1933,10 @@ static int normalize_selected_profile(
             goto selected_fail;
         }
     }
+    /* Region transforms run once over whole roles after every member is
+     * written and before the bundle is published, in declared order. */
+    status = region_transforms_apply(set, regions, failure_role);
+    if (status != IMPORT_OK) goto selected_fail;
     put32(bundle + 4u, GNMV_VERSION_Y_ZOOM);
     put32(bundle + 12u, output_count);
     *out_bundle = bundle; *out_size = output_size;
@@ -1713,6 +2077,15 @@ gn_mvs_archive_result gn_mvs_archive_normalize(const gn_mvs_archive_input *input
                                                  gn_mvs_set_catalog_builtin());
 }
 
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+gn_mvs_archive_result gn_mvs_archive_test_normalize_with_set(
+    const gn_mvs_archive_input *input, const char *set_id) {
+    return gn_mvs_archive_normalize_with_catalog_set(input,
+                                                     gn_mvs_set_catalog_builtin(),
+                                                     set_id);
+}
+#endif
+
 void gn_mvs_archive_result_dispose(gn_mvs_archive_result *result) {
     if (result == NULL) return;
     archive_free(result->bytes);
@@ -1737,6 +2110,8 @@ const char *gn_mvs_archive_error_message(gn_mvs_archive_status status,
         case GN_MVS_ARCHIVE_OUTPUT: return "normalized media could not be published atomically";
         case GN_MVS_ARCHIVE_ZOOM_INCOMPATIBLE: return "board zoom lookup does not match the required MVS data";
         case GN_MVS_ARCHIVE_PROBE_BUDGET: return "media set catalog probe budget exceeded";
+        case GN_MVS_ARCHIVE_TRANSFORM_UNSUPPORTED:
+            return "media requires an unimplemented load-time transform";
         case GN_MVS_ARCHIVE_OK: return "";
         default: return "MVS media import failed";
     }

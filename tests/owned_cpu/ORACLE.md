@@ -350,9 +350,16 @@ regression tallies that column for the site, so the site is judged on clocks
 | 55 | docs/mvs-media.md: SUBA.W #imm,An | not previously listed | MC68000 UM Rev. 9.1 Tables 8-4 and 8-1, pp. 8-4, 8-2 | 8(1/0)+ + 4(1/0) = 12(2/0) | 12 | see SUBA.W #imm,An row | byte/word row has no ** adjustment | added |
 | 56 | SUBA.L d16(An),An | not previously listed | MC68000 UM Rev. 9.1 Tables 8-4 and 8-1, pp. 8-4, 8-2 | 6(1/0)+ + 12(3/0) = 18(4/0) | 18 | opcode, displacement extension and two source words; no write | long displacement EA calculation includes extension and operand reads | added |
 | 57 | SUBA.L Dm,An | not previously listed | MC68000 UM Rev. 9.1 Table 8-4, p. 8-4 | 6(1/0)+** = 8(1/0) | 8 | opcode read only; no writes | register-direct ** adjustment adds two clocks; no operand EA charge | added |
+| 58 | MOVE.B (d8,PC,Xn),d16(An) | not previously listed | MC68000 UM Rev. 9.1 Table 8-2, p. 8-2 | 22(4/1) | 22 | reads 4 / writes 1 | none | added |
+| 59 | MOVE.W (d8,PC,Xn),d16(An) | not previously listed | MC68000 UM Rev. 9.1 Table 8-2, p. 8-2 | 22(4/1) | 22 | reads 4 / writes 1 | none | added |
+| 60 | CLR.B (An)+ | not previously listed | MC68000 UM Rev. 9.1 Tables 8-6 and 8-1, pp. 8-6, 8-2 | 8(1/1) + 4(1/0) = 12(2/1) | 12 | one opcode read, one byte operand read, one byte write | none | added |
+| 61 | CLR.B -(An) | not previously listed | MC68000 UM Rev. 9.1 Tables 8-6 and 8-1, pp. 8-6, 8-2 | 8(1/1) + 6(1/0) = 14(2/1) | 14 | one opcode read, one byte operand read, one byte write | none | added |
+| 62 | CLR.B (xxx).W | not previously listed | MC68000 UM Rev. 9.1 Tables 8-6 and 8-1, pp. 8-6, 8-2 | 8(1/1) + 8(2/0) = 16(3/1) | 16 | opcode and address extension reads; one byte read; one byte write | none | added |
+| 63 | BCHG #imm,Dn | not previously listed | MC68000 UM Rev. 9.1 Table 8-8, p. 8-7 | 12(2/0) | 12 | opcode and bit-number extension word reads; no operand accesses or writes | none | added |
+| 64 | MOVE.W A1,(xxx).L (0x33C9) | not previously listed | MC68000 UM Rev. 9.1 Table 8-2, p. 8-2 | 16(3/1) | 16 | opcode and two absolute-long address extension reads; one word write | none | added |
 
-Outcome counts: 57 rows, of which 15 are `docs/mvs-media.md` mirror rows. The
-42 `cpu.c` rows have 29 `agrees`, 5 `corrected`, and 8 `added`; each correction is
+Outcome counts: 64 rows, of which 15 are `docs/mvs-media.md` mirror rows. The
+49 `cpu.c` rows have 29 `agrees`, 5 `corrected`, and 15 `added`; each correction is
 listed once under "Intentional baseline changes". The docs rows repeat the
 three docs-visible corrections.
 
@@ -466,7 +473,10 @@ current profile is 15 / 90 and does not mutate those historical counts.
 | `TST.L (xxx).L` (Phase 09 Plan 09-01, guest-observed) | 20 (5 word reads: opcode, two address words, two operand words; 0 writes) | UM Rev. 9.1 Table 8-6 p. 8-6 gives TST long memory 4(1/0), plus Table 8-1 p. 8-2 gives 16(4/0) for a long absolute-long EA. PRM §4 TST pp. 4-192 to 4-193 defines N/Z from the long value, V/C clear and X preserved; UM §6.3.10 requires vector 3 before an odd long operand access. `tst_long_absolute_long_reads_and_sets_flags_in_20_cycles` covers the five reads, no writes, timing and flags; `tst_long_absolute_long_neighbors_stay_unsupported` keeps long absolute-short closed. Sources: [NXP M68000 Family PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | `MOVE.W (d16,An),(d16,An)` (one pair in the shared memory-to-memory family) | 20 (4 word reads: opcode, source displacement, source operand, destination displacement; 1 word write) | UM Rev. 9.1 Table 8-2, printed p. 8-2: displacement source to displacement destination is 20(4/1); PRM section 4 MOVE pp. 4-116 to 4-118 sets N/Z from the word, clears V/C and preserves X. The owned-core access order reads the source operand before fetching the destination displacement; the pinned MAME `x3168_move_w_di_071234fc` handler is differential evidence, not silicon truth. UM §6.3.10 p. 6-19 specifies vector 3 for odd word accesses; regressions `move_word_displacement_to_displacement_covers_all_register_pairs_in_20_cycles` and `move_word_displacement_to_displacement_alignment_errors_preserve_bus_order` exercise transfer and the candidate exception boundary. Byte and all other legal memory-to-memory pairs are covered in the unified matrix below. Sources: [NXP M68000 Family PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf), [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf), and [pinned handler](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/cpu/m68000/m68kops.cpp#L17760-L17772) |
 | `MOVE.W <readable memory>,Dn` (plan 05-03 continuation) | Memory source order `(An)/(An)+/-(An)/d16(An)/brief-index/abs.W/abs.L`: 8/8/10/12/14/12/16 clocks; PC-relative displacement/index: 12/14 clocks (one aligned operand read; no writes) | UM Rev. 9.1 Table 8-2 p. 8-2 lists complete MOVE totals; PRM §2.2.4, §2.2.7, §2.2.10–2.2.11 and §4 MOVE define the legal source EAs, word transfer and flags. Regressions cover each source class: `move_word_address_indirect_to_data_register_uses_8_cycles`, `move_word_postincrement_to_data_register_uses_8_cycles`, `move_word_predecrement_to_data_register_covers_all_pairs`, `move_word_displacement_to_data_register_uses_12_cycles`, `move_word_address_index_to_data_register_covers_registers_and_index_sizes`, `move_word_absolute_short_to_data_register_uses_12_cycles`, `move_word_absolute_long_loads_every_data_register`, and `move_word_pc_relative_sources_to_data_register_use_table_timings`; the PC-index alias test verifies old destination-index sampling. Odd source vector-3 and counter/host-fault boundaries are covered by `move_word_predecrement_faults_and_counter_preflight_keep_boundaries` and corresponding source-mode tests. PI/PD vector-3 chronology follows pinned MAME only as differential evidence; extension fetch precedes counter preflight, while ordinary host callback-failure semantics remain distinct. Full-format index, An-direct/immediate sources and illegal destinations stay closed. Sources: [NXP M68000 Family Programmer’s Reference Manual](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf), [NXP MC68000 User’s Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf), and pinned MAME revision `31e52312c59e4d60d70235118bcbccd220f5232e` (differential chronology only) |
+| `MOVE.W An,<data-alterable memory>` (Phase 25 measured family, plan 25-06) | Destination order `(An)/(An)+/-(An)/d16(An)/brief-index/abs.W/abs.L`: 8/8/10/12/14/12/16 clocks with access counts 1/1, 1/1, 1/1, 2/1, 2/1, 2/1 and 3/1 (read/write). 0x33C9 is MOVE.W A1,(xxx).L: 16 clocks, three reads and one write. | UM Rev. 9.1 Table 8-2 p. 8-2 supplies the seven word An-to-memory totals and bus tallies; PRM §§2.2.4, 2.2.7, 2.2.10 and §4 MOVE pp. 2-6, 2-9, 2-14, 4-116 to 4-118 define the An source sample, the data-alterable destinations, the word copy, N/Z from the copied word, cleared V/C and preserved X; §2.3.2 p. 2-6 and §6.3.10 p. 6-19 cover A7 word stepping and odd word vector 3. `move_word_address_register_to_memory_covers_seven_eas` checks every source A0–A7, every destination base, exact clocks, ordered extension reads, one write, flags and (An)+/-(An) base updates including A7 bank synchronization; `move_word_address_register_to_memory_odd_destination_commits_base_update` checks odd vector 3 with the pending base update committed first; `move_word_address_register_to_absolute_long_uses_16_cycles` is the direct 0x33C9 regression; `move_word_address_register_unadmitted_destination_eas_stay_unsupported` keeps the byte-source, PC-relative and immediate neighbors closed; the mutation control `move_word_address_register_to_memory_wrong_absolute_long_cycle_expectation` fails exactly one named cycle assertion. The odd PI/PD chronology is the shared owned-core differential contract, not a silicon fault-order claim. Sources: [NXP M68000 Family PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | `MOVE.W (d8,An,Xn),(d16,An)` | 22 (4 word reads: opcode, source brief extension, destination displacement and source operand; 1 word write) | UM Rev. 9.1 Table 8-2, printed p. 8-2: indexed source to displacement destination is 22(4/1). PRM §2.2.7 p. 2-9 defines base + signed d8 + word/long index, §2.4 p. 2-21 the MC68000 brief extension (bits 10–8 reserved), and section 4 MOVE pp. 4-116 to 4-118 the word flags: N/Z from the result, V/C clear and X preserved. UM §6.3.10 p. 6-19 specifies vector 3 for odd word accesses. Regressions `move_word_indexed_to_displacement_covers_all_base_and_index_variants_in_22_cycles`, `move_word_indexed_to_displacement_distinguishes_word_and_long_indexes`, `move_word_indexed_to_displacement_alignment_errors_preserve_bus_order`, and `move_word_indexed_to_displacement_rejects_nonbrief_extensions` check transfers, signed/scoped index forms, ordered exceptions, and reserved bits; `move_word_indexed_to_displacement_neighbors_stay_unsupported` keeps adjacent sizes/modes closed. Sources: [NXP M68000 Family PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| `MOVE.B (d8,PC,Xn),d16(An)` (Phase 25 measured family) | 22 (4 reads: opcode, source brief extension, byte operand, destination displacement; 1 byte write) | UM Rev. 9.1 Table 8-2, printed p. 8-2: brief PC-indexed source to displacement destination is 22(4/1). PRM §2.2.12 pp. 2-13 to 2-14 defines the extension-word PC base, signed d8 and signed word/long index; §2.4 p. 2-21 the MC68000 brief extension (bits 10-8 reserved); §4 MOVE pp. 4-116 to 4-118 the byte copy, N/Z from the byte, cleared V/C and preserved X; odd byte addresses are legal. `move_pc_indexed_to_displacement_covers_widths_destinations_and_indexes` covers both widths, all eight destination registers and the Dn/An word/long index classes; `move_pc_indexed_to_displacement_alignment_and_fault_boundaries` covers odd byte access, word vector 3, extension-fetch and counter-overflow atomicity; `move_pc_indexed_to_displacement_neighbors_stay_unsupported` keeps the PC-displacement, full-format and absolute/indexed destination neighbors closed; the mutation control `move_pc_indexed_to_displacement_wrong_cycle_expectation` fails exactly one named cycle assertion. Sources: [NXP M68000 Family PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| `MOVE.W (d8,PC,Xn),d16(An)` (Phase 25 measured family) | 22 (4 reads: opcode, source brief extension, word operand, destination displacement; 1 word write) | UM Rev. 9.1 Table 8-2, printed p. 8-2: brief PC-indexed source to displacement destination is 22(4/1). PRM §2.2.12 pp. 2-13 to 2-14 defines the extension-word PC base, signed d8 and signed word/long index; §2.4 p. 2-21 the MC68000 brief extension (bits 10-8 reserved); §4 MOVE pp. 4-116 to 4-118 the word copy, N/Z from the word, cleared V/C and preserved X; UM §6.3.10 p. 6-19 requires vector 3 for an odd word source or destination. The same three regressions and the mutation control cover the word width, including the source-before-read and destination-after-read vector-3 order. Sources: [NXP M68000 Family PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | `MOVE.L <data-alterable memory>,<data-alterable memory>` (Plan 05-03 complete family) | Table 8-3 destination order `(An)/(An)+/-(An)/d16/index/abs.W/abs.L`: source `(An)` or `(An)+` 20/20/20/24/26/24/28; source `-(An)` 22/22/22/26/28/26/30; source `d16(An)` 24/24/24/28/30/28/32; source brief index 26/26/26/30/32/30/34; source absolute short 24/24/24/28/30/28/32; source absolute long 28/28/28/32/34/32/36 | UM Rev. 9.1 Table 8-3 p. 8-3 gives the full 7x7 timing matrix; PRM §4 MOVE pp. 4-116 to 4-118 specifies the long transfer and N/Z/V/C/X effects, and UM Figure 2-6 p. 2-7 describes word layout. `move_long_memory_to_memory_covers_table_8_3_ea_matrix` checks every EA pair, timing, source values, destination words and flags. `move_long_memory_to_memory_orders_extensions_and_shared_base_updates` verifies source extension and operand acquisition before destination extension resolution and same-An `(A0)+,(A0)+` behavior. `move_long_memory_to_memory_fault_and_preflight_boundaries` checks low-word source read failure, partial high-word destination write failure, preserved flags/base effects, and counter overflow before operand access. Callback-failure effects are this core’s host contract; the manuals establish vector 3 but do not specify instruction-specific partial-update chronology. Primary sources: [NXP M68000 Family PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf), [NXP MC68000 User’s Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | reset recovery event | 40 | UM Table 8-14, printed p. 8-11 |
 | NOP | 4 | UM Table 8-12, printed p. 8-10 |
@@ -502,9 +512,14 @@ current profile is 15 / 90 and does not mutate those historical counts.
 | `CLR.{B,W,L} Dn` (plan 05-03, continuation-observed) | Byte/word 4; long 6 (one opcode-word read, no operand accesses or writes) | PRM §4 CLR, pp. 4-73 to 4-74, clears the selected width, clears N/V/C, sets Z and preserves X. Byte/word leave the upper Dn bits unchanged. UM Rev. 9.1 Chapter 8 Table 8-6, printed p. 8-6, gives register byte/word 4(1/0) and long 6(1/0). `clr_byte_word_long_data_register_forms_cover_all_registers` covers D0–D7, all sizes, flags, upper bits, opcode-only access and timings; `clr_data_registers_preserve_clear_extend_flag_across_widths` checks that X=0 remains clear across all widths; `clr_long_data_register_counter_overflow_is_atomic` checks no mutation/access beyond the opcode on counter overflow. `clr_data_register_address_register_neighbors_stay_unsupported` keeps An-direct closed. Sources: [NXP M68000 Family PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | `CLR.B (An)` (plan 06-02 ordinary guest continuation) | 12 (one opcode-word read, one byte operand read, one byte write) | UM Rev. 9.1 Table 8-6 p. 8-6 gives CLR byte memory 8(1/1); Table 8-1 p. 8-2 adds 4(1/0) for `(An)`. PRM §4 CLR pp. 4-73 to 4-74 specifies the MC68000 read-before-clear operation, N/V/C clear, Z set and X preserved. `clr_byte_address_indirect_reads_then_clears_for_all_registers` covers A0–A7, even/odd byte addresses, four operand values, both X seeds, exact bus order/count, unchanged registers, flags and timing. Sources: [NXP M68000 Family Programmer's Reference Manual](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | `CLR.B (d16,An)` (plan 05-11, guest-observed) | 16 (3 reads including the pre-clear destination read, 1 write) | UM Table 8-6 (Single Operand), printed p. 8-6: CLR byte memory 8(1/1), plus Table 8-1, printed p. 8-2: (d16,An) byte 8(2/0); operation, condition codes and the read-before-clear note from PRM section 4 CLR, pp. 4-73 to 4-74 |
+| `CLR.B (An)+` (plan 25-04 measured family) | 12 (1 opcode-word read, 1 byte operand read, 1 byte write) | UM Rev. 9.1 Table 8-6, printed p. 8-6: CLR byte memory 8(1/1), plus Table 8-1, printed p. 8-2: byte `(An)+` EA 4(1/0), totaling 12(2/1). PRM section 4 CLR, pp. 4-73 to 4-74: the MC68000 reads the destination byte before writing zero, sets Z, clears N/V/C and preserves X. Byte addressing permits odd addresses and never enters vector 3. The base advances by one (two for A7) after a successful read and the active stack bank follows A7; a host read failure leaves the base unapplied. Regressions `clr_byte_data_alterable_memory_covers_seven_eas` and `clr_byte_postincrement_and_predecrement_step_a7_by_two`; host-failure ordering `clr_byte_postincrement_and_predecrement_host_fault_ordering`; mutation control `clr_byte_data_alterable_memory_wrong_postincrement_cycle_expectation`. Sources: [NXP M68000 Family PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| `CLR.B -(An)` (plan 25-04 measured family) | 14 (1 opcode-word read, 1 byte operand read, 1 byte write) | UM Rev. 9.1 Table 8-6, printed p. 8-6: CLR byte memory 8(1/1), plus Table 8-1, printed p. 8-2: byte `-(An)` EA 6(1/0), totaling 14(2/1). PRM section 4 CLR, pp. 4-73 to 4-74: the MC68000 reads the destination byte before writing zero, sets Z, clears N/V/C and preserves X. Byte addressing permits odd addresses and never enters vector 3. The base is decremented by one (two for A7) and committed after timing preflight and before the read; the active stack bank follows A7. Regressions `clr_byte_data_alterable_memory_covers_seven_eas` and `clr_byte_postincrement_and_predecrement_step_a7_by_two`; host-failure ordering `clr_byte_postincrement_and_predecrement_host_fault_ordering`. Sources: [NXP M68000 Family PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| `CLR.B (xxx).W` (plan 25-04 measured family) | 16 (2 word reads: opcode and address extension; 1 byte operand read; 1 byte write) | UM Rev. 9.1 Table 8-6, printed p. 8-6: CLR byte memory 8(1/1), plus Table 8-1, printed p. 8-2: byte `(xxx).W` EA 8(2/0), totaling 16(3/1). PRM section 4 CLR, pp. 4-73 to 4-74: the MC68000 reads the destination byte before writing zero, sets Z, clears N/V/C and preserves X; PRM section 2.2.10 sign-extends the 16-bit address. Byte addressing permits odd addresses and never enters vector 3. Regression `clr_byte_data_alterable_memory_covers_seven_eas`; neighbor control `clr_byte_data_alterable_memory_neighbors_stay_unsupported`. Sources: [NXP M68000 Family PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | `TST.B (xxx).W` (plan 05-02, guest-observed) | 12 (2 word reads for opcode and address extension; 1 byte operand read; 0 writes) | UM Table 8-6 (Single Operand), printed p. 8-6: TST byte memory 4(1/0), plus Table 8-1, printed p. 8-2: (xxx).W byte 8(2/0); operation and condition codes from PRM section 4 TST, pp. 4-192 to 4-193; regression `tst_byte_absolute_short_reads_and_sets_flags_in_12_cycles` |
 | `TST.W (d16,An)` (plan 05-02, guest-observed) | 12 (3 word reads: opcode, displacement extension, operand; 0 writes) | UM Rev. 9.1 Table 8-6 (Single Operand), printed p. 8-6: TST word memory 4(1/0), plus Table 8-1, printed p. 8-2: (d16,An) word 8(2/0); operation and condition codes from PRM section 4 TST, pp. 4-192 to 4-193; odd effective addresses take vector 3 before operand access; regressions `tst_word_displacement_addressing_covers_all_address_registers`, `tst_word_displacement_odd_address_takes_vector_three_without_operand_read`, and `tst_word_displacement_neighbors_stay_unsupported` |
 | `TST.B (An)` (plan 05-02 task 2, guest-observed) | 8 (1 opcode-word read, 1 byte operand read; 0 writes) | UM Rev. 9.1 Table 8-6, printed p. 8-6: TST byte memory 4(1/0), plus Table 8-1, printed p. 8-2: byte `(An)` EA 4(1/0), totaling 8(2/0). PRM section 4 TST, pp. 4-192 to 4-193: N/Z from byte, V/C clear and X preserved; address-indirect byte access permits odd addresses. Regression `tst_byte_address_indirect_reads_all_bases_and_allows_odd_addresses`; `tst_word_address_indirect_neighbors_stay_unsupported` retains TST.L and other unlisted mode controls; primary sources: [NXP M68000 Family PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User’s Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| `TST.B (An)+` (plan 25-03 measured family) | 8 (1 opcode-word read, 1 byte operand read; 0 writes) | UM Rev. 9.1 Table 8-6, printed p. 8-6: TST byte memory 4(1/0), plus Table 8-1, printed p. 8-2: byte `(An)+` EA 4(1/0), totaling 8(2/0). PRM section 4 TST, pp. 4-192 to 4-193: N/Z from the byte, V/C clear and X preserved; byte addressing permits odd addresses and never enters vector 3. The base advances by one (two for A7) only after a successful read and the active stack bank follows A7. Regressions `tst_byte_data_alterable_memory_covers_seven_eas` and `tst_byte_postincrement_and_predecrement_step_a7_by_two`; host-failure ordering `tst_byte_postincrement_and_predecrement_host_fault_ordering`; mutation control `tst_byte_data_alterable_memory_wrong_postincrement_cycle_expectation`. Sources: [NXP M68000 Family PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| `TST.B -(An)` (plan 25-03 measured family) | 10 (1 opcode-word read, 1 byte operand read; 0 writes) | UM Rev. 9.1 Table 8-6, printed p. 8-6: TST byte memory 4(1/0), plus Table 8-1, printed p. 8-2: byte `-(An)` EA 6(1/0), totaling 10(2/0). PRM section 4 TST, pp. 4-192 to 4-193: N/Z from the byte, V/C clear and X preserved; byte addressing permits odd addresses and never enters vector 3. The base is decremented by one (two for A7) and committed before the read, and the active stack bank follows A7. Regressions `tst_byte_data_alterable_memory_covers_seven_eas` and `tst_byte_postincrement_and_predecrement_step_a7_by_two`; host-failure ordering `tst_byte_postincrement_and_predecrement_host_fault_ordering`. Sources: [NXP M68000 Family PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | `TST.B/W/L Dn` (plan 05-03 bounded continuation) | 4 (one opcode read; no operand access or writes) for each size | UM Rev. 9.1 Table 8-6, printed p. 8-6, gives register TST as 4(1/0) for Byte, Word and Long; PRM §4 TST, pp. 4-192 to 4-193, specifies N/Z from the selected width, clears V/C and preserves X. Regressions `tst_byte_data_register_updates_flags_for_all_registers`, `tst_word_data_register_updates_flags_for_all_registers`, and `tst_long_data_register_updates_flags_for_all_registers` cover D0–D7, width boundaries, both clear/set initial flag seeds, unchanged operands, opcode-only access and timing. `tst_register_illegal_address_and_tas_neighbors_stay_unsupported` retains the illegal An-direct and TAS size-code-3 boundaries. Sources: [NXP M68000 Family Programmer's Reference Manual](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | `TST.W (An)` (plan 05-02 task 2, guest-demanded) | 8 (2 word reads: opcode and operand; 0 writes) | UM Rev. 9.1 Table 8-6, printed p. 8-6: TST word memory 4(1/0), plus Table 8-1, printed p. 8-2: address-indirect EA 4(1/0), totaling 8 clocks; PRM section 4 TST, pp. 4-192 to 4-193, requires N/Z from the operand, V/C cleared and X preserved. UM §6.3.10 requires an odd word operand access to take address error before the operand transfer. Regressions `tst_word_address_indirect_register_variants_use_8_cycles`, `tst_word_address_indirect_odd_address_takes_vector_three_before_read`, and `tst_word_address_indirect_neighbors_stay_unsupported`; sources: [NXP M68000 Family PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 Users Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | `JMP (d16,PC)` (plan 05-02 task 2, guest-demanded) | 10 (2 word reads: opcode and displacement; 0 writes) | UM Rev. 9.1 Table 8-10, printed p. 8-8: JMP `(d16,PC)` is 10(2/0); PRM §2.2.11 p. 2-13 adds the signed displacement to the extension-word address, and §4 JMP p. 4-108 sets the destination address into PC without changing condition codes. This no-prefetch core performs only the opcode and extension reads and does not fetch the jump target. Regression `jmp_pc_displacement_uses_extension_word_base_and_10_cycles` covers positive and negative displacements, flags/registers, bus counts, and unsupported JMP neighbors; source ancestry is the Motorola manuals hosted by NXP: [PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf), [User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
@@ -544,6 +559,7 @@ current profile is 15 / 90 and does not mutate those historical counts.
 | `CMP.{W,L} An,Dn` (Phase 12 Last Resort route, guest-observed) | Word 4; long 6 (one opcode-word read, no operand accesses or writes) | UM Rev. 9.1 Table 8-4, printed p. 8-4: word CMP op<ea>,Dn 4(1/0), long 6(1/0), and EA mode `An` adds no clocks and performs no memory access; PRM §4 CMP pp. 4-75 to 4-76 defines Dn minus An with N/Z/V/C updated, X preserved and both operands unchanged. Byte An-direct (`0xB008`) is invalid and stays unsupported. Regressions `cmp_word_address_register_to_data_register_compares_all_pairs_in_4_cycles` and `cmp_long_address_register_to_data_register_compares_all_pairs_in_6_cycles` cover all 64 destination/source pairs, flags, preserved X and operands, one opcode read, zero writes and exact timing; `cmp_an_direct_neighbors_stay_unsupported` keeps the invalid byte form and an unadmitted immediate source fail-closed. Primary sources: [NXP M68000 Family Programmer's Reference Manual](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | `BTST #imm,Dn` (plan 05-27) | 10 (2 instruction-word reads, 0 writes or operand accesses) | UM Rev. 9.1 Table 8-8, printed p. 8-7: static BTST long register 10(2/0); PRM §4 BTST pp. 4-60 to 4-63 defines modulo-32 Dn bit numbering and only Z changes; regression `btst_static_immediate_to_data_register_sets_only_zero_in_10_cycles`; primary manuals: [PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf), [UM Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | `BCLR/BSET #imm,Dn` (plan 05-03, guest-observed) | 14 for BCLR and 12 for BSET (2 instruction-word reads, no operand accesses) | Static bit number is modulo 32; BCLR/BSET clear/set that Dn bit, Z reflects the old bit, and X/N/V/C are preserved (PRM §4 BCLR pp. 4-30 to 4-33 and BSET pp. 4-55 to 4-56). UM Rev. 9.1 Table 8-8, printed p. 8-7: BCLR long register 14(2/0), BSET long register 12(2/0). Regression `static_bit_modify_data_registers_use_table_timings` checks all D0–D7, wrapped bit numbers, old-bit Z and preserved flags. Other static register bit-modify forms remain unsupported. Primary manuals: [PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf), [UM Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| `BCHG #imm,Dn` (plan 25-05 measured family) | 12 (2 instruction-word reads, 0 writes or operand accesses) | UM Rev. 9.1 Table 8-8, printed p. 8-7: static BCHG long register 12(2/0); the immediate bit number is modulo 32, the selected Dn bit toggles, Z reflects the old bit, and X/N/V/C are preserved (PRM §4 BCHG pp. 4-26 to 4-29). Regression `static_bit_to_data_register_covers_four_operations` checks BTST/BCHG/BCLR/BSET across all D0–D7 and bit numbers 0, 1, 15, 16, 31 and 32 (wrapped to 0), both old-bit states, exact clocks, two reads and no writes; `static_bit_to_data_register_neighbors_stay_unsupported` keeps static BCHG to An-direct, PC-relative and immediate destinations closed. Primary manuals: [PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf), [UM Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | `BTST Dm,Dn` (plan 05-03 bounded continuation) | 6 (1 instruction-word read, 0 writes or operand accesses) | UM Rev. 9.1 Table 8-8, printed p. 8-7: dynamic BTST long register 6(1/0); PRM §4 BTST pp. 4-60 to 4-63 defines register-sourced modulo-32 bit numbers and only Z changes; all eight bit/destination registers, wraparound values, Z preservation and no-write behavior are tested by `btst_dynamic_data_register_sets_only_zero_in_6_cycles`; dynamic data-alterable memory bit tests and modifications are listed separately; dynamic BCHG Dm,Dn is covered separately; primary manuals: [PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf), [UM Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | `BSET Dm,Dn` (plan 06-02 active-scene calibration) | Owned model: fixed 8-cycle maximum bound (1 instruction-word read, 0 writes or operand accesses); lower hardware timing not established | UM Rev. 9.1 Table 8-8, printed p. 8-7, marks dynamic BSET long register 8(1/0)* as a maximum. PRM §4 BSET pp. 4-56 to 4-57 defines modulo-32 Dm bit numbering, full-width Dn modification, Z from the old bit and preservation of X/N/V/C. `bset_dynamic_data_register_sets_modulo_bit_in_8_cycles` checks all Dm/Dn pairs, wrapped bit numbers, same-register aliasing, prior-bit Z, both clear and set/mixed preserved X/N/V/C states, the owned fixed timing bound, and fetch-only bus access. Dynamic BCHG Dm,Dn is covered separately. Primary manuals: [PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf), [UM Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | `BCLR Dm,Dn` (Phase 09 Plan 09-01 reached form) | Owned model: fixed 10-cycle maximum bound (1 instruction-word read, 0 writes or operand accesses); lower hardware timing not established | UM Rev. 9.1 Table 8-8, printed p. 8-7, marks dynamic BCLR long register 10(1/0)* as a maximum. PRM §4 BCLR pp. 4-30 to 4-31 defines modulo-32 Dm bit numbering, full-width Dn clear, Z from the old bit and preservation of X/N/V/C. `bclr_dynamic_data_register_clears_modulo_bit_in_10_cycles` checks all 64 Dm/Dn pairs, wrap values, same-register aliasing, old-bit Z, preserved flags, the fixed timing bound, and fetch-only bus access. `btst_and_dynamic_bit_modify_unimplemented_neighbors_stay_unsupported` keeps PC-relative modify forms and full-format indexed BCLR closed. Sources: [NXP M68000 Family PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
@@ -685,6 +701,97 @@ reset40 + MOVEQ4 + ADDQ.L8 + MOVE.L20 + STOP4.
 | `MOVE.L #imm,d8(An,Xn)` (Phase 09 Plan 09-01 reached form) | 26 clocks (4 word reads: opcode, two immediate words, brief index extension; 2 word writes) | UM Rev. 9.1 Table 8-3 p. 8-3 gives 26(4/2). PRM §2.2.7 p. 2-9 defines the MC68000 brief extension: signed d8 plus a Dn/An word or long index, without scaling; §4 MOVE pp. 4-116 to 4-118 defines N/Z from the long value, cleared V/C and preserved X. Regression `move_long_immediate_to_brief_indexed_memory_uses_26_cycles` checks a signed word data index with positive displacement and a long address index with negative displacement, high-word-first destination writes, all flags, unchanged registers and the four-read/two-write footprint. Neighbor controls keep long immediate absolute-short destination and full-format index extensions unsupported. The test asserts this core's callback access order, not an independent pin-level bus chronology claim. Primary sources: [NXP M68000 Family Programmer's Reference Manual](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | `MOVE.L (d8,PC,Xn),d16(An)` (Phase 09 Plan 09-01 reached form) | 30 clocks (5 word reads: opcode, two EA extensions and two source words; 2 word writes) | UM Rev. 9.1 Table 8-3 p. 8-3 gives 30(5/2); PRM §2.2.11 makes the brief PC-index base the address of its extension word, while §2.2.7 defines signed d8 plus signed word/full-long Dn/An index without scaling. PRM §4 MOVE pp. 4-116 to 4-118 defines long transfer and N/Z/V/C/X behavior. `move_long_pc_indexed_source_to_displacement_uses_30_cycles` checks all destination An values, Dn/An index selection and size, signed values, output words, unchanged registers and exact callback counts; the companion neighbor test keeps PC-displacement source and indexed/absolute destinations unsupported. The callback ordering is the owned EA-resolution contract, not a hardware pin chronology claim. Sources: [NXP M68000 Family Programmer's Reference Manual](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 
+## Ordering and fault-chronology matrix — Phase 26
+
+Phase 26 binds the four ordering and fault-chronology properties named by
+TIME-02 to existing passing assertions in
+`experiments/owned_cpu/ordering-matrix-26.json`. The record is canonical,
+path-free JSON; `tools/owned_cpu/ordering_matrix.py check` resolves every name
+as an exact `RUN_TEST(<name>)` registration in its declared source's live text,
+requires the declared source to be compiled into the declared executable
+according to the build's compile database, requires at least four tests per
+dimension, runs each owning executable once and fails on a nonzero exit. A
+registration that appears only in a comment or a disabled `#if 0` region never
+runs and does not count. A renamed or deleted assertion, a test bound to the
+wrong executable, a shrunk dimension or a failing executable fails the gate
+instead of silently shrinking it.
+
+| Dimension | Documented contract | Bound assertions (minimum) |
+|---|---|---|
+| `auto_update_chronology` | This table and the SUBSET bus-effects section: predecrement and postincrement commit the auto-update before vector-3 entry, so the updated base stays visible while the operand access remains uncommitted | 7 |
+| `preflight_placement` | SUBSET "Run and counter policy": the exact cycle counter preflight precedes every guarded side effect and leaves operands, bases, SR and counters untouched when it fails | 5 |
+| `a7_stack_bank` | "Stack-bank regression record" above: every admitted A-register writer keeps the active bank synchronized and leaves the inactive bank untouched, in supervisor and user mode | 5 |
+| `maximum_instruction_length` | SUBSET "Run and counter policy": the 160-clock maximum and its 159-clock one-clock excess | 4 |
+
+### Maximum instruction-length bound — recomputed
+
+`check` recomputes the bound instead of trusting the record. At this head the
+clock-expression scan of the timing table observes a maximum of **134 clocks**
+across **170 scanned rows**, below the declared 160-clock bound; the run policy
+still states 160 clocks and 159 excess, and the excess equals the bound minus
+one. The scan covers every row whose expected-clock cell begins with a numeric
+expression, for example `12 (3 word reads...)`, `12/12/12/16/18/16/20` or
+`6+2n`, and evaluates every variable-length term at the maximum count the row
+documents: a `Dm[5:0]` count field reaches 63, so the long register-count forms
+`8+2n` reach 134 clocks, the same value the run policy names. The **53 rows**
+whose cell begins with prose rather than a numeric expression, and any row that
+states a variable-length term without the count range needed to evaluate it,
+are disclosed, not treated as zero: the declared bound is a run-policy
+statement, and this scan cannot bound those rows. `write` rewrites only the
+observed maximum and the scanned and unbounded counts, so a reviewer sees
+exactly what is measured versus declared.
+
+The dependent continuation-validator invariants stay consistent with the bound:
+at least one completed dispatch per four counted instruction or exception
+clocks, and a one-clock request producing at most 159 excess clocks. The named
+regression `divs_immediate_maximum_event_has_159_clock_excess` requests one
+clock and verifies 160 elapsed, 159 excess and one completed instruction.
+
+No correction was required at this head: every admitted timing row's clock
+expression is at or below the declared bound and the run policy is unchanged, so
+no old value was replaced and no new intentional-baseline-change row is added.
+
+## Phase 26 gate — preservation at the refactored head
+
+Phase 26 is a gate over the Phase 25 family refactor, not a new qualification.
+At this head the admitted exact forms, the timing citations, the ordering and
+fault-chronology properties and the 65536-opcode boundary are unchanged and
+re-proven: the citation audit reports ten reason-bearing exclusions and no
+violation, the preservation receipt recomputes 201 admitted rows, 86 owned-CPU
+CTest cases, 144 closed-neighbor controls and the 64K classification digest,
+and the ordering matrix binds its four dimensions to passing assertions. No
+admitted clock value, flag, bus count or closed neighbor changed, so no
+intentional-baseline-change row was added in this phase.
+
+The owned core identity is byte-identical to the Phase 25 close: the state
+receipt's `core_sha256` and `phase25_core_sha256` are the same digest. The SDK
+source identity is recomputed at this head rather than asserted; it moved only
+because the fixture rights manifest records the current digest of
+`docs/testing.md` and was rebound by this phase's provenance work. The
+state-continuity result is therefore a preservation result for the core, not a
+qualification of a new core.
+
+`tools/owned_cpu/state_gate.py` binds the four TIME-03 channels to the
+dedicated suites that already carry them. `check` re-runs every bound suite and
+compares the observed outcome with the recorded one, recomputes the core digest
+and the SDK source identity, recomputes the Phase 25 core digest from the
+receipt's pinned Phase 25 close base, requires the recorded revision to be the
+last identity-source commit with a clean identity tree and to hold the recorded
+core digest, and requires the revision to be an ancestor of the checked head:
+
+| Channel | Suites | Outcome |
+|---|---|---|
+| `fresh_process_continuation` | `sdk_state_process`, `sdk_state_continuation`, `sdk_cold`, `owned_cpu_cold` | 4 pass |
+| `two_instance_isolation` | `sdk_state_isolation`, `mvs_lb2_isolation_contract`, `owned_cpu_isolation` | 3 pass |
+| `gnst_snapshot` | `mvs_lb2_state_contract`, `sdk_state_tracer`, `sdk_state_identity`, `owned_cpu_state` | 4 pass |
+| `gnsv_save` | `sdk_save_process`, `sdk_save_api`, `sdk_save_lifecycle`, `sdk_save_receipts`, `sdk_save_restore_modes`, `sdk_save_registration`, `libfuturo_save_snapshot`, `libfuturo_save_topology`, `libfuturo_save_lifecycle`, `libfuturo_save_stock`, `sdk_state_machine` | 11 pass |
+
+At this head all 22 suites pass with no unsupported outcome; on a host where
+the save-process case reports CTest's skip return code it is recorded as
+unsupported with that reason, never as a pass. Nothing here is claimed beyond
+preservation: no new instruction family, no new title outcome, no hardware
+timing claim, and no protected-board or breadth claim.
+
 ## Named fixture outcomes
 
 | Test case | Expected architectural result | Bus/frame assertions | Cycle/count assertion |
@@ -739,3 +846,113 @@ address-error 50 clocks. `negative_timing.py` requires the exact
 `address_error_wrong_cycle_expectation` assertion, one Unity failure, a
 nonzero test exit, and a one-case denominator. A crash, timeout, missing
 assertion, extra failure, or zero denominator does not qualify.
+
+## Instruction family registry — Phase 25
+
+The single owned-C family registry in `experiments/owned_cpu/cpu.c` classifies all
+65536 opcodes. Exact-match patterns, not contiguous ranges, express the five
+measured families; the sorted coarse ranges are the fallback for every remaining
+opcode. The committed 64K matrix diff is the enforcement that fails on any
+registry/decoder disagreement. This table names every family with its admitted
+forms, its Section 8 timing citation, and one named still-unsupported neighbor
+control. The timing columns cite the MC68000 User's Manual Rev. 9.1 Section 8
+tables only; no Section 9, Table 7-15 or 68010 column is used.
+
+| Family | Admitted forms | Section 8 table and page | Named neighbor control |
+|--------|----------------|--------------------------|------------------------|
+| `move_pc_indexed_to_displacement` | MOVE.B/W/L (d8,PC,Xn),d16(An) | Table 8-2 p. 8-2 (byte/word); Table 8-3 p. 8-3 (long) | `move_pc_indexed_to_displacement_neighbors_stay_unsupported` keeps 0x117A/0x317A, full-format extensions and absolute/indexed destinations closed |
+| `test_byte_data_alterable_memory` | TST.B across the seven data-alterable memory EAs: (An), (An)+, -(An), d16(An), brief d8(An,Xn), absolute short and absolute long | Table 8-6 p. 8-6 plus Table 8-1 p. 8-2 | `tst_byte_data_alterable_memory_neighbors_stay_unsupported` keeps TST.W (An)+ 0x4A58, TST.L (An)+ 0x4A98, PC-relative and An-direct closed |
+| `clear_byte_data_alterable_memory` | CLR.B across the seven data-alterable memory EAs: (An), (An)+, -(An), d16(An), brief d8(An,Xn), absolute short and absolute long | Table 8-6 p. 8-6 plus Table 8-1 p. 8-2 | `clr_byte_data_alterable_memory_neighbors_stay_unsupported` keeps CLR.B An-direct, PC-relative and immediate, CLR.W An-direct and CLR.L PC-relative closed |
+| `bit_static_to_data_register` | BTST/BCHG/BCLR/BSET #imm,Dn across all D0–D7 | Table 8-8 p. 8-7 | `static_bit_to_data_register_neighbors_stay_unsupported` keeps static BCHG to An-direct, PC-relative and immediate destinations closed |
+| `move_word_address_register_to_memory` | MOVE.W An,<data-alterable memory> across all seven destinations: (An), (An)+, -(An), d16(An), brief d8(An,Xn), absolute short and absolute long | Table 8-2 p. 8-2 | `move_word_address_register_unadmitted_destination_eas_stay_unsupported` keeps MOVE.B A1,(xxx).L 0x13C9, PC-relative 0x35C8 and immediate 0x39C8 destinations closed |
+| `move_byte` | MOVE.B <ea>,<ea> | Table 8-4 p. 8-4 | 0x1008 stays unsupported outside the admitted forms |
+| `move_word` | MOVE.W <ea>,<ea> | Table 8-4 p. 8-4 | 0x303D stays unsupported outside the admitted forms |
+| `move_long` | MOVE.L <ea>,<ea> | Table 8-4 p. 8-4 | 0x203D stays unsupported outside the admitted forms |
+| `movea` | MOVEA.W/L <ea>,An | Table 8-4 p. 8-4 | 0x1040 stays unsupported outside the admitted forms |
+| `moveq` | MOVEQ #imm,Dn | Table 8-4 p. 8-4 | 0x7100 stays unsupported outside the admitted forms |
+| `add` | ADD/ADDQ/ADDI data-register and memory forms | Table 8-5 p. 8-5 | 0x5008 stays unsupported outside the admitted forms |
+| `adda` | ADDA.W/L <ea>,An | Table 8-5 p. 8-5 | 0x0008 stays unsupported outside the admitted forms |
+| `addx` | ADDX data-register and memory forms | Table 8-5 p. 8-5 | 0xD0FA stays unsupported outside the admitted forms |
+| `sub` | SUB/SUBQ/SUBI data-register and memory forms | Table 8-5 p. 8-5 | 0x9008 stays unsupported outside the admitted forms |
+| `suba` | SUBA.W/L <ea>,An | Table 8-5 p. 8-5 | 0x0008 stays unsupported outside the admitted forms |
+| `subx` | SUBX data-register and memory forms | Table 8-5 p. 8-5 | 0x90C8 stays unsupported outside the admitted forms |
+| `cmp` | CMP/CMPM/EOR data-register and memory forms | Table 8-5 p. 8-5 | 0xB008 stays unsupported outside the admitted forms |
+| `cmpa` | CMPA.W/L <ea>,An | Table 8-5 p. 8-5 | 0xB0C0 stays unsupported outside the admitted forms |
+| `cmpm` | CMPM memory-to-memory forms | Table 8-5 p. 8-5 | 0x0008 stays unsupported outside the admitted forms |
+| `cmpi` | CMPI #imm,<ea> | Table 8-5 p. 8-5 | 0x0C08 stays unsupported outside the admitted forms |
+| `logic` | AND/OR/EOR data-register and memory forms | Table 8-5 p. 8-5 | 0x8008 stays unsupported outside the admitted forms |
+| `immediate_logic` | ORI/ANDI/SUBI/ADDI/EORI #imm,<ea> | Table 8-5 p. 8-5 | 0x0008 stays unsupported outside the admitted forms |
+| `shift_rotate` | ASL/ASR/LSL/LSR/ROXL/ROXR/ROL/ROR data-register and memory forms | Table 8-7 p. 8-6 | 0xE028 stays unsupported outside the admitted forms |
+| `bit` | BTST/BCHG/BCLR/BSET dynamic forms and MOVEP | Table 8-8 p. 8-7 | 0x0108 stays unsupported outside the admitted forms |
+| `bcd` | ABCD/SBCD/NBCD | Table 8-9 p. 8-7 | 0x4800 stays unsupported outside the admitted forms |
+| `multiply_divide` | MULS/MULU/DIVS/DIVU | Table 8-10 p. 8-8 | 0x80C8 stays unsupported outside the admitted forms |
+| `neg` | NEG byte/word/long data-register and memory forms | Table 8-6 p. 8-6 | 0x4408 stays unsupported outside the admitted forms |
+| `negx` | NEGX byte/word/long data-register and memory forms | Table 8-6 p. 8-6 | 0x4000 stays unsupported outside the admitted forms |
+| `not` | NOT byte/word/long data-register and memory forms | Table 8-6 p. 8-6 | 0x4608 stays unsupported outside the admitted forms |
+| `clr` | CLR byte/word/long data-register and memory forms | Table 8-6 p. 8-6 | 0x4208 stays unsupported outside the admitted forms |
+| `tst` | TST byte/word/long data-register and memory forms | Table 8-6 p. 8-6 | 0x4A08 stays unsupported outside the admitted forms |
+| `control_flow` | Bcc/BSR/BRA/DBcc/Scc branch forms: the 0x4Cxx range plus the 0x5xxx/0x6xxx branch halves | Table 8-12 p. 8-10 | 0x4C00 stays unsupported outside the admitted forms |
+| `system` | MOVES in 0x0E00–0x0FFF, LEA/CHK in the odd 0x41xx–0x4Bxx ranges, and JMP/JSR/RTS/RTE/TRAP/NOP/STOP/RESET/MOVE USP/LINK/UNLK in 0x4D00–0x4FFF | Table 8-12 p. 8-10 | 0x0E00 stays unsupported outside the admitted forms |
+| `exception` | Exception entry and the line A/F dispatch boundary | Table 8-14 p. 8-11 | 0xF000 stays unsupported outside the admitted forms |
+| `unimplemented_line_a` | Line A unimplemented dispatch (vector ten) | Table 8-14 p. 8-11 | 0xF000 stays unsupported outside the admitted forms |
+| `unimplemented_line_f` | Line F unimplemented dispatch (stays unsupported) | Table 8-14 p. 8-11 | 0xF000 stays unsupported outside the admitted forms |
+
+The five measured families are reconciled at the final Phase 25 source
+identity. Each entry names the measured first-fault opcode(s), the family-scoped
+64K delta that records only its admissions, the path-free measured corpus
+fault-count delta that closed it, and the named mutation control that proves its
+cycle expectation is load-bearing:
+
+- `move_pc_indexed_to_displacement` — measured `0x3B7B` (three titles) and
+  `0x1B7B` (one title); 64K delta
+  `experiments/owned_cpu/opcode-classification-delta-25-02.txt`; corpus delta
+  `corpus/coverage/corpus-family-delta-25-02.json` (4 to 0); mutation control
+  `move_pc_indexed_to_displacement_wrong_cycle_expectation`.
+- `test_byte_data_alterable_memory` — measured `0x4A18` (TST.B (An)+); 64K
+  delta `experiments/owned_cpu/opcode-classification-delta-25-03.txt`; corpus
+  delta `corpus/coverage/corpus-family-delta-25-03.json` (2 to 0); mutation
+  control
+  `tst_byte_data_alterable_memory_wrong_postincrement_cycle_expectation`.
+- `clear_byte_data_alterable_memory` — measured `0x4218` (CLR.B (An)+); 64K
+  delta `experiments/owned_cpu/opcode-classification-delta-25-04.txt`; corpus
+  delta `corpus/coverage/corpus-family-delta-25-04.json` (2 to 0); mutation
+  control
+  `clr_byte_data_alterable_memory_wrong_postincrement_cycle_expectation`.
+- `bit_static_to_data_register` — measured `0x0845` (BCHG #imm,Dn); 64K delta
+  `experiments/owned_cpu/opcode-classification-delta-25-05.txt`; corpus delta
+  `corpus/coverage/corpus-family-delta-25-05.json` (1 to 0); mutation control
+  `static_bit_to_data_register_wrong_bchg_cycle_expectation`.
+- `move_word_address_register_to_memory` — measured `0x33C9` (MOVE.W
+  A1,(xxx).L); 64K delta
+  `experiments/owned_cpu/opcode-classification-delta-25-06.txt`; corpus delta
+  `corpus/coverage/corpus-family-delta-25-06.json` (1 to 0); mutation control
+  `move_word_address_register_to_memory_wrong_absolute_long_cycle_expectation`.
+
+The final reconciliation delta `opcode-classification-delta-25-09.txt` is empty:
+the current 64K classification equals the committed baseline plus every
+committed delta, so no invalid form was silently widened or aliased. Plans 25-07
+and 25-08 changed only tests and documentation, so the final corpus family counts
+carry forward unchanged in `corpus/coverage/corpus-family-delta-25-09.json`.
+
+
+## Secondary comparison evidence (not an oracle)
+
+The pinned MIT `SingleStepTests/m68000` subset under
+`third_party/singlestep-m68000/` is a test-only, MAME-derived secondary
+comparison. It is not an oracle: agreement locates a disagreement with that
+model and cannot establish physical hardware behavior. The manual citations in
+this file remain the controlling expectations. The comparison's selected files,
+compared and excluded fields, explicit exclusion reasons and measured counts
+are documented in `docs/testing.md`; it never enters the runtime, installed SDK
+or release source archive.
+
+The pinned Musashi candidate at
+`313ebf1bd9f4d0d93341eb5ce21fd8a119e9dbdd` is a second test-only secondary
+comparison. `tests/owned_cpu/musashi_differential.c` runs it as a separate
+non-sanitized executable and compares one instruction at a time against the
+owned core; `tools/owned_cpu/differential_audit.py` proves the closure and
+runtime independence. It is not an oracle and not a runtime dependency. The
+manual citations in this file remain controlling; agreement or disagreement
+with Musashi is comparison evidence, not hardware truth. The pin, compared and
+excluded fields, explicit cycle and undefined-flag exclusions, and the measured
+run are documented in `docs/testing.md`.

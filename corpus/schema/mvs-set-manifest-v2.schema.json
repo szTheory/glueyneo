@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mvs-set-manifest-v2.schema.json",
+  "title": "MVS set manifest v2",
+  "description": "Versioned, path-free set description generated from pinned public MAME metadata. A member is a whole source file; placements describe how its bytes are written into a role region.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "schema_version", "kind", "set_id", "display_name",
+    "profile", "provenance", "regions", "fills", "optional_members",
+    "board_roles", "members"
+  ],
+  "properties": {
+    "schema": {"const": "mvs-set-manifest/v2"},
+    "schema_version": {"const": 2},
+    "kind": {"enum": ["set", "bios"]},
+    "set_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "display_name": {"type": "string", "minLength": 1},
+    "profile": {"enum": ["msx", "lb2", "generic", "shared"]},
+    "provenance": {"$ref": "#/$defs/provenance"},
+    "bios_ref": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "system_bios": {"$ref": "#/$defs/system_bios"},
+    "annotations": {"$ref": "#/$defs/annotations"},
+    "regions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {"$ref": "#/$defs/region"}
+    },
+    "fills": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/fill"}
+    },
+    "optional_members": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/optional_member"}
+    },
+    "board_roles": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/board_role"}
+    },
+    "members": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/member"}
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"kind": {"const": "set"}}},
+      "then": {"required": ["bios_ref"], "not": {"required": ["system_bios"]}}
+    },
+    {
+      "if": {"properties": {"kind": {"const": "bios"}}},
+      "then": {"required": ["system_bios"], "not": {"required": ["bios_ref"]}}
+    }
+  ],
+  "$defs": {
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source", "revision", "hash_file", "hash_file_bytes",
+        "hash_file_sha256", "declaration", "declaration_file",
+        "declaration_file_bytes", "declaration_file_sha256", "licenses"
+      ],
+      "properties": {
+        "source": {"const": "mame"},
+        "revision": {"const": "31e52312c59e4d60d70235118bcbccd220f5232e"},
+        "hash_file": {"const": "hash/neogeo.xml"},
+        "hash_file_bytes": {"const": 861653},
+        "hash_file_sha256": {"const": "7a5336c9d4f337f2cc41a1171ac2a5fa9464662e59b2c1d1133bdbc27fe42402"},
+        "declaration": {"type": "string", "minLength": 1},
+        "declaration_file": {"const": "src/mame/snk/neogeo.cpp"},
+        "declaration_file_bytes": {"const": 795545},
+        "declaration_file_sha256": {"const": "77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97"},
+        "licenses": {
+          "type": "array",
+          "minItems": 2,
+          "items": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "region": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "size"],
+      "properties": {
+        "role": {
+          "enum": ["bios", "program", "fixed", "audio_program", "samples",
+                   "sprites", "audio_bios", "y_zoom"]
+        },
+        "size": {"type": "integer", "minimum": 1}
+      }
+    },
+    "placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_offset", "size", "destination", "transform"],
+      "properties": {
+        "source_offset": {"type": "integer", "minimum": 0},
+        "size": {"type": "integer", "minimum": 1},
+        "destination": {"type": "integer", "minimum": 0},
+        "transform": {
+          "enum": ["copy", "word_swap", "even", "odd", "word32_swap", "word32",
+                   "byte32_lane0", "byte32_lane1", "byte32_lane2", "byte32_lane3"]
+        }
+      }
+    },
+    "member": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "size", "crc32", "sha1", "role", "placements"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[A-Za-z0-9._-]+$"},
+        "size": {"type": "integer", "minimum": 1},
+        "crc32": {"type": "string", "pattern": "^[0-9a-f]{8}$"},
+        "sha1": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "role": {
+          "enum": ["bios", "program", "fixed", "audio_program", "samples",
+                   "sprites", "audio_bios", "y_zoom"]
+        },
+        "placements": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/placement"}
+        }
+      }
+    },
+    "fill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "size", "value"],
+      "properties": {
+        "role": {
+          "enum": ["bios", "program", "fixed", "audio_program", "samples",
+                   "sprites", "audio_bios", "y_zoom"]
+        },
+        "size": {"type": "integer", "minimum": 1},
+        "value": {"type": "integer", "minimum": 0}
+      }
+    },
+    "optional_member": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "size", "crc32", "sha1", "role"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[A-Za-z0-9._-]+$"},
+        "size": {"type": "integer", "minimum": 1},
+        "crc32": {"type": "string", "pattern": "^[0-9a-f]{8}$"},
+        "sha1": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "role": {"enum": ["adpcmb"]}
+      }
+    },
+    "board_role": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "size", "load"],
+      "properties": {
+        "role": {"enum": ["mcu"]},
+        "size": {"type": "integer", "minimum": 1},
+        "load": {"const": false}
+      }
+    },
+    "system_bios": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "display_name", "index"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+        "display_name": {"type": "string", "minLength": 1},
+        "index": {"type": "integer", "minimum": 0}
+      }
+    },
+    "annotations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["audio_protection"],
+      "properties": {
+        "audio_protection": {"const": "k2k2-deferred"}
+      }
+    }
+  }
+}

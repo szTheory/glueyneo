@@ -127,7 +127,7 @@ mvs_importer --selected --catalog corpus/generated/gnset-v1.bin --set lresort ga
 ```
 
 The no-flag form uses the compiled-in generated catalog and keeps the
-exactly-one-complete-set rule. `--catalog` loads a bounded `GNSET` v1
+exactly-one-complete-set rule. `--catalog` loads a bounded `GNSET` v1, v2 or v3
 descriptor and `--set` restricts resolution to one named set; an unknown set
 returns exit 9, a malformed descriptor exits 1, an unreadable descriptor exits
 8, and an over-budget catalog exits 14.
@@ -138,7 +138,7 @@ the cause and the user action in
 the Libretro adapter's load and rejection log lines are documented there too.
 
 The selected mode accepts the pinned `mslugx` game archive, the selected
-later-revision `lastbld2` archive, or one of the three verified generic sets
+later-revision `lastbld2` archive, or one of the admitted generic sets
 described below, plus a separate BIOS archive. It resolves each game only
 against its finite source identity table and emits the corresponding MSX, LB2
 or generic GNMV v3 profile. Europe MVS BIOS, `sm1.sm1` audio BIOS, and
@@ -248,25 +248,55 @@ only the board-capacity role sizes:
 | Role | Generic size rule |
 |---|---|
 | BIOS | exact `0x80000` |
-| Program | `1..0x500000`, even |
-| Fixed | exact `0x20000` |
-| Audio program | exact `0x20000` |
+| Program | `1..0x900000`, even |
+| Fixed | `0x10000..0x80000` in `0x10000` steps |
+| Audio program | `0x20000..0x80000` |
 | Samples | `1..0x1000000` |
-| Sprites | `1..0x3000000` |
+| Sprites | `1..0x4000000` |
 | Audio BIOS | exact `0x20000` |
 | Y-zoom lookup | exact `0x20000` |
 
-Every region is still bounded by the existing per-region `48 MiB` and
-total-media `64 MiB` limits. A candidate that exceeds a capacity is rejected
-with `GN_STATUS_INVALID_MEDIA` before it replaces the current image.
+Every generic region is bounded by the widened per-region `0x4000000` (64 MiB)
+and aggregate `0x6000000` (96 MiB) generic media limits. A candidate that
+exceeds a capacity is rejected with `GN_STATUS_INVALID_MEDIA` before it replaces
+the current image.
 
-The host importer currently resolves three additional verified set manifests
-from the same pinned MAME revision. This is not a general name classifier:
-selection still requires the exact member size, CRC-32 and SHA-1, and the
-generated identity tables are compiled from
-`corpus/generated/mvs_set_tables_v1.inc` into the host catalog
-(`src/host/mvs_set_catalog.c`). The normalizer itself takes a
-`const gn_mvs_set_catalog *` and never consults a per-set array directly.
+A media-admitted generic set whose fixed region is larger than `0x20000` loads,
+but the current renderer's fixed-layer path requires the exact 128 KiB size.
+Both native render entry points (`gn_private_mvs_render_frame` and
+`gn_mvs_advance_frame_v1`) report `GN_STATUS_UNSUPPORTED_PROFILE`, and the
+qualifier publishes the distinct `native_video_unsupported` run token, which the
+classifier records as `video_gap`. It is a profile limitation, never a host
+fault; every other render failure keeps `native_video_unavailable` and
+`host_fault`.
+
+The compact M1 program is banked with MAME's `NEO_BIOS_AUDIO_*` shape. MAME's
+loader expands the source by reloading it at `0x10000` before bank selection, so
+the compact consumer masks the expanded bank index with
+`(size - 0x10000 - 1) & 0x3ffff` for 256 KiB and 512 KiB programs; the 128 KiB
+program keeps the original `(size - 1) & 0x3ffff` mask.
+
+| M1 program size | Bank mask |
+|---|---:|
+| `0x20000` (128 KiB) | `0x1ffff` |
+| `0x40000` (256 KiB) | `0x2ffff` |
+| `0x80000` (512 KiB) | `0x2ffff` |
+
+The mask rule is reference-emulator differential evidence from the pinned MAME
+revision ([`NEO_BIOS_AUDIO_128K`/`256K`/`512K` declarations](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp)),
+not measured hardware behavior. `mvs_board_sound` sweeps every representative
+bank value through the guest reply latch for each admitted size.
+
+The host importer resolves the generated catalog's 18 admitted generic set
+manifests (plus the MSX and LB2 identities) from the same pinned MAME revision.
+This is not a general name classifier: selection still requires the exact member
+size, CRC-32 and SHA-1, and the generated identity tables are compiled from
+`corpus/generated/mvs_set_catalog_v3.inc` (which pulls the frozen v1 table
+include exactly once) into the host catalog (`src/host/mvs_set_catalog.c`). The
+normalizer itself takes a `const gn_mvs_set_catalog *` and never consults a
+per-set array directly.
+
+Representative admitted generic sets:
 
 | Set | Program | Samples | Sprites | Normalized v3 bytes |
 |---|---:|---:|---:|---:|
@@ -283,33 +313,47 @@ generated identity tables are compiled from
 | Sprites | `024-c1.c1` through `024-c4.c4`, even/odd pairs at `0`, `0x200000` | `093-c1.c1` through `093-c4.c4`, even/odd pairs at `0`, `0x800000` | `234-c1.c1` through `234-c6.c6`, even/odd pairs at `0`, `0x1000000`, `0x2000000` |
 | BIOS / audio BIOS / Y-zoom | shared `sp-s2.sp1`, `sm1.sm1`, `000-lo.lo` roles | shared | shared |
 
-The importer tries the verified manifests in the stable order MSX, LB2,
-Last Resort, Neo Bomberman, The Last Blade. After one manifest matches, any
-later complete manifest in the same archive makes the result `ambiguous`
-regardless of ZIP entry order. These maps are differential source metadata and
-do not claim boot, gameplay or physical-hardware compatibility.
+The importer tries the generated catalog's sets in the stable generated order:
+MSX, LB2, then the 18 generic sets. After one manifest matches, any later
+complete manifest in the same archive makes the result `ambiguous` regardless
+of ZIP entry order. These maps are differential source metadata and do not
+claim boot, gameplay or physical-hardware compatibility.
 
 ## Generated set catalog and `GNSET` loader
 
 The set identities are generated once from the pinned MAME metadata into
-`corpus/generated/mvs_set_tables_v1.inc` and `corpus/generated/gnset-v1.bin`.
-The compiled-in catalog is built from the generated include, so the five legacy
-tables and the three shared rows remain the compatibility oracle; the
-`corpus_tables` and `corpus_manifest` tests prove the bytes and pin the
-descriptor digest. The host normalizer consumes a `const gn_mvs_set_catalog *`
-through `gn_mvs_archive_normalize_with_catalog()` and the built-in catalog
-through `gn_mvs_archive_normalize()`.
+`corpus/generated/mvs_set_catalog_v3.inc` and `corpus/generated/gnset-v3.bin`;
+the frozen `corpus/generated/mvs_set_tables_v1.inc` and
+`corpus/generated/gnset-v1.bin` remain the five-set compatibility oracle, and
+the frozen `corpus/schema/mvs-set-manifest-v2.schema.json`,
+`corpus/generated/mvs_set_catalog_v2.inc` and `corpus/generated/gnset-v2.bin`
+remain the v2 compatibility oracle. The v2 artifacts are still generated and
+digest-pinned but are no longer compiled; the compiled-in catalog is the
+generated v3 aggregate, so the five frozen tables and the three shared rows
+remain the compatibility oracle while the 18 admitted generic sets compile from
+the same generated data. The `corpus_tables` and `corpus_manifest` tests prove
+the frozen bytes and pin every descriptor digest.
+The host normalizer consumes a `const gn_mvs_set_catalog *` through
+`gn_mvs_archive_normalize_with_catalog()` and the built-in catalog through
+`gn_mvs_archive_normalize()`.
 
 `GNSET` v1 is a fixed-width little-endian descriptor: a 64-byte header
 (magic, version 1, zero flags, header size, set/member/index/string counts, a
 probe budget and a body SHA-256), 44-byte set and member records, 12-byte
-sorted index records and a deduplicated string blob. The host-only loader in
-`src/host/mvs_set_catalog_file.c` validates the magic, version, flags, header
-size, every count bound, every record offset and string span, every member
-destination against its region, the index order and coverage, and the body
-SHA-256 before exposing a catalog. A malformed descriptor is rejected without
-reading past the supplied buffer. The native core and the libretro adapter do
-not link the loader or any JSON parser.
+sorted index records and a deduplicated string blob. `GNSET` v2 keeps those
+records and adds a 72-byte header plus placement and fill sections, documented
+in [the v2 layout](#gnset-v2-layout-and-generated-catalog) below. `GNSET` v3
+keeps the v2 sections and adds a region-transform section and a 76-byte header,
+documented in [the v3 layout](#gnset-v3-layout-and-generated-catalog) below.
+The host-only
+loader in `src/host/mvs_set_catalog_file.c` validates the magic, version, flags,
+header size, every count bound, every record offset and string span, every
+member destination against its region, every placement source/span/role bound,
+every fill role and size, every region-transform set/role/id/key/geometry and
+duplicate target, the index order and coverage, and the body SHA-256
+before exposing a catalog. A malformed descriptor is rejected without reading
+past the supplied buffer. The native core and the libretro adapter do not link
+the loader or any JSON parser.
 
 
 The selected ZIP importer applies these inclusive limits to both source
@@ -324,18 +368,17 @@ archives together:
 | Expanded bytes across both archives | 134 MiB |
 | Candidate probes per import | catalog `probe_budget` (256 for the generated catalog) |
 | Reusable member expansion scratch | 8 MiB |
-| Complete normalized GNMV output | MSX 64 MiB + 112 bytes; LB2 70 MiB + 112 bytes; generic 64 MiB + 112 bytes |
+| Complete normalized GNMV output | MSX 64 MiB + 16 + `SELECTED_ROLE_MAX * 12`; LB2 70 MiB + 16 + `SELECTED_ROLE_MAX * 12`; generic 96 MiB + 16 + `SELECTED_ROLE_MAX * 12` (`112` framing bytes with `SELECTED_ROLE_MAX = 8`) |
 
-The output ceiling is the profile maximum of 70 MiB of LB2 role-region data
-plus a 16-byte bundle header and eight 12-byte role descriptors; the MSX and
-generic profiles remain capped at 64 MiB, and the three current generic sets
-normalize to 6.5, 17 and 62 MiB of role data. Only the five verified identity
-tables participate in resolution: MSX, LB2, Last Resort, Neo Bomberman and
-The Last Blade. Changed names, order or compression do not select a profile.
-Full pinned identity is checked before normalized aliases are collapsed, and an
-archive containing more than one complete verified image returns the stable
-`ambiguous` status regardless of entry order. Safe unrelated members remain
-extras.
+The output ceiling is the profile maximum: MSX 64 MiB, LB2 70 MiB, and generic
+96 MiB of role-region data plus a 16-byte bundle header and eight 12-byte role
+descriptors. The generic profile is bounded by the widened 96 MiB aggregate and
+64 MiB per-region generic media contract. The 20 admitted set identities
+participate in resolution: MSX, LB2 and the 18 generated generic sets. Changed
+names, order or compression do not select a profile. Full pinned identity is
+checked before normalized aliases are collapsed, and an archive containing more
+than one complete verified image returns the stable `ambiguous` status
+regardless of entry order. Safe unrelated members remain extras.
 
 The resolver checks raw archive, combined raw input, entry-count and expanded
 limits before allocating output or scratch. Each member and safe extra is
@@ -1892,6 +1935,17 @@ rendered, and GAME-02 stays Pending until a selected-media run meets it.
 `PLAYER_START` at `$000128` (S5, S5b, S5c) is recorded for plan 05-14 and is not
 part of this predicate.
 
+### Breadth claims ladder
+
+The milestone breadth claim is five separate rungs: media-admitted, boots,
+attract, start-observed and input-driven playable. Each rung is measured only
+over the previous rung's observed titles, so every denominator is the previous
+rung's observed count, and the playable rung requires the input-driven
+predicate above rather than boot, attract or start observation alone. The
+measurement, the exact counts, the before/after delta and the deferred classes
+are in `docs/breadth-coverage.md`; this contract keeps its own predicate topic
+and does not restate those counts.
+
 ## Stall diagnosis
 
 When a bounded selected-media run ends without the predicate, the ignored local
@@ -1950,8 +2004,8 @@ Each selected invocation has a 180-second build timeout, 30-second freshness
 dry-run timeout, 30-second importer timeout, and 120-second native-qualifier
 timeout. Input limits remain 96 MiB per source ZIP, 128 MiB combined ZIP bytes,
 64 entries per archive, 8 MiB per entry, 134 MiB combined expanded source data,
-and profile output ceilings of 64 MiB + 112 bytes (MSX) or 70 MiB + 112 bytes
-(LB2) for the normalized bundle. The guest runner stops within
+and profile output ceilings of 64 MiB + 112 bytes (MSX), 70 MiB + 112 bytes
+(LB2) or 96 MiB + 112 bytes (generic) for the normalized bundle. The guest runner stops within
 at most 256 chunks of 1,000,000 emulated cycles each; the optional scripted input schedule is limited
 to frame 1200 of 202,752 cycles each after attract/start, holding each button
 state until the next scheduled event. The wrapper accepts at
@@ -2176,7 +2230,7 @@ Phase05 acceptance remain unqualified. The former observation-permission
 protocol is retired; current development follows
 [DEVELOPMENT.md](../.planning/milestones/ws-first-playable-game-2026-10-24/DEVELOPMENT.md).
 
-## Corpus data contract: manifests, generated tables and `GNSET` v1
+## Corpus data contract: manifests, generated tables and `GNSET` v1-v3
 
 The five public set tables above are generated from pinned public MAME
 metadata. The hand-authored mapping is `corpus/sets.json`; every manifest, the
@@ -2199,18 +2253,71 @@ access is required at test time.
 ### Manifest schema
 
 One canonical, path-free JSON manifest per set plus one shared BIOS manifest
-(`corpus/manifests/bios-europe-mvs-v2.json`) validate against
-`corpus/schema/mvs-set-manifest-v1.schema.json`. Fields are `schema`,
+(`corpus/manifests/bios-europe-mvs-v2.json`) are current as
+`mvs-set-manifest/v3` (`schema_version` 3,
+`corpus/schema/mvs-set-manifest-v3.schema.json`); the frozen v2 schema,
+`corpus/schema/mvs-set-manifest-v2.schema.json` (`mvs-set-manifest/v2`,
+`schema_version` 2), remains the compatibility oracle. Fields are `schema`,
 `schema_version`, `kind`, `set_id`, `display_name`, `profile`, `provenance`,
-`bios_ref` (sets only), `regions` and `members`. Members carry `name`, `size`,
-`crc32`, `sha1`, `role`, `destination` and `transform`. Role and transform
-strings are pinned enums mapped to the host numeric values.
+`regions`, `fills`, `optional_members`, `board_roles`, `transforms`, `members`,
+`bios_ref` (sets only) and `system_bios` (BIOS only).
+A set must carry `bios_ref` and must not carry `system_bios`; the BIOS manifest
+is the reverse. The schema is strict (`additionalProperties: false`).
 
-`regions` is explicit and comes from the loaded members, not the XML
-`dataarea` size: `fixed`, `audio_program`, `audio_bios` and `y_zoom` are
-`0x20000`, the BIOS region is `0x80000`, and program/samples/sprites are the
-member sums. In particular `fixed` is `0x20000`, never the XML dataarea
-`0x40000`.
+A member is a whole source file: `name`, `size`, `crc32`, `sha1`, `role` and a
+non-empty `placements` array. Each placement is `source_offset`, `size`,
+`destination` and `transform`; the placements of a member cover its source
+exactly once (`source_offset` starts at 0, is contiguous, and the sizes sum to
+the member `size`). A `continue` split and a multiple-span program are therefore
+two or more placements of one whole-file identity, not duplicate members. Role
+and transform strings are pinned enums mapped to the host numeric values.
+
+#### Manifest v3 (current)
+
+`mvs-set-manifest/v3` (`schema_version` 3) is the current manifest, validated by
+`corpus/schema/mvs-set-manifest-v3.schema.json`. It is additive over v2: the
+same required fields and a `transforms` array of whole-region transform
+descriptors applied once after every member placement. A transform item carries
+`role` (the target region), `source_role` (the region read by the transform;
+defaults to `role`), `transform` (a name from the region-transform table below),
+`key` (0-255, nonzero only for the CMC graphics transforms) and `size` (the
+written extent; defaults to the target region size). A role may be targeted by
+at most one transform, and every descriptor is resolved and validated before any
+artifact is written. The v2 schema remains the frozen compatibility oracle; v3
+manifests and the generated v3 include and catalog are the current artifacts.
+
+`regions` is the written-span extent, not the member-size sum and not the XML
+`dataarea` size: each placement contributes `destination + size x stride`, where
+`stride` is 1 for `copy`/`word_swap`, 2 for `even`/`odd`/`word32`/`word32_swap`
+and 4 for `byte32_lane0..3`; the region is the maximum end offset. A gap layout
+(SMA at `0xc0000`, then P1 at `0x100000`) therefore sizes to `0x900000`, not the
+`0x840000` member sum, and a single-lane member is not over-counted. The BIOS
+region is the board capacity `0x80000`; `audio_bios` and `y_zoom` are the shared
+`0x20000` capacities. `fixed` is the loaded or filled extent, never the XML
+`dataarea` (`0x40000` for the five oracle sets, `0x80000` for the kof2002
+audiocrypt area whose loaded span is `0x20000`).
+
+The generator names every loadflag explicitly (`LOADFLAG_TABLE`); an unmapped
+flag fails generation with `CorpusError`, and there is no `copy` fallback.
+Structural flags are modeled as descriptors, not members:
+
+- `fills` — a role region written with a constant value (default 0) and no
+  member, e.g. the `fixed` layer of `kof2002`, `garou` and `mslug3`. A fill-only
+  role is a complete set; the importer emits the zero-filled region of the
+  declared size. A nonzero fill value is rejected until implemented.
+- `optional_members` — a manifest-only role that never enters the catalog, e.g.
+  the ADPCM-B `019-v21.v21` row of `lbowling` (`role: adpcmb`). An optional role
+  does not make a set incomplete.
+- `board_roles` — a no-load board annotation that likewise stays manifest-only,
+  e.g. `lbowling`'s undumped `mcu` area (`role: mcu`, `size`, `load: false`).
+- `annotations` — a set-level note; `kof2002` records
+  `{"audio_protection": "k2k2-deferred"}` for its encrypted audio area.
+- `system_bios` — the shared BIOS manifest carries `{id, display_name, index}`
+  parsed from the pinned `ROM_SYSTEM_BIOS` row (`euro`, `Europe MVS (Ver. 2)`,
+  index 0).
+
+The five oracle manifests keep empty `fills`, `optional_members` and
+`board_roles`; the 15 appended sets exercise the descriptors above.
 
 ### Generator commands
 
@@ -2219,17 +2326,45 @@ python3 tools/mvs/make_corpus.py generate
 python3 tools/mvs/make_corpus.py verify
 ```
 
-`generate` writes the manifests, `corpus/generated/mvs_set_tables_v1.inc` and
-`corpus/generated/gnset-v1.bin`. `verify` regenerates every artifact into a
-temporary directory and compares bytes; it exits non-zero on any drift. The
+`generate` writes the v3 manifests, `corpus/generated/mvs_set_catalog_v3.inc`
+and `corpus/generated/gnset-v3.bin` from `corpus/sets.json`, and also writes the
+v2 artifacts (`mvs_set_catalog_v2.inc`, `gnset-v2.bin`) as the frozen
+compatibility oracle. With
+`--oracle-config corpus/sets-oracle-v1.json --oracle-tables
+corpus/generated/mvs_set_tables_v1.inc --oracle-catalog
+corpus/generated/gnset-v1.bin` it also regenerates the frozen five-set table
+include and `GNSET`. `verify` regenerates every artifact into a temporary
+directory and compares bytes; it exits non-zero on any drift. The generated CMC
+table header and the independent reference are separate artifacts with their own
+regeneration and check commands:
+
+```sh
+python3 tools/mvs/make_cmc_tables.py --check corpus/generated/neogeo_cmc_tables.h
+python3 tools/mvs/cmc_reference.py --check tests/mvs/cmc_vectors.h
+python3 tools/mvs/cmc_reference.py --self-test
+```
+
+`make_cmc_tables.py` re-extracts the 18 CMC42/CMC50 tables from the pinned
+snapshot under `corpus/source/mame-31e52312/`; `cmc_reference.py` writes and
+checks the synthetic vectors and mutates them to prove the checks fail. The
 development-only `extract-source --from-upstream <mame-root>` re-derives the
 snapshot and asserts both full-file digests; CI never fetches.
 
+### Two-oracle rule
+
+The frozen five-set table include and `GNSET` bytes are regenerated only from
+`corpus/sets-oracle-v1.json`, a frozen copy of the five-entry mapping. The
+extended `corpus/sets.json` may grow, but it is never compared to the frozen v1
+bytes; only the oracle config may reproduce them. `tests/mvs/test_corpus_manifest.py`
+generates manifests from `corpus/sets.json` and the legacy table include and
+`GNSET` from `corpus/sets-oracle-v1.json`, so an extended config cannot silently
+redefine the compatibility oracle.
+
 ### Five-table oracle
 
-The compatibility oracle is the five `source_member` arrays in
-`src/host/mvs_archive.c`, captured verbatim in
-`tests/mvs/golden_set_tables_v1.h`. `tests/mvs/test_corpus_tables.c` compiles
+The compatibility oracle is the five `source_member` arrays compiled from
+`corpus/generated/mvs_set_tables_v1.inc` into `src/host/mvs_set_catalog.c`,
+captured verbatim in `tests/mvs/golden_set_tables_v1.h`. `tests/mvs/test_corpus_tables.c` compiles
 the golden capture and the generated include and compares every field of every
 row for MSX, LB2, Last Resort, Neo Bomberman, The Last Blade and the three
 shared BIOS/audio-BIOS/Y-zoom rows. It also pins the legacy candidate numbering:
@@ -2247,6 +2382,164 @@ member records (44 bytes each), a sorted `(size, CRC-32, member_index)` index
 (12 bytes each) and a deduplicated NUL-terminated string blob. The drift test
 pins the file digest and verifies the header bounds and body digest. The loader
 added by plan 23-02 rejects any magic, version, size, offset or digest mismatch.
+
+### `GNSET` v2 layout and generated catalog
+
+`corpus/generated/gnset-v2.bin` is the full catalog: 21 set records (the 20
+configured sets plus the shared BIOS record), every whole-file member, the
+sorted index, and the new descriptor sections. The header is 72 bytes — the v1
+fields through the body SHA-256 at offset 32, then a 32-bit `placement_count` at
+offset 64 and `fill_count` at offset 68. Set records (44 bytes), member records
+(44 bytes) and index records (12 bytes) keep the v1 layouts; the body then
+carries placement records `(member_index, source_offset, size, destination,
+transform, 3 reserved zero bytes)` (18 bytes each) and fill records `(set_index,
+role, 1 reserved zero byte, size, value, 3 reserved zero bytes)` (12 bytes each)
+before the string blob. The five oracle sets and the shared BIOS rows add no
+placement records: a member with no placement record uses one implicit placement
+from its member-record `destination` and `transform`, so the legacy descriptor
+stays compact. Only the 15 appended sets emit explicit placements (including
+`continue` chains and multiple program spans).
+
+`corpus/generated/mvs_set_catalog_v2.inc` is the generated C view. It includes
+`mvs_set_tables_v1.inc` exactly once (so the five frozen `source_member` arrays
+and the three shared rows are defined once per translation unit), then the new
+set member arrays, `gn_generated_placements[]`, `gn_generated_fills[]`,
+`gn_generated_bios_members[]`, `gn_generated_sets[]` (designated initializers;
+the shared BIOS record is last and its `first_member` is the total game-set
+member count), `gn_generated_index[]`, and the `gn_generated_catalog` aggregate.
+The generated include and the `GNSET` v2 file are both digest-pinned and
+drift-tested; the frozen v1 include and `gnset-v1.bin` remain the compatibility
+oracle.
+
+### `GNSET` v3 layout and generated catalog
+
+`corpus/generated/gnset-v3.bin` is the current catalog and
+`corpus/generated/mvs_set_catalog_v3.inc` is its generated C view. The v3
+header is 76 bytes: the v2 fields through `fill_count` at offset 68, then a
+32-bit `region_transform_count` at offset 72. Set (44-byte), member (44-byte),
+index (12-byte), placement (18-byte) and fill (12-byte) records keep their v2
+layouts. The body order is set records, member records, sorted index records,
+placement records, fill records, region-transform records, then the
+deduplicated string blob.
+
+A region-transform record is 12 bytes:
+`(set_index, role, source_role, transform, key, 2 reserved zero bytes, size)`.
+Records are grouped by ascending set index so a set view is contiguous, and one
+record per target role is enforced. The loader validates every record against
+its owning set (roles, known id, key, size, geometry and duplicates) before it
+exposes any catalog. The v3 include and binary are digest-pinned and
+drift-tested; the frozen v2 schema, include and binary remain the v2
+compatibility oracle.
+
+### Named load-time transforms
+
+One named table in `src/host/mvs_set_catalog.c` is the single authority for a
+manifest transform name, its catalog id, its written-span factor and whether the
+importer implements the id. Ids are append-only: a new transform takes the next
+id and an existing id never changes.
+
+| Id | Name | Span | State |
+| ---: | --- | ---: | --- |
+| 0 | `copy` | 1 | implemented |
+| 1 | `word_swap` | 1 | implemented |
+| 2 | `even` | 2 | implemented |
+| 3 | `odd` | 2 | implemented |
+| 4 | `word32_swap` | 2 | implemented |
+| 5 | `word32` | 2 | recognized, unimplemented |
+| 6 | `byte32_lane0` | 4 | recognized, unimplemented |
+| 7 | `byte32_lane1` | 4 | recognized, unimplemented |
+| 8 | `byte32_lane2` | 4 | recognized, unimplemented |
+| 9 | `byte32_lane3` | 4 | recognized, unimplemented |
+
+Ids 10 and above are reserved for future placement transforms and remain
+unassigned; an id outside this table is an unknown placement id, not a
+recognized-unimplemented one. Whole-region transforms are a separate,
+append-only id space (below) and never share a number with a placement
+transform.
+
+The generator maps every pinned MAME loadflag to one table name in
+`LOADFLAG_TABLE`: `load16_word` to `copy`, `load16_word_swap` to `word_swap`,
+`load16_byte` to `even` or `odd` by offset, `load32_byte` to
+`byte32_lane{offset % 4}`, `load32_word` to `word32` and `load32_word_swap` to
+`word32_swap`. An unmapped flag, a structural flag used as a member transform or
+a configured `ignore` fails generation; there is no copy fallback.
+
+`word32_swap` reverses each source 2-byte group and writes it at a 4-byte
+stride: for source group `i`, destination bytes `destination + 4i` and
+`destination + 4i + 1` receive source bytes `2i + 1` and `2i`. The placement
+destination (0 or 2) selects the 16-bit half of the 32-bit word, so the writer
+adds no second lane offset. The written span is `2 x size`; the loader and the
+importer therefore require an even size and an even destination that satisfy
+`2 x size <= region - destination`. This transform is additive, forward-looking
+coverage for titles such as `kof2003`, `svc` and `mslug5`; none of the admitted
+corpus titles uses `load32_word_swap`. `tests/mvs/test_mvs_catalog.c` proves it
+with an independently authored four-byte vector at both destination halves, a
+copy-placement mutation control, and the span, odd-size and odd-destination
+rejections.
+
+#### Region transform table
+
+A second named table in `src/host/mvs_set_catalog.c` is the single authority for
+a whole-region transform name, its region id, whether it takes a key and whether
+the importer implements it. The region id space is separate from the placement
+ids above and append-only: a new region transform takes the next id and an
+existing id never changes.
+
+| Id | Name | Key | State |
+| ---: | --- | --- | --- |
+| 0 | `cmc42_gfx` | yes | implemented |
+| 1 | `cmc50_gfx` | yes | implemented |
+| 2 | `sfix_generate` | no | implemented |
+| 3 | `sfix_generate_512k` | no | recognized, unimplemented |
+| 4 | `kof98_prot` | no | recognized, unimplemented |
+| 5 | `sma_prot` | no | recognized, unimplemented |
+| 6 | `k2k2_prot` | no | recognized, unimplemented |
+| 7 | `cmc50_m1` | no | recognized, unimplemented |
+
+`cmc42_gfx` and `cmc50_gfx` decrypt the target graphics region in place with the
+declared key; the descriptor size must equal that region, be a multiple of 4
+bytes, and have a 32-bit longword count that is a power of two. The generator,
+the catalog loader and the module share that predicate, so a descriptor that
+loads can always be imported: a 2-byte region is rejected at generation and at
+load, not deferred to import. `sfix_generate` generates the fixed layer from the
+tail of a distinct source region: it accepts any positive multiple of 32 up to
+the source region and writes at most the target region.
+`sfix_generate_512k` describes the 512 KiB fixed-layer banking variant but is
+recognized-unimplemented, so a title that declares it fails closed rather than
+approximating the bank layout. CMC50 M1 decryption (`cmc50_m1`) is likewise
+recognized-unimplemented. The CMC module also recognizes the two special CMC
+region sizes `0x3000000` and `0x6000000` and classifies them
+transform-unsupported; generation and the catalog loader reject a descriptor
+that declares them, so no artifact or bundle is produced.
+
+The declared boards are data, not code paths. Sengoku 3 declares `cmc42_gfx`
+(key 254) on `sprites` followed by `sfix_generate` (131072 bytes) on `fixed`.
+The four deferred boards declare their full recognized transform set and fail
+closed at import: KOF98 (`kof98_prot` on `program`); Garou and Metal Slug 3
+(`sma_prot` on `program`, `cmc42_gfx` on `sprites` with keys 6 and 173, and
+`sfix_generate_512k` at 524288 on `fixed`); and KOF2002 (`k2k2_prot` on
+`program`, `cmc50_gfx` key 236 on `sprites`, and `cmc50_m1` on
+`audio_program`).
+
+An unrecognized or unimplemented transform fails closed at three distinct sites;
+it never falls back to copying bytes:
+
+1. **Generation.** An unmapped manifest loadflag or transform name, a malformed
+   descriptor, a duplicate target role or a geometry the loader would reject
+   raises `CorpusError` and produces no artifact.
+2. **Catalog load.** A placement transform id outside the named table, or a
+   region record with an unknown id, bad role, bad key, bad size, special CMC
+   size or duplicate target role, makes the descriptor malformed, so
+   `gn_mvs_set_catalog_file_load()` rejects it before exposing a catalog.
+3. **Import.** A recognized-but-unimplemented placement id (5-9) or region id
+   (`sfix_generate_512k`, `kof98_prot`, `sma_prot`, `k2k2_prot`, `cmc50_m1`), or
+   a CMC region the module classifies as a special size, loads but fails import
+   with exit 15, class `transform_unsupported`; the importer writes no output
+   bundle and prints one fixed input-free message.
+
+The generation-time loadflag coverage test lives in
+`tests/mvs/test_corpus_manifest.py`; the loader and import controls live in
+`tests/mvs/test_mvs_catalog.c` and `tests/mvs/test_mvs_qualification.py`.
 
 ### Generic qualification runner
 

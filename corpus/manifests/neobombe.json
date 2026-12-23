@@ -1,90 +1,147 @@
 {
   "bios_ref": "europe-mvs-v2",
+  "board_roles": [],
   "display_name": "Neo Bomberman",
+  "fills": [],
   "kind": "set",
   "members": [
     {
       "crc32": "a1a71d0d",
-      "destination": 0,
       "name": "093-p1.p1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 1048576,
+          "source_offset": 0,
+          "transform": "word_swap"
+        }
+      ],
       "role": "program",
       "sha1": "059284c84f61a825923d86d2f29c91baa2c439cd",
-      "size": 1048576,
-      "transform": "word_swap"
+      "size": 1048576
     },
     {
       "crc32": "4b3fa119",
-      "destination": 0,
       "name": "093-s1.s1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 131072,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
       "role": "fixed",
       "sha1": "41cb0909bfb017eb6f2c530cb92a423319ed7ab1",
-      "size": 131072,
-      "transform": "copy"
+      "size": 131072
     },
     {
       "crc32": "e81e780b",
-      "destination": 0,
       "name": "093-m1.m1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 131072,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
       "role": "audio_program",
       "sha1": "c56c53984e0f92e180e850c60a75f550ee84917c",
-      "size": 131072,
-      "transform": "copy"
+      "size": 131072
     },
     {
       "crc32": "02abd4b0",
-      "destination": 0,
       "name": "093-v1.v1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
       "role": "samples",
       "sha1": "6bf33ebc9b01cd4a029f6a555694a9835e30ca1b",
-      "size": 4194304,
-      "transform": "copy"
+      "size": 4194304
     },
     {
       "crc32": "a92b8b3d",
-      "destination": 4194304,
       "name": "093-v2.v2",
+      "placements": [
+        {
+          "destination": 4194304,
+          "size": 2097152,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
       "role": "samples",
       "sha1": "b672c97b85d2f52eba3cb26025008ebc7a18312a",
-      "size": 2097152,
-      "transform": "copy"
+      "size": 2097152
     },
     {
       "crc32": "d1f328f8",
-      "destination": 0,
       "name": "093-c1.c1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
       "role": "sprites",
       "sha1": "ddf71280c2ce85225f15fe9e973f330609281878",
-      "size": 4194304,
-      "transform": "even"
+      "size": 4194304
     },
     {
       "crc32": "82c49540",
-      "destination": 0,
       "name": "093-c2.c2",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
       "role": "sprites",
       "sha1": "5f37c1bc0d63c98a13967b44da3d2c85e6dbbe50",
-      "size": 4194304,
-      "transform": "odd"
+      "size": 4194304
     },
     {
       "crc32": "e37578c5",
-      "destination": 8388608,
       "name": "093-c3.c3",
+      "placements": [
+        {
+          "destination": 8388608,
+          "size": 524288,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
       "role": "sprites",
       "sha1": "20024caa0f09ee887a6418dd02d02a0df93786fd",
-      "size": 524288,
-      "transform": "even"
+      "size": 524288
     },
     {
       "crc32": "59826783",
-      "destination": 8388608,
       "name": "093-c4.c4",
+      "placements": [
+        {
+          "destination": 8388608,
+          "size": 524288,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
       "role": "sprites",
       "sha1": "0110a2b6186cca95f75225d4d0269d61c2ad25b1",
-      "size": 524288,
-      "transform": "odd"
+      "size": 524288
     }
   ],
+  "optional_members": [],
   "profile": "generic",
   "provenance": {
     "declaration": "neobombe",
@@ -131,7 +188,8 @@
       "size": 131072
     }
   ],
-  "schema": "mvs-set-manifest/v1",
-  "schema_version": 1,
-  "set_id": "neobombe"
+  "schema": "mvs-set-manifest/v3",
+  "schema_version": 3,
+  "set_id": "neobombe",
+  "transforms": []
 }

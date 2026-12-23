@@ -538,8 +538,10 @@
   "compiled_sources": [
     "experiments/owned_cpu/cpu.c",
     "tests/cpu/guest_fixture.c",
+    "tests/owned_cpu/singlestep_runner.c",
     "tests/owned_cpu/test_cold.c",
     "tests/owned_cpu/test_diagnostic.c",
+    "tests/owned_cpu/test_families.c",
     "tests/owned_cpu/test_faults.c",
     "tests/owned_cpu/test_isolation.c",
     "tests/owned_cpu/test_semantics.c",
@@ -547,7 +549,7 @@
     "tests/owned_cpu/test_timing.c",
     "third_party/unity/src/unity.c"
   ],
-  "core_identity_sha256": "b0a21396f4199735250f9a94891d283842285621b03f6850959931b3194d95c5",
+  "core_identity_sha256": "984a6d07a464a98c246c5e835f2800670d9f44f0636f450e470302fab605bfd1",
   "fields": [
     {
       "capture_disposition": "excluded from guest state; destination bus userdata/read16/write16 bindings remain attached",
@@ -1046,6 +1048,18 @@
       "name": "UnityVerbosity",
       "owner": "conditional Unity CLI runner state",
       "source": "third_party/unity/src/unity.c"
+    },
+    {
+      "disposition": "created and destroyed by the family harness for each case",
+      "name": "family_cpu",
+      "owner": "family test process",
+      "source": "tests/owned_cpu/test_families.c"
+    },
+    {
+      "disposition": "reset by the family harness before each case; callback userdata for the sole test instance",
+      "name": "family_mem",
+      "owner": "family test process",
+      "source": "tests/owned_cpu/test_families.c"
     }
   ],
   "host_calls": [
@@ -1241,7 +1255,7 @@
       }
     ],
     "core_identity": "full SHA-256 of experiments/owned_cpu/cpu.c; format version is checked separately",
-    "core_identity_sha256": "b0a21396f4199735250f9a94891d283842285621b03f6850959931b3194d95c5",
+    "core_identity_sha256": "984a6d07a464a98c246c5e835f2800670d9f44f0636f450e470302fab605bfd1",
     "excluded_or_reconstructed": [
       "bus and allocator are destination-rebound",
       "ready is reconstructed to one only on successful restore",
@@ -1401,26 +1415,38 @@
   "schema_version": 1,
   "scope": "Private MC68000 owned-core acceptance experiment; current compile closure only.",
   "source_hashes": {
-    "experiments/owned_cpu/CMakeLists.txt": "8cbeea820d5a5169fd51d4533c22b6317d405dad674f6dae06bf459ff7a30e4b",
-    "experiments/owned_cpu/cpu.c": "b0a21396f4199735250f9a94891d283842285621b03f6850959931b3194d95c5",
-    "experiments/owned_cpu/cpu.h": "60aa05a1eded280b0785a61ee7032de129d676438eb437562e5fe9b132fba96c",
+    "experiments/owned_cpu/CMakeLists.txt": "37361b44f4caad7da2a1afb168bdf554ab4cd9254645c91149f2b409515e989a",
+    "experiments/owned_cpu/cpu.c": "984a6d07a464a98c246c5e835f2800670d9f44f0636f450e470302fab605bfd1",
+    "experiments/owned_cpu/cpu.h": "17906332cde3e11e002f6f7c240d2480149f53b4c23f4016b39860f4c22b5625",
+    "experiments/owned_cpu/opcode-classification-v1.txt": "9ede94e2ea4f716437f3d49545ec180ac249f6d3f078c19bc9657a26ba35b28d",
     "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
     "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c",
     "tests/owned_cpu/cold.py": "4f0687b793cb04a4c61b31dc917ec7d08233e9a272bf2c0e41b274d06d604f84",
     "tests/owned_cpu/isolation_fixture.h": "d937309249e972d274fe865fb7666e87207423db4f6d51b9326d65ef51a159ba",
+    "tests/owned_cpu/musashi_differential.c": "9115c3510d3e2a9d9f6f790e9b669a8167daf143cf2dc322e4528b1186c1e9c2",
+    "tests/owned_cpu/musashi_differential_exclusions.json": "7ab3d87ed8b47132cd114c9ed23520e3efddc4cd93bfbf4b12622454f7be8d7b",
     "tests/owned_cpu/negative.py": "2f2cf4a75ba8078e09d5a7eae98181f574c5add8a030b58ab8aa741a9a3f863e",
+    "tests/owned_cpu/singlestep_exclusions.json": "a84d420e6e72e0c2c02e64a6666093256de046ff4666eee32baf40da76ebe36e",
+    "tests/owned_cpu/singlestep_runner.c": "48e0f7413a9cc4c72e2501975b7c8baabf6f9a681279386c163c4c902e5c13da",
     "tests/owned_cpu/test_cold.c": "e2bcb33eea1a24cdc8c0a5340928e4b5d3705b4f0649b6299c370d5560e26d63",
     "tests/owned_cpu/test_diagnostic.c": "932048abcda82d7db5165d5b465ffd3522515f639a0a84eb420aeadc718a1918",
+    "tests/owned_cpu/test_differential.py": "a310240c5321e6544d48c585c8480a7b00f0d91416054037939004a4496f178c",
+    "tests/owned_cpu/test_families.c": "302a3d5b24245fc1e6aca2ea827847fb38c17aaf937efc65245fee6a555c58ea",
+    "tests/owned_cpu/test_families.py": "cdc442f432f74953f52c59950225e8816a21b03d9b2bb71ae402f9b8cbe4cae2",
     "tests/owned_cpu/test_faults.c": "537231dd1c91c04903eb7c0d4159f8a539eb410d1fcff93ea5710eb292f6c723",
-    "tests/owned_cpu/test_inventory.py": "921d43b866fbbf780772332fcb9584384cbe8b08a5698f96e0f5a6744566f4c2",
+    "tests/owned_cpu/test_inventory.py": "c274a43373088248ef9bb62a2c8adc05c6e054fd8af8fdf115ae9d4e15e16d5b",
     "tests/owned_cpu/test_isolation.c": "35a5a515e1df3798bcae4a190387e32c4ea6ce6a0aa2ac628789111d85d7e155",
-    "tests/owned_cpu/test_semantics.c": "5980e9d2a962ae92144fd5d1821d7355e20a31e7d7a96ef63324c4a83fc6fcdf",
+    "tests/owned_cpu/test_semantics.c": "588b79132fbf4fbd113b30af96a473990a32de6016e868e22296576e36933f2b",
+    "tests/owned_cpu/test_singlestep.py": "ba1dfb5040a02dfd8ebf5e8b91eb07cac473c5a0f2f34bab77f1e077175ef239",
     "tests/owned_cpu/test_state.c": "b983349ee501d220aae699a7859584062b885cadc4d8d0d15a2070ad10a720da",
     "tests/owned_cpu/test_timing.c": "d7bde8b3757005b55c9c3d2949a462dd992b63d15770491c48b55a3dee423609",
     "third_party/unity/src/unity.c": "a6cc4b143075a03317d72c760b5ed67a4a12eeda1242f575464ad23f34042275",
     "third_party/unity/src/unity.h": "b30ba4db1e0be1a1f6c862d359d73c91025a114977e41d3dad17103363804334",
     "third_party/unity/src/unity_internals.h": "35bffad23ebc533977291e7a848c646027513572268fbfa9bd03d5ec21ee818a",
-    "tools/owned_cpu/inventory.py": "6ea3159da695219fb289d5bc340d17cc98594eed9b51743d41fee2d1f4527186"
+    "tools/owned_cpu/differential_audit.py": "3b6bc8dd838001ad5d95b0f9495c6eeeac14c347615887a09ddbe0abc5f5bf73",
+    "tools/owned_cpu/family_matrix.py": "1ad9f83703ccf38424e8b72e70ad22a2e5896647df992d781daaa3fb03fc3ead",
+    "tools/owned_cpu/inventory.py": "331b403479d35ecfc23cad5a794258de35cfc8ac925894db96cbceaea5e14a64",
+    "tools/owned_cpu/singlestep.py": "19c1b88b84406dec0c31dc3c6e0bd83c170b2cc949da5a0095df5155b3dd3d43"
   },
   "sources": {
     "compiled_closure": "build-dir compile_commands.json; paths normalized to repository-relative names",

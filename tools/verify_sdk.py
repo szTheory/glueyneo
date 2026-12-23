@@ -35,6 +35,12 @@ MAX_WORKERS = 2
 # cases delayed its first output and exceeded the limit on the measured host.
 SAVE_CTEST_WORKERS = 1
 CHILD_TIMEOUT_SECONDS = 600
+# mvs_import_fuzz_corpus declares a 900-second CTest allowance in CMakeLists.txt
+# for every build. A wrapper bound at or below that allowance kills ctest before
+# it can report which test failed, so every wrapper that covers the corpus
+# outlives the declared CTest bound by this margin.
+CORPUS_CTEST_TIMEOUT_SECONDS = 900
+CORPUS_WRAPPER_TIMEOUT_SECONDS = CORPUS_CTEST_TIMEOUT_SECONDS + 60
 # The ci-policy controls run the full public-content suite through the
 # producer handoff (37 cases; measured ~45-105s locally depending on git
 # object cache warmth). Keep a measured bound above the cold cost.
@@ -215,8 +221,8 @@ FRONTEND_CTEST_REGEX = (
 FRONTEND_PHASE_SOURCE_FILES = (
     ".github/workflows/ci.yml", ".github/workflows/release.yml", "CMakeLists.txt",
     "README.md", "cmake/GlueyneoBuildIdentity.cmake", "cmake/glueyneo_build_identity.h.in",
-    "docs/audio-contract.md", "docs/evidence-schema.md", "docs/first-play.md",
-    "docs/first-playable-build.md",
+    "docs/audio-contract.md", "docs/breadth-coverage.md", "docs/evidence-schema.md",
+    "docs/first-play.md", "docs/first-playable-build.md",
     "docs/frontend-continuation.md", "docs/mvs-media.md", "docs/native-save.md",
     "docs/native-state.md", "docs/ownership-and-errors.md", "docs/releasing.md",
     "docs/testing.md",
@@ -353,7 +359,7 @@ RETROARCH_PINNED_EXECUTABLE_SHA256 = "ed90b54434a2899de0ddbfed59f335255fb462c869
 FRONTEND_SOURCE_PATHS = (
     "CMakeLists.txt", "CMakePresets.json", ".github/workflows/ci.yml",
     ".github/workflows/release.yml", "README.md", "cmake/GlueyneoBuildIdentity.cmake", "cmake/glueyneo_build_identity.h.in",
-    "docs/audio-contract.md", "docs/evidence-schema.md",
+    "docs/audio-contract.md", "docs/breadth-coverage.md", "docs/evidence-schema.md",
     "docs/first-play.md", "docs/first-playable-build.md", "docs/frontend-continuation.md",
     "docs/mvs-media.md", "docs/native-save.md", "docs/native-state.md",
     "docs/ownership-and-errors.md", "docs/releasing.md", "docs/testing.md",
@@ -435,8 +441,8 @@ CTEST_CASES = {
                 "sdk_state_minimizer"},
     "provenance": {"sdk_fixture_write", "sdk_provenance"},
     "capabilities": {"sdk_host_closure"},
-    "mvs": {"corpus_baseline", "corpus_manifest", "corpus_receipt", "corpus_run",
-            "corpus_tables",
+    "mvs": {"corpus_baseline", "corpus_breadth", "corpus_manifest", "corpus_receipt",
+            "corpus_run", "corpus_tables",
             "libretro_audio_contract", "libretro_lb2_fresh_process_contract",
             "libretro_lb2_route_contract", "libretro_mvs_retention",
             "libretro_mvs_save_ram_contract", "libretro_mvs_state_contract",
@@ -1574,6 +1580,7 @@ def validate_frontend_phase_provenance_contract(manifest: Any, root: Path = ROOT
             "Original Glueyneo public SDK evidence schema with separate owner-only LB2 receipt boundaries; no private identities or local results.",
             "Original Glueyneo selected-profile player guide for bounded LB2 loading, controls, and save/state boundaries; no commercial media, BIOS payloads, or private captures.",
             "Original Glueyneo MVS media contract covering the selected profile identities, bounded archive rules, and separate current-source acceptance status; no commercial media, BIOS payloads, or private captures.",
+            "Original Glueyneo breadth claims-ladder report with measured per-rung counts, deferred classes and explicit evidence limits; no commercial media, BIOS payloads, private captures or per-title private results.",
             "Original Glueyneo generated-only LB2 receipt, privacy, lifecycle, and no-launch validator controls; no commercial media, BIOS payloads, private captures, or local receipt bytes.",
             "Original Glueyneo private local qualification wrapper and read-only strict receipt validator; no commercial media, BIOS payloads, or local receipt identities are embedded.",
             "Original Glueyneo host-side test portability helper used by frontend contract harnesses.",
@@ -2128,10 +2135,10 @@ def validate_save_ctest_output(
 def run_existing_ctest(label: str, lane: str, *,
                        exclude: frozenset[str] = frozenset()) -> tuple[int, str]:
     # The hosted macOS mvs lane has a known slow mvs_import_fuzz_corpus run.
-    # Give that lane a bounded 900-second allowance while every individual
-    # CTest timeout (including the corpus's 180-second normal bound) stays
-    # unchanged. Other lanes keep the 600-second bound.
-    lane_timeout = 900 if lane == "mvs" else 600
+    # That lane wraps the corpus, so its bound outlives the corpus's declared
+    # CTest allowance; every individual CTest timeout stays unchanged. Other
+    # lanes do not select the corpus and keep the 600-second bound.
+    lane_timeout = CORPUS_WRAPPER_TIMEOUT_SECONDS if lane == "mvs" else 600
     arguments = ["ctest", "--preset", "sdk-debug", "--verbose", "--output-on-failure",
                  "--no-tests=error", "--parallel", str(MAX_WORKERS), "-L", label]
     if lane == "libfuturo":
@@ -3207,12 +3214,11 @@ def suite_matrix() -> dict[str, Any]:
 
 
 def collect_audio_call_lane(preset: str) -> dict[str, Any]:
-    # The sanitizer build of mvs_import_fuzz_corpus has a documented 900-second
-    # CTest allowance for the same corpus; the wrapper outlives that bound by 60
-    # seconds so a timeout still yields the bounded CTest diagnostic. The normal
-    # debug corpus keeps its unchanged 300-second CTest bound inside the
-    # 300-second wrapper.
-    timeout = 960 if preset == "sdk-asan-ubsan" else 300
+    # mvs_import_fuzz_corpus carries the same documented CTest allowance in the
+    # Debug and sanitizer builds. The wrapper outlives that allowance so a
+    # timeout still yields the bounded CTest diagnostic; a wrapper bound below
+    # the CTest bound kills ctest first and reports an unbound failure instead.
+    timeout = CORPUS_WRAPPER_TIMEOUT_SECONDS
     result = run(["ctest", "--preset", preset, "--verbose", "--output-on-failure", "--no-tests=error",
                   "-R", "^(mvs_audio_call_corpus|mvs_import_fuzz_corpus)$"], timeout=timeout)
     expected = {"mvs_audio_call_corpus", "mvs_import_fuzz_corpus"}

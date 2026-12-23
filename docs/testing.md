@@ -191,7 +191,7 @@ as a separate instrumented execution; that run is not a second normal payment.
 Pull-request matrix `mvs` lanes (`linux-clang`, `linux-gcc`) exclude the corpus
 through the PR-only `GLUEYNEO_CI_EXCLUDE_CORPUS` flag, which `suite_matrix` reads
 only for the `mvs` lane. Release and platform-regression never set that flag, so
-they keep the complete 44-case `mvs` inventory, and the verifier still requires
+they keep the complete 45-case `mvs` inventory, and the verifier still requires
 exact set equality against that inventory when the flag is absent.
 
 ## Provider handoff for libfuturo
@@ -1309,16 +1309,20 @@ before publication. This evidence qualifies only these named
 profiles. The declared CMake 3.20 floor, other compiler/platform combinations,
 original hardware behavior, and general game compatibility remain unqualified.
 
-The `mvs_import_fuzz_corpus` CTest has a 300-second normal timeout: the corpus
-measured 108.2 seconds on an M-series macOS host and hit the former 180-second
-bound at 180.05 seconds on a hosted `linux-clang` runner (run `49859472133`), so
-180 seconds was below the measured cost. The sanitizer build of the same corpus
-is allowed 900 seconds: one hosted run completed its whole suite in 576.9
-seconds and the next hit the former 600-second corpus bound at 600.12 seconds
-(run `49913811352`), so 600 seconds left no headroom for runner variance. The
-hosted macOS `mvs` CTest lane is allowed a bounded 900-second lane timeout for
-the known slow corpus run. No corpus member, assertion, or individual test
-bound is reduced.
+The `mvs_import_fuzz_corpus` CTest carries a 900-second allowance. Its cost is
+`O(allocations per normalize)` because the lifecycle control probes every
+allocation point. That control now pins the synthetic fixture's own catalog set:
+it exercises allocation failure and recovery, not catalog-wide set resolution,
+and before the pin one normalize expanded the archive once per catalog set.
+Phase 24 grew the catalog from roughly seven sets to 21, which tripled
+allocations per normalize (60 to 185) and took the test from 159.6 seconds to
+600.2 seconds on an M-series macOS host, past its hosted allowance. With the
+pin it measures 83.4 seconds on the same host. The sanitizer build shares the
+allowance; it previously needed 900 seconds after one hosted run completed its
+whole suite in 576.9 seconds and the next hit the former 600-second bound at
+600.12 seconds (run `49913811352`). The hosted macOS `mvs` CTest lane inherits
+the same 960-second lane timeout because it wraps this corpus. No corpus
+member, assertion, or individual test bound is reduced.
 
 The exact local profile recorded by the committed-head Phase 03 matrix is
 AppleClang 21.0.0.21000101, macOS arm64 (`Darwin-26`), Apple SDK 26.5, CMake
@@ -1660,21 +1664,29 @@ Phase 23 adds the corpus CTests to the `mvs` lane. The data cases are labelled
   shared BIOS rows and pins the legacy candidate numbering.
 - `corpus_manifest` runs `tests/mvs/test_corpus_manifest.py`, which validates
   every manifest against the versioned schema, checks canonical bytes and
-  byte-identical regeneration, runs the compiled table test, pins the `GNSET`
-  digest and header, cross-checks the public docs tables, enforces
+  byte-identical regeneration, runs the compiled table test, pins both `GNSET`
+  digests and headers, cross-checks the public docs tables, enforces
   `fixed = 0x20000`, and rejects path-like manifest content.
 - `mvs_catalog_contract` compiles `tests/mvs/test_mvs_catalog.c` with the
-  synthetic identity seam. It pins the built-in catalog's candidate numbering
-  and sorted index, then normalizes one public lresort fixture through
-  `gn_mvs_archive_normalize()`, `gn_mvs_archive_normalize_with_catalog()` and
-  the `--set`-equivalent filtered entry point and requires identical bytes.
+  synthetic identity seam. It derives the built-in catalog's set/member/index
+  counts and region sizes from the generated v2 include, pins the five oracle
+  candidate bases and sorted index, exercises the named transform table, then
+  normalizes one public lresort fixture through `gn_mvs_archive_normalize()`,
+  `gn_mvs_archive_normalize_with_catalog()` and the `--set`-equivalent filtered
+  entry point and requires identical bytes. Synthetic catalogs prove a
+  two-placement continue split (chunk A to destination X, chunk B to 0), the
+  implicit single-placement fallback and out-of-bounds source/span rejection
+  through `gn_mvs_archive_normalize_with_catalog()`.
 - `mvs_catalog_loader` compiles the same test with the production resolver. It
-  loads the tracked `corpus/generated/gnset-v1.bin`, rejects wrong magic,
-  version, flags, header size, each count bound, string and record overflows,
-  truncated bodies, body-digest mismatches, unsorted/duplicate index rows and
-  invalid member geometry, resolves a 307-set synthetic catalog through the
-  sorted index, and proves the probe budget boundary and the distinct
-  `probe_budget` (exit 14) rejection.
+  loads both tracked `corpus/generated/gnset-v1.bin` and
+  `corpus/generated/gnset-v2.bin`, rejects wrong magic, version, flags, header
+  size, each count bound, string and record overflows, truncated bodies,
+  body-digest mismatches, unsorted/duplicate index rows, invalid member
+  geometry, and the v2 placement/fill controls (unknown member, out-of-range
+  source, destination or size, unknown transform, unknown fill role, nonzero
+  fill value), resolves a 307-set synthetic catalog through the sorted index,
+  and proves the probe budget boundary and the distinct `probe_budget`
+  (exit 14) rejection.
 
 `corpus_receipt` (label `mvs;corpus`, 300-second bound) runs
 `tests/mvs/test_corpus_receipt.py`. The test compiles the existing synthetic
@@ -1717,6 +1729,47 @@ mapping, the partial-run contract and the identity binding. It also validates
 the tracked `corpus/inventory/corpus-v1.json`, `corpus/coverage/corpus-v1-aggregate.json`
 and `corpus/baseline/corpus-v1.json` against both privacy scanners.
 
+`corpus_breadth` (label `mvs;corpus`, 120-second bound) runs
+`tests/mvs/test_breadth_ladder.py` with no build inputs. It validates the
+tracked `mvs-corpus-breadth/v1` record `corpus/coverage/corpus-28-breadth.json`
+and proves the five-rung predicate truth table, the previous-observed
+denominator chain, the eight deferred classes, the public-row allow-list and
+the privacy controls; a changed rung count or a reordered rung is rejected.
+
+The `corpus_manifest` case runs both `tests/mvs/test_corpus_manifest.py` and
+`tests/mvs/test_corpus_protection.py`, so the v3 manifest/schema, the generated
+v3 include and catalog, the region descriptors and the fail-closed generation
+controls are one registered check. Regenerate and verify the data artifacts and
+the independent CMC reference with:
+
+```sh
+python3 tools/mvs/make_corpus.py generate
+python3 tools/mvs/make_corpus.py verify --oracle-config corpus/sets-oracle-v1.json
+python3 tools/mvs/make_cmc_tables.py --check corpus/generated/neogeo_cmc_tables.h
+python3 tools/mvs/cmc_reference.py --check tests/mvs/cmc_vectors.h
+python3 tools/mvs/cmc_reference.py --self-test
+```
+
+The measured Phase 27 baseline is `corpus/baseline/corpus-27.json`, projected
+from `corpus/coverage/corpus-27-aggregate.json` with the frozen inventory
+`09b8fa52407275fa509e8dc79fbf0b0cc1f9d5a347811316a5832b9461be24a7` (denominator
+19, no missing titles) and the v3 catalog SHA-256
+`a149086de0feca2aa249e66c2a82da83ca3c62e022398ed698a9fecd85f065be`. Its counts
+are `media_rejected` 4, `load_rejected` 0 and `run_outcome` 15; the
+classification split is `pass` 7, `transform_unsupported` 4, `board_fault` 3 and
+`unsupported_cpu_encoding` 5. The four `transform_unsupported` titles are the
+deferred protected boards, each an import-stage exit-15 rejection.
+`corpus/coverage/corpus-delta-v2-27.json` records the change from the frozen
+before-baseline (catalog SHA-256
+`0a5308150bffba018d3f3121676889232846bcca78dad4a230ca91242eb38974`, source
+revision `2459b89b9aac33ae65dd211f864c911021403fae`) to the Phase 27 source
+revision `ff913bb6b4be2be12e3d942375cb5cac7088d976`.
+
+The real Sengoku 3 bounded receipt and fixed-layer permutation check are
+preserved as private, path-free phase evidence; they are not tracked in this
+repository and no per-title result row enters a tracked aggregate. The public
+evidence records only the path-free aggregate, baseline and delta.
+
 ### Frozen index and baseline workflow
 
 The tracked index is frozen by `inventory_id`; a membership change creates a
@@ -1744,14 +1797,701 @@ baseline then records `missing.count`, `missing.reason` and `partial: true` and
 is never presented as the full baseline. `media_rejected` is a media-capacity
 or identity result, not an emulation failure, and is never counted as one.
 
+The Phase 28 measured run adds the `--breadth` output to the same invocation,
+so the v2 baseline, v2 aggregate, milestone before/after delta and breadth
+record all share one source, core, catalog, inventory, plan and run identity:
+
+```sh
+python3 tools/mvs/corpus_run.py --inventory corpus/inventory/corpus-v1.json \
+  --overlay local/corpus/index.json --catalog corpus/generated/gnset-v3.bin \
+  --importer build/owned-debug-isolated/mvs_importer \
+  --qualifier build/owned-debug-isolated/mvs_qualify \
+  --core build/owned-debug-isolated/libglueyneo.a \
+  --family-map corpus/generated/opcode-families-v1.json \
+  --matrix-dir local/qualification/corpus/<run-id> \
+  --aggregate-v2 corpus/coverage/corpus-28-aggregate.json \
+  --baseline-v2 corpus/baseline/corpus-28.json \
+  --delta corpus/coverage/corpus-delta-v1-28.json \
+  --delta-before corpus/baseline/corpus-v1.json \
+  --breadth corpus/coverage/corpus-28-breadth.json --workers 2
+```
+
+The breadth record's five rungs are media-admitted, boots, attract,
+start-observed and input-driven playable, each measured only over the previous
+rung's observed titles. Input-driven playable additionally requires a completed
+600-frame active run, an observed start and a non-empty input schedule. Attract
+is `unknown` where the receipt cannot distinguish a fault before the start
+handoff from one after it. Per-title rows name only the already-public set IDs;
+the private matrix stays outside Git and CI.
+
+### Timed one-title slice before a full run
+
+Before the full rerun, time the largest admitted set through import, load and a
+bounded run. Supply the private media and output paths as local shell
+variables; never commit or echo them. Build the owned-debug-isolated targets,
+then:
+
+```sh
+IMPORTER=build/owned-debug-isolated/mvs_importer
+QUALIFIER=build/owned-debug-isolated/mvs_qualify
+/usr/bin/time -p "$IMPORTER" --selected \
+  --catalog corpus/generated/gnset-v2.bin --set mslug3 \
+  "$GAME_ZIP" "$BIOS_ZIP" "$OUT_BUNDLE"
+/usr/bin/time -p "$QUALIFIER" "$OUT_BUNDLE" \
+  --input-script "coin@1,start@600" --active-frames 600
+```
+
+`--active-frames` requires `--input-script`; the runner's fixed
+`coin@1,start@<horizon>` schedule is the bounded form. A nonzero import exit or
+a `probe_budget` token (exit 14) means the generated catalog budget needs a
+regeneration with headroom; a load rejection is a media result, not an
+emulation failure. Record the measured wall clocks, the bundle size and the run
+status token.
+
+Local observation, 2026-12-21, on this host with the private overlay (mslug3,
+the 90.75 MiB class): import 2.82 s, qualify 20.49 s, bundle 95,158,384 bytes
+(90.75 MiB + 112 bytes), run status `guest_instruction_budget_exhausted` with
+exit 0 and no `probe_budget` signal. The generated probe budget (256) and the
+120 s import / 300 s qualifier timeouts are sufficient for this host's slice;
+these are host measurements, not acceptance thresholds.
+
+After admission, write the after-measurement as a new v2 baseline and compute
+the before/after delta from the same measured aggregate:
+
+```sh
+python3 tools/mvs/corpus_run.py --inventory corpus/inventory/corpus-v1.json \
+  --overlay local/corpus/index.json --catalog corpus/generated/gnset-v2.bin \
+  --importer build/owned-debug-isolated/mvs_importer \
+  --qualifier build/owned-debug-isolated/mvs_qualify \
+  --core build/owned-debug-isolated/libglueyneo.a \
+  --matrix-dir local/qualification/corpus/<run-id> \
+  --aggregate corpus/coverage/corpus-v2-aggregate.json \
+  --baseline-v2 corpus/baseline/corpus-v2.json \
+  --delta corpus/coverage/corpus-delta-v1-v2.json \
+  --delta-before corpus/baseline/corpus-v1.json --workers 2
+```
+
+`--baseline` still writes the v1-shaped record for compatibility; the v2 path
+is additive. `corpus/baseline/corpus-v1.json` stays frozen and is never
+rewritten. The v2 baseline keeps the 12 legacy `media_caps` fields and adds the
+six `generic_media_caps`; `mvs-corpus-delta/v1` binds both records' five
+identities and reconciles its count and classification differences. Both
+records are path-free and scanner-clean under `private_paths.scan_public_value`
+and the public-content scanner. The v2 baseline, aggregate and delta live under
+the already-registered `corpus/baseline`, `corpus/coverage` and `corpus/schema`
+publication and release paths, so no new rights-inventory row or test file is
+needed for them.
+
+Local observation, 2026-12-21, on this host with the private overlay and the
+full v2 catalog (denominator 19, no missing titles): the full rerun took 177.72
+s with two workers. Media rejections fell from 15 to 0 and run outcomes rose
+from 4 to 19. The measured classification counts were 5 `pass`, 9
+`unsupported_cpu_encoding`, 3 `budget_exhausted` and 2 `board_fault`;
+`anonymous_count` stayed 15 and the four public titles stayed `pass` at 600
+frames. These are measurements of this source revision, catalog and inventory,
+not acceptance thresholds.
+
+### Phase 25 family projection and per-batch fault delta
+
+The family map is generated from the compiled registry, never hand-written:
+
+```sh
+cmake --build --preset owned-debug-isolated --target owned_cpu_families
+build/owned-debug-isolated/experiments/owned_cpu/owned_cpu_families \
+  --emit-family-map corpus/generated/opcode-families-v1.json
+```
+
+The first Phase 25 measured rerun writes the additive v2 aggregate and freezes
+the baseline:
+
+```sh
+python3 tools/mvs/corpus_run.py --inventory corpus/inventory/corpus-v1.json \
+  --overlay "$PRIVATE_OVERLAY" --catalog corpus/generated/gnset-v2.bin \
+  --importer build/owned-debug-isolated/mvs_importer \
+  --qualifier build/owned-debug-isolated/mvs_qualify \
+  --core build/owned-debug-isolated/libglueyneo.a \
+  --family-map corpus/generated/opcode-families-v1.json \
+  --matrix-dir "$PRIVATE_MATRIX_DIR" \
+  --aggregate-v2 corpus/coverage/corpus-25-aggregate.json --workers 2
+```
+
+`--aggregate` and `--aggregate-v2` are mutually exclusive and exactly one is
+required; the v2 path writes only `--aggregate-v2`. Each later family batch
+reruns the corpus and records a path-free `mvs-corpus-family-delta/v1` record:
+
+```sh
+python3 tools/mvs/corpus_run.py ... \
+  --family-map corpus/generated/opcode-families-v1.json \
+  --aggregate-v2 corpus/coverage/corpus-25-NN-aggregate.json \
+  --family-delta corpus/coverage/corpus-family-delta-25-NN.json \
+  --family-delta-before corpus/coverage/corpus-25-baseline-aggregate.json \
+  --batch 25-NN --workers 2
+```
+
+The family delta recomputes every count from the two v2 aggregates and records
+`by_family_delta`, `by_classification_delta`, `closed_families` and
+`new_families`; it never trusts a caller-supplied count. The tracked artifacts
+remain path-free and scanner-clean; the private matrix stays outside Git and CI.
+
+Local observation, 2026-12-22 (batch `25-02`, the measured
+`move_pc_indexed_to_displacement` family): the rerun moved that family from 4
+faults to 0 and recorded `closed_families: ["move_pc_indexed_to_displacement"]`.
+Two titles that had faulted on it surfaced the new `shift_rotate` and `tst`
+families, and the classification counts moved from 9 to 7
+`unsupported_cpu_encoding` with `board_fault` rising from 2 to 4; `pass` stayed
+at 5. This is a fault-count delta, not a title-pass claim: a title that stops
+faulting on one family may fault on a new opcode or reach a different boundary,
+and the private matrix behind this observation stays outside Git and CI.
+
+Local observation, 2026-12-22 (batch `25-03`, the measured
+`test_byte_data_alterable_memory` family): the rerun moved that family from 2
+faults to 0 and recorded `closed_families:
+["test_byte_data_alterable_memory"]` with no newly surfaced family. The
+classification counts moved from 7 to 6 `unsupported_cpu_encoding` and `pass`
+rose from 5 to 6, while `board_fault` stayed at 4; one title that had faulted on
+`TST.B (An)+` surfaced a `clear_byte_data_alterable_memory` fault (1 to 2), so
+the newly surfaced opcode is recorded as an open family, not silently treated as
+closed. This is again a fault-count delta, not a title-pass claim, and the
+private matrix behind this observation stays outside Git and CI.
+
+Local observation, 2026-12-22 (batch `25-05`, the measured
+`bit_static_to_data_register` family): the rerun moved that family from 1 fault
+to 0 and recorded `closed_families:
+["bit_static_to_data_register"]` with no newly surfaced family. The single
+remaining fault had been `BCHG #imm,Dn` (opcode `0x0845`); the classification
+counts moved from 6 to 5 `unsupported_cpu_encoding` and `pass` rose from 6 to 7,
+while `board_fault` stayed at 4 and `budget_exhausted` stayed at 3. No title
+reached a new unsupported family, so `new_families` is empty; a newly surfaced
+opcode would be recorded here rather than silently treated as closed. This is
+again a fault-count delta, not a title-pass claim, and the private matrix behind
+this observation stays outside Git and CI.
+
+Local observation, 2026-12-22 (batch `25-04`, the measured
+`clear_byte_data_alterable_memory` family): the rerun moved that family from 2
+faults to 0 and recorded `closed_families:
+["clear_byte_data_alterable_memory"]`. Two titles that had faulted on
+`CLR.B (An)+` advanced: one surfaced `TST.W (An)+` (the `tst` family rose from 1
+to 2) and one surfaced a `system` opcode, recorded as a new family. The
+classification totals were unchanged at 4 `board_fault`, 3 `budget_exhausted`,
+6 `pass` and 6 `unsupported_cpu_encoding`, because both titles remain
+`unsupported_cpu_encoding` faults on a different opcode. The newly surfaced
+opcodes are recorded as open families, not silently treated as closed. This is
+again a fault-count delta, not a title-pass claim, and the private matrix behind
+this observation stays outside Git and CI.
+
+Local observation, 2026-12-22 (batch `25-06`, the measured
+`move_word_address_register_to_memory` family): the rerun moved that family from
+1 fault to 0 and recorded `closed_families:
+["move_word_address_register_to_memory"]`. The single remaining fault had been
+`MOVE.W A1,(xxx).L` (opcode `0x33c9`); the title that had faulted on it advanced
+to a `movea` opcode, so `new_families: ["movea"]` records the newly surfaced
+family rather than silently treating it as closed. The classification totals
+were unchanged at 4 `board_fault`, 3 `budget_exhausted`, 7 `pass` and 5
+`unsupported_cpu_encoding`, because the title remains an
+`unsupported_cpu_encoding` fault on a different opcode. This is again a
+fault-count delta, not a title-pass claim, and the private matrix behind this
+observation stays outside Git and CI.
+
+Local observation, 2026-12-22 (batch `25-09`, the final reconciliation at source
+revision `f32f4c05590cd8dd1af709e78b6f1ddfe6499e0d`): plans 25-07 and 25-08
+changed only tests and documentation, so the rerun's before and after family
+counts are identical. `closed_families` and `new_families` are both empty, and
+`by_classification_delta` is all zeros. The final measured histogram is 4
+`board_fault`, 3 `budget_exhausted`, 7 `pass` and 5
+`unsupported_cpu_encoding` across the 19-title denominator; the five remaining
+unsupported CPU faults are classified as 4 `immediate_logic`, 2 `tst`, 1
+`movea`, 1 `shift_rotate` and 1 `system`. The five Phase 25 measured families
+(`move_pc_indexed_to_displacement`, `test_byte_data_alterable_memory`,
+`clear_byte_data_alterable_memory`, `bit_static_to_data_register` and
+`move_word_address_register_to_memory`) each record zero faults and are the
+closed family set; the remaining non-CPU classifications are 4 `board_fault`
+and 3 `budget_exhausted`. The final 64K reconciliation delta
+`opcode-classification-delta-25-09.txt` is empty, so the current classification
+equals the baseline plus every committed delta and no invalid form was widened
+or aliased. The family delta chain keeps the denominator at 19 and each batch's
+before block equals the previous batch's after block. This is a measured
+fault-count and closed-family observation, not a title-pass or playability
+claim, and the private matrix behind it stays outside Git and CI.
+
+### Phase 26 timing-citation audit
+
+`tools/owned_cpu/timing_citations.py` is a named, fail-closed audit over three
+bounded regions: the ORACLE timing table, the ORACLE Phase 25 instruction family
+registry, and the SUBSET supported-operations table up to its user-execution
+paragraph. Each markdown table data row is one citation row, identified by its
+first cell. A row may not take a clock value from the MC68000's 8-bit-bus
+execution-time material or from the later processor; four canonical tokens in
+the tool name those sources. A prohibited mention passes only through an exact
+record in `experiments/owned_cpu/timing-citation-exclusions.json`, keyed by
+document, normalized row label and canonical token, with a primary-source
+reason. A missing region heading, a malformed or duplicated exclusion file, an
+unmatched mention or a record that matches no row all fail closed.
+
+Run the audit and its controls with:
+
+```sh
+python3 tools/owned_cpu/timing_citations.py check \
+  --oracle tests/owned_cpu/ORACLE.md \
+  --subset experiments/owned_cpu/SUBSET.md \
+  --exclusions experiments/owned_cpu/timing-citation-exclusions.json
+python3 tools/owned_cpu/timing_citations.py --list
+ctest --preset owned-debug-isolated --no-tests=error \
+  -R '^owned_cpu_timing_citations(_controls)?$' --output-on-failure
+```
+
+The `owned_cpu_timing_citations` case runs the check and the
+`owned_cpu_timing_citations_controls` case runs the self-test, which copies the
+committed documents into a temporary tree and proves failure for each prohibited
+source, both directions of the exclusion path, the stale-record failure and the
+malformed-file exit code. The audit changes no admitted form, clock, flag or bus
+count; the ten committed exclusions are all rejections or superseded-provenance
+mentions of a source the row does not use.
+
+### Phase 26 preservation gate
+
+`tools/owned_cpu/preservation_gate.py` binds the Phase 25 admitted set and the
+65536-opcode classification to one canonical, path-free receipt,
+`experiments/owned_cpu/preservation-gate-26.json`. The receipt is never trusted:
+`check` recomputes every field from the tree and the built binaries on each run.
+It derives the admitted-form denominator and label digest from the SUBSET
+supported-operations table, the owned-CPU CTest inventory from
+`ctest -N -L owned-cpu`, the closed-neighbor control inventory from
+`RUN_TEST` registrations in `tests/owned_cpu/*.c` whose name contains
+`stay_unsupported`, the classification digest from
+`owned_cpu_families --matrix-emit` in a per-invocation temporary file, the
+baseline and ordered delta digests, and the core digest of
+`experiments/owned_cpu/cpu.c`. A control counts only when it is live source
+text: comments and disabled `#if 0` regions are removed before matching, so a
+commented-out control leaves the denominator. The recorded `source_revision`
+must hold the recorded `core_sha256` bytes, so a dirty `cpu.c` is not
+certified. A mismatch is reported as one line naming the receipt field with the
+observed and recorded values. `check` also runs `family_matrix.py check`, so
+the receipt cannot certify a classification the union checker rejects.
+
+The `owned_cpu_preservation_gate` case runs the recomputing check and
+`owned_cpu_preservation_gate_controls` runs the self-test, which copies the
+small inputs into a temporary tree and proves failure for a removed CTest case,
+a renamed neighbor control, a commented-out neighbor control, a changed SUBSET
+row label, a mutated matrix emit, a working-tree core that differs from its
+recorded revision, an unreadable core at that revision, an unknown receipt
+field, a non-canonical receipt number and a missing baseline or delta. Run them
+with:
+
+```sh
+python3 tools/owned_cpu/preservation_gate.py check \
+  --build-dir build/owned-debug-isolated \
+  --receipt experiments/owned_cpu/preservation-gate-26.json
+python3 tools/owned_cpu/preservation_gate.py --list \
+  --build-dir build/owned-debug-isolated
+python3 tools/owned_cpu/preservation_gate.py --self-test
+ctest --preset owned-debug-isolated --no-tests=error \
+  -R '^owned_cpu_preservation_gate(_controls)?$' --output-on-failure
+```
+
+The gate adds no admitted form, clock value, flag, bus count or closed
+neighbor; it only proves the existing set at the current source identity.
+
+### Phase 26 ordering matrix
+
+`tools/owned_cpu/ordering_matrix.py` binds the four TIME-02 ordering and
+fault-chronology dimensions to exact `RUN_TEST` registrations in
+`experiments/owned_cpu/ordering-matrix-26.json`: `auto_update_chronology`,
+`preflight_placement`, `a7_stack_bank` and `maximum_instruction_length`. `check`
+resolves every name in its declared source's live text (comments and disabled
+`#if 0` regions are removed first), requires the declared source to be compiled
+into the declared executable according to the build's `compile_commands.json`,
+enforces a per-dimension minimum, runs each owning executable, recomputes the
+160-clock maximum and 159-clock excess from the SUBSET run policy, scans the
+ORACLE timing table for a clock expression above the bound, and discloses the
+rows whose expected-clock cell begins with prose. A variable-length term such as
+`8+2n` is evaluated at the maximum count the row documents (`Dm[5:0]` modulo 64
+reaches 63; an explicit `n = a..b` range or a count field states its own upper
+bound); a row that states such a term without a count range is disclosed as
+unbounded rather than scanned at its constant. `check` also requires the record
+itself to be canonical JSON. `write` may change only the observed maximum and
+the scanned and unbounded counts.
+
+Run the matrix and its controls with:
+
+```sh
+python3 tools/owned_cpu/ordering_matrix.py check \
+  --matrix experiments/owned_cpu/ordering-matrix-26.json \
+  --build-dir build/owned-debug-isolated \
+  --oracle tests/owned_cpu/ORACLE.md \
+  --subset experiments/owned_cpu/SUBSET.md
+python3 tools/owned_cpu/ordering_matrix.py --self-test
+python3 tools/owned_cpu/ordering_matrix.py --list \
+  --matrix experiments/owned_cpu/ordering-matrix-26.json \
+  --build-dir build/owned-debug-isolated
+ctest --preset owned-debug-isolated --no-tests=error \
+  -R '^owned_cpu_ordering_matrix(_controls)?$' --output-on-failure
+```
+
+The `owned_cpu_ordering_matrix` case runs the check and
+`owned_cpu_ordering_matrix_controls` runs the self-test, which proves the clean
+case plus an unknown test name, a test moved to the wrong source, a
+commented-out registration, a registration under `#if 0`, a test bound to the
+wrong executable, a missing compile database, a shrunk dimension, a bound above
+the documented one, a wrong excess, a row above the bound, a variable-length row
+above the bound, a register-count term evaluated at 63, a variable row without a
+stated count disclosed as unbounded, a missing excess value, a duplicate
+dimension id, a non-canonical number and a failing executable.
+
+### Phase 26 state-continuity gate
+
+`tools/owned_cpu/state_gate.py` binds the four TIME-03 state-continuity
+channels to the dedicated suites that already prove them, in
+`experiments/owned_cpu/state-continuity-26.json`:
+`fresh_process_continuation` (`sdk_state_process`, `sdk_state_continuation`,
+`sdk_cold`, `owned_cpu_cold`), `two_instance_isolation` (`sdk_state_isolation`,
+`mvs_lb2_isolation_contract`, `owned_cpu_isolation`), `gnst_snapshot`
+(`mvs_lb2_state_contract`, `sdk_state_tracer`, `sdk_state_identity`,
+`owned_cpu_state`) and `gnsv_save` (`sdk_save_process`, `sdk_save_api`,
+`sdk_save_lifecycle`, `sdk_save_receipts`, `sdk_save_restore_modes`,
+`sdk_save_registration`, `libfuturo_save_snapshot`,
+`libfuturo_save_topology`, `libfuturo_save_lifecycle`, `libfuturo_save_stock`
+and `sdk_state_machine`).
+
+`write` runs the bound suites once with `ctest --output-junit` into a
+per-invocation temporary directory, reads each case's status from that report
+and deletes it. The report carries the machine hostname and absolute source
+paths, so it is never copied into the repository and never printed. A passed
+case is `pass`; a skipped case is `unsupported` and needs a reason in the
+receipt's `unsupported` array; a failed case stops the write and leaves the
+receipt untouched. On a non-Darwin host the save-process case reports CTest's
+skip return code and is recorded as unsupported with that reason, never as a
+pass.
+
+`check` re-runs the bound suites in the same discarded-report way and compares
+every observed outcome with the recorded one, so a recorded `pass` cannot
+certify a suite that now fails or is skipped. It recomputes the owned core
+digest from `experiments/owned_cpu/cpu.c`, recomputes the Phase 25 core digest
+from the receipt's `phase_base_revision` (pinned to the Phase 25 close revision
+`5cb2aaa3`), recomputes the SDK source identity by importing `source_identity`
+from `tests/sdk/test_state_exchange.py`, requires `source_revision` to equal the
+last commit that changed an identity-bearing source and the identity paths to be
+clean, requires the recorded `core_sha256` to be the `cpu.c` blob at that
+revision, requires every bound name to exist in the CTest inventory, requires
+each channel to be non-empty, requires the revision to be an ancestor of the
+checked head, and rejects a non-canonical receipt. A mismatch is one line naming
+the field with the observed and recorded values.
+
+Run the gate and its controls with:
+
+```sh
+python3 tools/owned_cpu/state_gate.py check \
+  --build-dir build/owned-debug-isolated \
+  --receipt experiments/owned_cpu/state-continuity-26.json
+python3 tools/owned_cpu/state_gate.py --list \
+  --receipt experiments/owned_cpu/state-continuity-26.json
+python3 tools/owned_cpu/state_gate.py --self-test
+ctest --preset owned-debug-isolated --no-tests=error \
+  -R '^owned_cpu_state_gate(_controls)?$' --output-on-failure
+```
+
+`owned_cpu_state_gate` runs the rerunning check and
+`owned_cpu_state_gate_controls` runs the self-test, which proves the clean case
+plus an unknown suite name, a suite absent from the CTest inventory, an empty
+channel, a suite bound to the wrong channel, skipped and failed outcomes, an
+unsupported outcome without a reason, a reason on a passing suite, a rerun
+outcome that fails or is skipped, a bound suite with no rerun result, a changed
+core digest, a changed Phase 25 digest, a changed recorded Phase 25 digest, a
+different phase base revision, a changed SDK identity, a non-ancestor revision,
+a revision other than the identity revision, a dirty identity tree, a core digest
+that does not match its revision, an unknown field, a duplicate suite name, a
+non-canonical receipt and malformed JSON. The gate adds no new state contract;
+it proves the existing fresh-process, two-instance, GNST and GNSV suites at this
+head.
+
+### Phase 27 protected-board gate
+
+Measured at source revision `f35fd64c` on 2026-12-22; the only later change is
+this documentation subsection and its rights rebind, which do not touch runtime
+or generated code. The gate set and outcomes:
+
+- `ctest --preset owned-debug-isolated --no-tests=error -L mvs
+  --output-on-failure`: 44 of 44 cases passed (822.25 s of case time, 431.88 s
+  wall clock). The label inventory still has exactly 44 names.
+- `python3 -m unittest tests.mvs.test_corpus_manifest
+  tests.mvs.test_corpus_protection tests.mvs.test_corpus_run`: 92 tests passed.
+- `python3 tests/sdk/test_matrix_evidence.py`: 24 tests passed. It is run as a
+  script because it imports the adjacent `tests/sdk/controls.py`.
+- `python3 tools/mvs/make_corpus.py verify --oracle-config
+  corpus/sets-oracle-v1.json`: pass; the v3 catalog digest is
+  `a149086de0feca2aa249e66c2a82da83ca3c62e022398ed698a9fecd85f065be` and the
+  frozen v2 catalog digest is
+  `0a5308150bffba018d3f3121676889232846bcca78dad4a230ca91242eb38974`.
+- `python3 tools/mvs/make_cmc_tables.py --check
+  corpus/generated/neogeo_cmc_tables.h`, `python3 tools/mvs/cmc_reference.py
+  --check tests/mvs/cmc_vectors.h` and `--self-test`: pass.
+- `python3 tools/public_content.py --root . --history-base <origin/main>`:
+  pass, 186 inventory items, zero findings.
+- `python3 -m unittest tests.workflow.test_public_content`: 39 tests passed.
+- `python3 tools/verify_playable.py --check-docs`: pass, with the documented
+  `unverifiable-history` notes for pre-squash rows.
+- `python3 tools/verify_playable.py --history-allowlist ci --base origin/main`:
+  pass; it tolerates the rights-manifest row rebind against the current
+  inventory item. The plain `check` form cannot regenerate the allowlist in this
+  checkout because an unrelated history-absent row needs the existing allowlist
+  (the same limitation recorded for plan 27-03); the pin is still proven by the
+  `ci` delta and by `--check-docs`.
+- `python3 -m unittest tests.consumers.test_release_consumer`: 43 tests passed.
+- `git rev-list --count 93f64970..HEAD -- src/mvs src/instance.c
+  include/glueyneo`: 0. The native core, instance code and public media caps are
+  unchanged in this phase.
+
+The phase proves: both CMC42 and CMC50 graphics decrypts and the generated fixed
+layer match an independent reference on synthetic vectors; Sengoku 3 imports,
+loads and runs through the generic pipeline with the v3 catalog, with its
+bounded receipt and fixed-layer check preserved privately; the four deferred
+boards fail closed with `transform_unsupported`; the runtime has no set-id
+branch; and the existing regressions are unchanged.
+
+Explicit limits: agreement with MAME is source provenance, not hardware truth;
+this phase makes no breadth or playability claim; KOF98, SMA/Garou/Metal Slug 3
+and K2K2 remain unadmitted; CMC50 M1, 512 KiB fixed-layer banking and the two
+special CMC region sizes remain recognized-unimplemented; and no new instruction
+family or title outcome beyond the admitted protected board is claimed.
+
+### Phase 28 breadth closeout gate
+
+Measured at source revision `93756839` on 2026-12-22; the gate outcomes below
+are that measurement. Later review-fix passes changed
+`tools/mvs/breadth_ladder.py`, `tests/mvs/test_breadth_ladder.py` and
+`tests/workflow/test_ci_policy.py`, and this subsection; the post-fix checks at
+the review-fix head are recorded at the end of this subsection. The gate set
+and outcomes:
+
+- `ctest --preset owned-debug-isolated --no-tests=error -L mvs
+  --output-on-failure`: 45 of 45 cases passed (452.54 s wall clock). The label
+  inventory has exactly 45 names, including `corpus_breadth`.
+- `python3 -m unittest tests.mvs.test_corpus_manifest
+  tests.mvs.test_corpus_protection tests.mvs.test_corpus_run
+  tests.mvs.test_corpus_baseline tests.mvs.test_breadth_ladder
+  tests.sdk.test_matrix_evidence tests.workflow.test_ci_policy`: 217 tests
+  passed. `tests.sdk.test_matrix_evidence` runs in module form because it puts
+  the adjacent `tests/sdk` directory on `sys.path`; the script form also passes.
+  The module form collects the `tests.workflow.test_ci_policy` test cases but
+  never executes its `main()`, so it does not run the policy checks; the script
+  form below is the recorded gate for those checks.
+- `python3 tests/workflow/test_ci_policy.py --hosted`: runs `main()`, including
+  `check_public_content_handoff`, which asserts the public-content controls
+  report the current 39 cases and exercises the serialized handoff.
+- `python3 tools/public_content.py --root . --history-base <origin/main>`:
+  pass, 486 source files, 187 inventory items, zero findings.
+- `python3 tools/verify_playable.py --check-docs`: pass, with the documented
+  `unverifiable-history` notes for pre-squash rows.
+- `python3 tools/verify_playable.py --history-allowlist ci --base origin/main`:
+  pass; it tolerates the rights-manifest row rebind against the current
+  inventory item. The plain `check` form cannot regenerate the allowlist in this
+  checkout (the plan-27-03 limitation); the `ci` delta and `--check-docs` prove
+  the pin.
+- `python3 -m unittest tests.workflow.test_public_content`: 39 tests passed.
+- `python3 -m unittest tests.consumers.test_release_consumer`: 43 tests passed.
+- `git rev-list --count 98224843..HEAD -- src/mvs src/instance.c
+  include/glueyneo`: 0. The native core, instance code and public media caps are
+  unchanged in this phase.
+
+The phase proves the claims ladder as five separate predicates with a
+previous-observed denominator chain: media-admitted 19 (15 observed, 4 not
+observed), boots 15 (15/0/0), attract 15 (7 observed, 8 unknown), start-observed
+7 (7/0/0) and input-driven playable 7 (7/0/0). The tracked record
+`corpus/coverage/corpus-28-breadth.json` is path-free and binds the inventory,
+source, core, catalog, plan and run identities. The close report
+`docs/breadth-coverage.md` states those counts, the measured v1→28 delta
+(`media_rejected` 15→4, `run_outcome` 4→15) and all eight deferred classes. The
+four public corpus titles (`lastblad`, `lresort`, `mslugx`, `neobombe`) remain
+`pass` at 600 frames; the four deferred protected boards remain
+`transform_unsupported`.
+
+Explicit limits: no hardware truth follows from reference-emulator agreement;
+full ISA, AES, Universe BIOS, ADPCM-B and raster IRQ2 support remain unqualified;
+KOF98, SMA, K2K2 and the 512 KiB fixed-layer transforms remain unadmitted; no
+per-title private result is published; attract is `unknown` where the receipt
+cannot distinguish a fault before the start handoff from one after it; and
+playable means a completed 600-frame active run with an observed start and a
+non-empty input schedule, not general gameplay fidelity.
+
+Post-fix verification at the review-fix head (the fix commits after
+`c65e6131`). The review-fix pass changed `tools/mvs/breadth_ladder.py`,
+`tests/mvs/test_breadth_ladder.py` and `tests/workflow/test_ci_policy.py`, so
+the rights rows and the fixture source identity for those files are stale until
+the rights rebind chain runs. Recorded results:
+
+- `python3 -m unittest tests.mvs.test_breadth_ladder
+  tests.mvs.test_corpus_run tests.workflow.test_ci_policy -v`: 100 tests
+  passed.
+- `python3 tests/workflow/test_ci_policy.py --hosted`: the `main()` checks run
+  and `check_public_content_handoff` sees the current 39 public-content cases.
+  The child `tests.workflow.test_public_content` suite reports 6 stale rights
+  rows for the changed files (1 failure, 5 errors), so the command is red until
+  the rebind updates `tests/fixture/rights-manifest.json`.
+- `python3 tools/verify_playable.py --check-docs`: red on a stale fixture source
+  identity under `/frontend_continuation/source_files/` for the changed files
+  until the rebind.
+- `python3 -m unittest tests.workflow.test_public_content`: 39 tests, 1 failure
+  and 5 errors, all stale-rights rows for the changed files; the tracked record
+  `corpus/coverage/corpus-28-breadth.json` still validates unchanged.
+
+### SingleStepTests/m68000 comparison (test-only, MAME-derived)
+
+The pinned MIT `SingleStepTests/m68000` subset under
+`third_party/singlestep-m68000/` is a test-only comparison input. It is pinned
+at `64b253116a3de04aaac4346c43680960dc9b67e5` and vendors exactly nine `v1`
+files (`MOVE.b`, `MOVE.w`, `MOVE.l`, `TST.b`, `CLR.b`, `BCHG`, `BTST`, `BCLR`,
+`BSET`), the upstream `decode.py` format reference and the MIT notice;
+per-file SHA-256 and byte counts are in
+`third_party/singlestep-m68000/PROVENANCE.md`. No test or CI job fetches it
+over the network. The fixture is publication-scanned, but it is not a release
+source-archive input, an installed-SDK input or a runtime dependency.
+
+Run the bounded comparison with:
+
+```sh
+cmake --build --preset owned-debug-isolated --target owned_cpu_singlestep
+ctest --preset owned-debug-isolated --no-tests=error \
+  -R '^(owned_cpu_singlestep|owned_cpu_singlestep_controls)$' --output-on-failure
+```
+
+`tools/owned_cpu/singlestep.py` decodes one fixture file at a time into a
+compact vector in a per-task temporary directory; it never materializes the
+decoded JSON corpus in memory or in the tree. The vendored `decode.py` is kept
+as the pinned format reference and is not executed.
+`tests/owned_cpu/singlestep_runner.c` creates a fresh owned CPU over a sparse
+RAM bus, consumes reset debt, seeds the architectural state, runs exactly one
+instruction and compares the final D0-D7, A0-A6, USP, SSP, SR, PC and RAM. The
+fixture PC points four bytes past the opcode because two words are prefetched;
+the runner starts at the opcode address and re-adds that offset when comparing
+PC.
+
+Compared fields are registers, SR, PC, RAM and total instruction clocks.
+Excluded fields are recorded with reasons in
+`tests/owned_cpu/singlestep_exclusions.json`: prefetch, UDS/LDS, function code
+and bus-transaction sequence (the owned core models callbacks, not pins), and
+the address-error/privilege frame (the owned SSW/IR encoding and Table 8-14
+clock are the owned-core contract, not the fixture's MAME frame encoding). The
+file also lists each opcode whose clock differs from the MAME-derived fixture
+because the owned model charges a documented Table 8-8 maximum or Table 8-2
+total; every listed exclusion must fire at least once or the driver fails.
+Cases the owned CPU rejects as `OWNED_CPU_UNSUPPORTED_OPCODE` are counted as
+not-admitted; cases that enter an address-error or privilege exception are
+counted separately and their frame fields are not compared.
+
+The harness labels the evidence class explicitly: this is a MAME-derived
+comparison; agreement locates disagreements and is not hardware truth.
+
+Local observation, 2026-12-22, on this host: the comparison covered 22,500
+cases across the nine files, admitted 18,180, compared 15,996, counted 4,320
+not-admitted and 2,184 exception-entry cases, and reported zero mismatches.
+The `owned_cpu_singlestep` CTest case completed in about 1.0 s. These are
+measurements of this pinned fixture and source revision, not acceptance
+thresholds.
+
 The sanitizer lanes select an explicit `sdk_*` regex and do not collect any
 corpus case, so `SANITIZER_EXPECTED_TESTS` stays at its current 13/3. The generator
 itself (`python3 tools/mvs/make_corpus.py verify`) is offline and reads only the
 tracked pinned snapshot. `corpus/source` is scanned for publication but is
 excluded from the release source archive; the generated outputs are shipped.
 
-The corpus-ownership `mvs` inventory is the final 44 names: the 37 names before
+### Musashi differential link-closure audit (test-only, non-sanitized)
+
+The `owned_cpu_musashi_differential` executable is built as a separate target in
+`experiments/owned_cpu/CMakeLists.txt`. It compiles its own copies of
+`experiments/owned_cpu/cpu.c` (with `OWNED_CPU_TEST_HOOKS`),
+`experiments/cpu/cpu_adapter.c`, the pinned Musashi `m68kcpu.c` and `m68kops.c`,
+and the harness. It deliberately does not inherit `OWNED_CPU_SANITIZER_FLAGS` or
+any preset sanitizer flag, so the same source can be compared without
+instrumentation changing the cycle model.
+
+`tools/owned_cpu/differential_audit.py` is a bounded, read-only audit:
+
+- the differential's compile database rows name exactly those five sources and
+  carry no `-fsanitize=` flag;
+- the executable defines the expected Musashi (`m68k_*`, `m68ki_*`) and owned
+  (`owned_cpu_*`) symbols, contains no AddressSanitizer, UndefinedBehaviorSanitizer
+  or ThreadSanitizer runtime symbol, and links no Unity or other test framework;
+- `libglueyneo`, `glueyneo_runtime_static` when a separate archive exists, and
+  the installed provider when `--install-dir` is supplied carry no Musashi or
+  differential symbol (the owned `owned_cpu_*` backend is expected there);
+- `GLUEYNEO_RUNTIME_SOURCES` names `experiments/owned_cpu/cpu.c` and no Musashi,
+  differential, test or adapter source.
+
+When `nm` is unavailable the symbol half records `unsupported` and the CTest
+exits 77 (the same skip convention as the libfuturo host-closure audit); the
+source half still runs. The self-test controls reject a Musashi or differential
+symbol in the runtime, a sanitizer symbol in the differential, an unlisted
+framework, an extra or missing differential source, and a widened or missing
+runtime source list.
+
+Run the audit with:
+
+```sh
+cmake --build --preset owned-debug-isolated --target owned_cpu_musashi_differential
+ctest --preset owned-debug-isolated --no-tests=error \
+  -R '^(owned_cpu_differential_audit|owned_cpu_differential_audit_controls)$' \
+  --output-on-failure
+```
+
+The audit proves closure and non-instrumentation only. It does not establish
+hardware truth and does not admit Musashi as a runtime backend.
+
+### Musashi one-instruction differential (test-only, evidence-class labelled)
+
+The pinned Musashi candidate at
+`313ebf1bd9f4d0d93341eb5ce21fd8a119e9dbdd` (provenance and per-file hashes in
+`third_party/musashi/PROVENANCE.md`) is compared one instruction at a time by
+`tests/owned_cpu/musashi_differential.c`. The harness compiles its own
+non-sanitized copies of the owned core, the adapter and the Musashi core; it
+never links `libglueyneo`, Unity or the owned runtime archive, and no Musashi
+object or header enters the runtime, installed SDK or release artifact.
+
+Run the bounded comparison with:
+
+```sh
+cmake --build --preset owned-debug-isolated --target owned_cpu_musashi_differential
+ctest --preset owned-debug-isolated --no-tests=error \
+  -R '^owned_cpu_musashi_differential$' --output-on-failure
+```
+
+The harness seeds both CPUs from the same D0-D7, A0-A6, A7/stack banks, SR and
+PC after each side's 40-clock reset debt is consumed, executes exactly one
+instruction over identical sparse RAM, and compares D0-D7, A0-A7, PC, SR and
+every RAM word. It covers the five Phase 25 families
+(`move_pc_indexed_to_displacement`, `test_byte_data_alterable_memory`,
+`clear_byte_data_alterable_memory`, `bit_static_to_data_register`,
+`move_word_address_register_to_memory`) with their widths, addressing modes and
+the fixed operand seeds, plus a legacy sample of MOVE, ADD, SUB, logic, shift,
+control-flow, BCD and multiply/divide forms. A family with no compared case
+fails the run, and zero compared cases is an error.
+
+Cycle comparison is exclusion-driven. `tests/owned_cpu/musashi_differential_exclusions.json`
+is a sorted allowlist of opcode, field and reason; each entry must fire at least
+once. The current entries record the owned model's documented Table 8-2
+`MOVE.W An,-(An)` total, the Table 8-4 long register-direct footnote maximum,
+the Table 8-10 MULS/DIVU/DIVS timing-report values, and the undefined N/Z/V
+flags of ABCD/SBCD (X and C are still compared). Architectural fields are not
+excluded for any measured form. A stale entry prints `EXCLUSION_UNUSED` and
+fails; removing a required cycle entry surfaces a named `MISMATCH ... cycles`
+line. `tests/owned_cpu/test_differential.py` proves those paths, including a
+deliberately mutated owned SR.
+
+The evidence class is explicit: this is a **Musashi-derived comparison**.
+Agreement locates a disagreement with that implementation and is not physical
+hardware truth. The manual citations in `tests/owned_cpu/ORACLE.md` remain the
+controlling expectations. The differential is not a runtime dependency, is not
+an installed-SDK input, is not a release source, and no CI job fetches it over
+the network.
+
+Local observation, 2026-12-22, on this host: the comparison covered 322 cases,
+compared all 322, admitted all 322, counted zero exceptions, reported zero
+architectural and cycle mismatches outside the 40 explicit exclusions, and
+reported every exclusion used. The executable completed in about 0.29 s and the
+CTest case in about 0.30 s. These are measurements of this pinned source and
+build revision, not acceptance thresholds.
+
+The corpus-ownership `mvs` inventory is the final 45 names: the 37 names before
 Phase 23 plus the seven corpus and catalog cases registered by plans 23-01
-through 23-05. Both exact-inventory consumers (`tests/sdk/test_matrix_evidence.py`
-and `tests/workflow/test_ci_policy.py`) assert 44, and the PR-only exclusion
-derives its 43 from the filtered set rather than a stale literal.
+through 23-05, plus `corpus_breadth` registered by plan 28-02. Both
+exact-inventory consumers (`tests/sdk/test_matrix_evidence.py`
+and `tests/workflow/test_ci_policy.py`) assert 45, and the PR-only exclusion
+derives its 44 from the filtered set rather than a stale literal.

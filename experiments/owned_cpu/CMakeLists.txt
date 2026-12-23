@@ -97,6 +97,61 @@ add_executable(owned_cpu_state ../../tests/owned_cpu/test_state.c)
 target_link_libraries(owned_cpu_state PRIVATE owned_cpu owned_cpu_unity)
 target_compile_definitions(owned_cpu_state PRIVATE OWNED_CPU_TEST_HOOKS=1)
 
+add_executable(owned_cpu_families ../../tests/owned_cpu/test_families.c)
+target_link_libraries(owned_cpu_families PRIVATE owned_cpu owned_cpu_unity)
+target_compile_definitions(owned_cpu_families PRIVATE OWNED_CPU_TEST_HOOKS=1
+  OWNED_CPU_SOURCE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/cpu.c")
+
+# Test-only SingleStepTests comparison runner. It links only the owned-CPU test
+# library and Unity; no fixture byte or comparison object enters the runtime.
+add_executable(owned_cpu_singlestep ../../tests/owned_cpu/singlestep_runner.c)
+target_link_libraries(owned_cpu_singlestep PRIVATE owned_cpu owned_cpu_unity)
+target_compile_definitions(owned_cpu_singlestep PRIVATE OWNED_CPU_TEST_HOOKS=1)
+
+# Test-only Musashi differential. It compiles its own copies of the owned CPU,
+# the Musashi adapter and the pinned Musashi core, and deliberately does not
+# inherit OWNED_CPU_SANITIZER_FLAGS or any preset sanitizer flag. No Musashi
+# object, symbol or header enters the owned runtime, the installed SDK or a
+# release artifact.
+#
+# The experimental Musashi tree is intentionally absent from the release source
+# archive (the candidate was not admitted), so guard the target on its exact
+# sources. A shipped archive must still configure with this experiment ON; the
+# full checkout keeps the target and its inventory/differential gates because
+# third_party/musashi is present there.
+set(OWNED_CPU_MUSASHI_ROOT "${PROJECT_SOURCE_DIR}/third_party/musashi")
+if(EXISTS "${OWNED_CPU_MUSASHI_ROOT}/m68kcpu.c"
+   AND EXISTS "${OWNED_CPU_MUSASHI_ROOT}/m68kops.c")
+  set(OWNED_CPU_MUSASHI_DIFFERENTIAL_AVAILABLE ON)
+else()
+  set(OWNED_CPU_MUSASHI_DIFFERENTIAL_AVAILABLE OFF)
+  message(STATUS
+    "owned CPU: Musashi differential disabled (third_party/musashi is not present)")
+endif()
+
+if(OWNED_CPU_MUSASHI_DIFFERENTIAL_AVAILABLE)
+  add_executable(owned_cpu_musashi_differential
+    ../../tests/owned_cpu/musashi_differential.c
+    cpu.c
+    ../cpu/cpu_adapter.c
+    ../../third_party/musashi/m68kcpu.c
+    ../../third_party/musashi/m68kops.c)
+  target_include_directories(owned_cpu_musashi_differential PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../cpu
+    ${PROJECT_SOURCE_DIR}/third_party/musashi)
+  target_compile_definitions(owned_cpu_musashi_differential PRIVATE
+    OWNED_CPU_TEST_HOOKS=1)
+  set_target_properties(owned_cpu_musashi_differential PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO)
+  target_compile_options(owned_cpu_musashi_differential PRIVATE
+    ${OWNED_CPU_OPTIMIZATION_FLAGS})
+  set_source_files_properties(../../tests/owned_cpu/musashi_differential.c
+    PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror")
+endif()
+
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME owned_cpu_negative
   COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/owned_cpu/negative.py
@@ -107,7 +162,7 @@ add_test(NAME owned_cpu_isolation_negative
 
 set(OWNED_CPU_TARGETS owned_cpu owned_cpu_unity owned_cpu_diagnostic
     owned_cpu_semantics owned_cpu_timing owned_cpu_isolation owned_cpu_cold
-    owned_cpu_faults owned_cpu_state)
+    owned_cpu_faults owned_cpu_state owned_cpu_families owned_cpu_singlestep)
 foreach(target IN LISTS OWNED_CPU_TARGETS)
   set_target_properties(${target} PROPERTIES
     C_STANDARD 17
@@ -118,7 +173,8 @@ foreach(target IN LISTS OWNED_CPU_TARGETS)
 endforeach()
 
 foreach(target owned_cpu_diagnostic owned_cpu_semantics owned_cpu_timing
-               owned_cpu_isolation owned_cpu_cold owned_cpu_faults owned_cpu_state)
+               owned_cpu_isolation owned_cpu_cold owned_cpu_faults owned_cpu_state
+               owned_cpu_families owned_cpu_singlestep)
   target_link_options(${target} PRIVATE ${OWNED_CPU_SANITIZER_FLAGS})
 endforeach()
 
@@ -464,6 +520,132 @@ add_test(NAME owned_cpu_state COMMAND owned_cpu_state)
 set_tests_properties(owned_cpu_state PROPERTIES
   LABELS "owned-cpu;owned-state"
   TIMEOUT 30)
+add_test(NAME owned_cpu_families COMMAND owned_cpu_families)
+set_tests_properties(owned_cpu_families PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 120)
+add_test(NAME owned_cpu_family_move_pc_indexed
+  COMMAND owned_cpu_families --family-move-pc-indexed)
+set_tests_properties(owned_cpu_family_move_pc_indexed PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 120)
+add_test(NAME owned_cpu_family_test_byte
+  COMMAND owned_cpu_families --family-test-byte)
+set_tests_properties(owned_cpu_family_test_byte PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 120)
+add_test(NAME owned_cpu_family_clear_byte
+  COMMAND owned_cpu_families --family-clear-byte)
+set_tests_properties(owned_cpu_family_clear_byte PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 120)
+add_test(NAME owned_cpu_family_bit_static
+  COMMAND owned_cpu_families --family-bit-static)
+set_tests_properties(owned_cpu_family_bit_static PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 120)
+add_test(NAME owned_cpu_family_move_word_an_memory
+  COMMAND owned_cpu_families --family-move-word-an-memory)
+set_tests_properties(owned_cpu_family_move_word_an_memory PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 120)
+add_test(NAME owned_cpu_family_negative
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/owned_cpu/negative_families.py
+          $<TARGET_FILE:owned_cpu_families>)
+set_tests_properties(owned_cpu_family_negative PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic-control"
+  TIMEOUT 60)
+add_test(NAME owned_cpu_family_matrix
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/family_matrix.py
+          check --build-dir ${CMAKE_BINARY_DIR}
+          --baseline ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/opcode-classification-v1.txt)
+set_tests_properties(owned_cpu_family_matrix PROPERTIES
+  LABELS "owned-cpu"
+  TIMEOUT 120)
+add_test(NAME owned_cpu_family_docs
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/owned_cpu/test_families.py
+          --families $<TARGET_FILE:owned_cpu_families>
+          --build-dir ${CMAKE_BINARY_DIR}
+          --baseline ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/opcode-classification-v1.txt
+          --oracle ${PROJECT_SOURCE_DIR}/tests/owned_cpu/ORACLE.md
+          --source ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/cpu.c)
+set_tests_properties(owned_cpu_family_docs PROPERTIES
+  LABELS "owned-cpu"
+  TIMEOUT 180)
+add_test(NAME owned_cpu_timing_citations
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/timing_citations.py
+          check
+          --oracle ${PROJECT_SOURCE_DIR}/tests/owned_cpu/ORACLE.md
+          --subset ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/SUBSET.md
+          --exclusions ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/timing-citation-exclusions.json)
+set_tests_properties(owned_cpu_timing_citations PROPERTIES
+  LABELS "owned-cpu;owned-evidence"
+  TIMEOUT 60)
+add_test(NAME owned_cpu_timing_citations_controls
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/timing_citations.py
+          --self-test)
+set_tests_properties(owned_cpu_timing_citations_controls PROPERTIES
+  LABELS "owned-cpu;owned-evidence-control"
+  TIMEOUT 120)
+add_test(NAME owned_cpu_preservation_gate
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/preservation_gate.py
+          check
+          --build-dir ${CMAKE_BINARY_DIR}
+          --receipt ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/preservation-gate-26.json
+          --subset ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/SUBSET.md
+          --oracle ${PROJECT_SOURCE_DIR}/tests/owned_cpu/ORACLE.md
+          --baseline ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/opcode-classification-v1.txt
+          --delta ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/opcode-classification-delta-25-02.txt
+          --delta ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/opcode-classification-delta-25-03.txt
+          --delta ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/opcode-classification-delta-25-04.txt
+          --delta ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/opcode-classification-delta-25-05.txt
+          --delta ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/opcode-classification-delta-25-06.txt
+          --delta ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/opcode-classification-delta-25-09.txt)
+set_tests_properties(owned_cpu_preservation_gate PROPERTIES
+  LABELS "owned-cpu;owned-evidence"
+  TIMEOUT 120)
+add_test(NAME owned_cpu_preservation_gate_controls
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/preservation_gate.py
+          --self-test)
+set_tests_properties(owned_cpu_preservation_gate_controls PROPERTIES
+  LABELS "owned-cpu;owned-evidence-control"
+  TIMEOUT 180)
+add_test(NAME owned_cpu_ordering_matrix
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/ordering_matrix.py
+          check
+          --matrix ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/ordering-matrix-26.json
+          --build-dir ${CMAKE_BINARY_DIR}
+          --oracle ${PROJECT_SOURCE_DIR}/tests/owned_cpu/ORACLE.md
+          --subset ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/SUBSET.md)
+# The tool allows 180 seconds per owning executable and runs up to three of
+# them, so the case budget must exceed that worst case instead of pre-empting
+# the tool's own named timeout finding.
+set_tests_properties(owned_cpu_ordering_matrix PROPERTIES
+  LABELS "owned-cpu;owned-evidence"
+  TIMEOUT 720)
+add_test(NAME owned_cpu_ordering_matrix_controls
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/ordering_matrix.py
+          --self-test)
+set_tests_properties(owned_cpu_ordering_matrix_controls PROPERTIES
+  LABELS "owned-cpu;owned-evidence-control"
+  TIMEOUT 120)
+add_test(NAME owned_cpu_state_gate
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/state_gate.py
+          check
+          --build-dir ${CMAKE_BINARY_DIR}
+          --receipt ${PROJECT_SOURCE_DIR}/experiments/owned_cpu/state-continuity-26.json)
+# The check re-runs all 22 bound suites in a discarded JUnit report, so the
+# case budget must cover the whole named-suite run with headroom for a slow
+# runner rather than only the receipt comparison.
+set_tests_properties(owned_cpu_state_gate PROPERTIES
+  LABELS "owned-cpu;owned-evidence"
+  TIMEOUT 900)
+add_test(NAME owned_cpu_state_gate_controls
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/state_gate.py
+          --self-test)
+set_tests_properties(owned_cpu_state_gate_controls PROPERTIES
+  LABELS "owned-cpu;owned-evidence-control"
+  TIMEOUT 120)
 add_test(NAME owned_cpu_inventory
   COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/owned_cpu/test_inventory.py)
 set_tests_properties(owned_cpu_inventory PROPERTIES
@@ -475,3 +657,51 @@ add_test(NAME owned_cpu_inventory_check
 set_tests_properties(owned_cpu_inventory_check PROPERTIES
   LABELS "owned-cpu;owned-safety"
   TIMEOUT 30)
+add_test(NAME owned_cpu_singlestep
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/owned_cpu/singlestep.py
+          --runner $<TARGET_FILE:owned_cpu_singlestep>
+          --fixture-dir ${PROJECT_SOURCE_DIR}/third_party/singlestep-m68000/v1
+          --exclusions ${PROJECT_SOURCE_DIR}/tests/owned_cpu/singlestep_exclusions.json)
+set_tests_properties(owned_cpu_singlestep PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 180)
+add_test(NAME owned_cpu_singlestep_controls
+  COMMAND ${CMAKE_COMMAND} -E env
+          OWNED_CPU_SINGLESTEP_RUNNER=$<TARGET_FILE:owned_cpu_singlestep>
+          ${Python3_EXECUTABLE} -m unittest tests.owned_cpu.test_singlestep -v)
+set_tests_properties(owned_cpu_singlestep_controls PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic-control"
+  WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+  TIMEOUT 180)
+if(OWNED_CPU_MUSASHI_DIFFERENTIAL_AVAILABLE)
+  add_test(NAME owned_cpu_musashi_differential
+    COMMAND owned_cpu_musashi_differential
+            --exclusions
+            ${PROJECT_SOURCE_DIR}/tests/owned_cpu/musashi_differential_exclusions.json)
+  set_tests_properties(owned_cpu_musashi_differential PROPERTIES
+    LABELS "owned-cpu;owned-diagnostic"
+    TIMEOUT 120)
+  add_test(NAME owned_cpu_musashi_differential_controls
+    COMMAND ${CMAKE_COMMAND} -E env
+            OWNED_CPU_MUSASHI_DIFFERENTIAL=$<TARGET_FILE:owned_cpu_musashi_differential>
+            ${Python3_EXECUTABLE} -m unittest tests.owned_cpu.test_differential -v)
+  set_tests_properties(owned_cpu_musashi_differential_controls PROPERTIES
+    LABELS "owned-cpu;owned-diagnostic-control"
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+    TIMEOUT 180)
+  add_test(NAME owned_cpu_differential_audit
+    COMMAND ${Python3_EXECUTABLE}
+            ${PROJECT_SOURCE_DIR}/tools/owned_cpu/differential_audit.py
+            --build-dir ${CMAKE_BINARY_DIR} --nm "${CMAKE_NM}")
+  set_tests_properties(owned_cpu_differential_audit PROPERTIES
+    LABELS "owned-cpu;owned-diagnostic"
+    TIMEOUT 120
+    SKIP_RETURN_CODE 77)
+endif()
+add_test(NAME owned_cpu_differential_audit_controls
+  COMMAND ${Python3_EXECUTABLE}
+          ${PROJECT_SOURCE_DIR}/tools/owned_cpu/differential_audit.py
+          --self-test)
+set_tests_properties(owned_cpu_differential_audit_controls PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic-control"
+  TIMEOUT 120)

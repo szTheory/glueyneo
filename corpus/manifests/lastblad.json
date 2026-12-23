@@ -1,135 +1,222 @@
 {
   "bios_ref": "europe-mvs-v2",
+  "board_roles": [],
   "display_name": "The Last Blade",
+  "fills": [],
   "kind": "set",
   "members": [
     {
       "crc32": "e123a5a3",
-      "destination": 0,
       "name": "234-p1.p1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 1048576,
+          "source_offset": 0,
+          "transform": "word_swap"
+        }
+      ],
       "role": "program",
       "sha1": "a3ddabc00feeb54272b145246612ad4632b0e413",
-      "size": 1048576,
-      "transform": "word_swap"
+      "size": 1048576
     },
     {
       "crc32": "0fdc289e",
-      "destination": 1048576,
       "name": "234-p2.sp2",
+      "placements": [
+        {
+          "destination": 1048576,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "word_swap"
+        }
+      ],
       "role": "program",
       "sha1": "1ff31c0b0f4f9ddbedaf4bcf927faaae81892ec7",
-      "size": 4194304,
-      "transform": "word_swap"
+      "size": 4194304
     },
     {
       "crc32": "95561412",
-      "destination": 0,
       "name": "234-s1.s1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 131072,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
       "role": "fixed",
       "sha1": "995de272f572fd08d909d3d0af4251b9957b3640",
-      "size": 131072,
-      "transform": "copy"
+      "size": 131072
     },
     {
       "crc32": "087628ea",
-      "destination": 0,
       "name": "234-m1.m1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 131072,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
       "role": "audio_program",
       "sha1": "48dcf739bb16699af4ab8ed632b7dcb25e470e06",
-      "size": 131072,
-      "transform": "copy"
+      "size": 131072
     },
     {
       "crc32": "ed66b76f",
-      "destination": 0,
       "name": "234-v1.v1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
       "role": "samples",
       "sha1": "8a05ff06d9b6f01c6c16b3026282eaabb0e25b44",
-      "size": 4194304,
-      "transform": "copy"
+      "size": 4194304
     },
     {
       "crc32": "a0e7f6e2",
-      "destination": 4194304,
       "name": "234-v2.v2",
+      "placements": [
+        {
+          "destination": 4194304,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
       "role": "samples",
       "sha1": "753ff74fa9294f695aae511ae01ead119b114a57",
-      "size": 4194304,
-      "transform": "copy"
+      "size": 4194304
     },
     {
       "crc32": "a506e1e2",
-      "destination": 8388608,
       "name": "234-v3.v3",
+      "placements": [
+        {
+          "destination": 8388608,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
       "role": "samples",
       "sha1": "b3e04ba1a5cb50b77c6fbe9fe353b9b64b6f3f74",
-      "size": 4194304,
-      "transform": "copy"
+      "size": 4194304
     },
     {
       "crc32": "0e34157f",
-      "destination": 12582912,
       "name": "234-v4.v4",
+      "placements": [
+        {
+          "destination": 12582912,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "copy"
+        }
+      ],
       "role": "samples",
       "sha1": "20a1f4833e5e29ba0073c1712d7a17ab7a2a035c",
-      "size": 4194304,
-      "transform": "copy"
+      "size": 4194304
     },
     {
       "crc32": "9f7e2bd3",
-      "destination": 0,
       "name": "234-c1.c1",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
       "role": "sprites",
       "sha1": "2828aca0c0f5802110f10453c1cf640f69736554",
-      "size": 8388608,
-      "transform": "even"
+      "size": 8388608
     },
     {
       "crc32": "80623d3c",
-      "destination": 0,
       "name": "234-c2.c2",
+      "placements": [
+        {
+          "destination": 0,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
       "role": "sprites",
       "sha1": "ad460615115ec8fb25206f012da59ecfc8059b64",
-      "size": 8388608,
-      "transform": "odd"
+      "size": 8388608
     },
     {
       "crc32": "91ab1a30",
-      "destination": 16777216,
       "name": "234-c3.c3",
+      "placements": [
+        {
+          "destination": 16777216,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
       "role": "sprites",
       "sha1": "e3cf9133784bef2c8f1bfe45f277ccf82cc6f6a1",
-      "size": 8388608,
-      "transform": "even"
+      "size": 8388608
     },
     {
       "crc32": "3d60b037",
-      "destination": 16777216,
       "name": "234-c4.c4",
+      "placements": [
+        {
+          "destination": 16777216,
+          "size": 8388608,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
       "role": "sprites",
       "sha1": "78a50233bcd19e92c7b6f7ee1a53417d9db21f6a",
-      "size": 8388608,
-      "transform": "odd"
+      "size": 8388608
     },
     {
       "crc32": "1ba80cee",
-      "destination": 33554432,
       "name": "234-c5.c5",
+      "placements": [
+        {
+          "destination": 33554432,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "even"
+        }
+      ],
       "role": "sprites",
       "sha1": "0c59057183b5279b747e73213b4cd3c6d7ad9eb1",
-      "size": 4194304,
-      "transform": "even"
+      "size": 4194304
     },
     {
       "crc32": "beafd091",
-      "destination": 33554432,
       "name": "234-c6.c6",
+      "placements": [
+        {
+          "destination": 33554432,
+          "size": 4194304,
+          "source_offset": 0,
+          "transform": "odd"
+        }
+      ],
       "role": "sprites",
       "sha1": "55df9cc128eb0f00856de3996c946e3efe8f09a5",
-      "size": 4194304,
-      "transform": "odd"
+      "size": 4194304
     }
   ],
+  "optional_members": [],
   "profile": "generic",
   "provenance": {
     "declaration": "lastblad",
@@ -176,7 +263,8 @@
       "size": 131072
     }
   ],
-  "schema": "mvs-set-manifest/v1",
-  "schema_version": 1,
-  "set_id": "lastblad"
+  "schema": "mvs-set-manifest/v3",
+  "schema_version": 3,
+  "set_id": "lastblad",
+  "transforms": []
 }
