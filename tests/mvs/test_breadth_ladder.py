@@ -409,6 +409,29 @@ class TrackedBreadthTests(unittest.TestCase):
         with self.assertRaises(breadth.BreadthError):
             breadth.validate_breadth(tampered)
 
+    def test_the_tracked_record_reconciles_with_aggregate_and_baseline(
+            self) -> None:
+        aggregate = json.loads(
+            (ROOT / "corpus/coverage/corpus-28-aggregate.json")
+            .read_text(encoding="utf-8"))
+        baseline = json.loads(
+            (ROOT / "corpus/baseline/corpus-28.json")
+            .read_text(encoding="utf-8"))
+        rungs = self.artifact["rungs"]
+        for label, other in (("aggregate", aggregate), ("baseline", baseline)):
+            with self.subTest(source=label):
+                for key in ("inventory_id", "catalog_sha256", "source_revision",
+                            "plan_sha256", "denominator", "covered"):
+                    self.assertEqual(self.artifact[key], other[key])
+                self.assertEqual(
+                    rungs[0]["observed"],
+                    other["covered"] - other["counts"]["media_rejected"])
+                self.assertEqual(rungs[4]["observed"],
+                                 other["by_classification"].get("pass", 0))
+                self.assertEqual(
+                    [row["set_id"] for row in rungs[4]["public_titles"]],
+                    [row["set_id"] for row in other["public_titles"]])
+
     def test_the_coverage_readme_states_the_ladder(self) -> None:
         text = (ROOT / "corpus/coverage/README.md").read_text(encoding="utf-8")
         normalized = " ".join(text.split())
