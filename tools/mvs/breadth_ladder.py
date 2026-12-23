@@ -331,7 +331,7 @@ def build_breadth(inventory: dict[str, Any],
         "rungs": rungs,
         "deferred_classes": [dict(entry) for entry in DEFERRED_CLASSES],
     }
-    validate_breadth(artifact)
+    validate_breadth(artifact, inventory)
     return artifact
 
 
@@ -365,13 +365,20 @@ def _walk_digests(value: Any, location: str = "breadth", *,
             _walk_digests(item, f"{location}.{key}", top_key=key)
 
 
-def validate_breadth(artifact: dict[str, Any]) -> None:
+def validate_breadth(artifact: dict[str, Any],
+                     inventory: dict[str, Any] | None = None) -> None:
     """Strictly validate the path-free, identity-bound breadth record.
 
     ``run_id`` is re-derived from the inventory and catalog identities. The
     ``plan_sha256`` cannot be re-derived here because the per-title plan
     digests are not projected into the record; it is bound only by the
     builder that computes it from the validated plans.
+
+    When ``inventory`` is supplied it must bind the record's ``inventory_id``,
+    and the first rung's public rows must equal exactly the inventory's
+    declared public set. Later rungs are already bound to the previous rung's
+    observed set; this closes the first rung, which otherwise accepts any
+    allow-listed id.
     """
     _require(isinstance(artifact, dict), "breadth must be an object")
     _require(set(artifact) == BREADTH_KEYS, "breadth fields differ")
@@ -397,6 +404,15 @@ def validate_breadth(artifact: dict[str, Any]) -> None:
              "a breadth record requires a full run")
     _require(covered == denominator,
              "a breadth record requires a full run")
+
+    expected_public: list[str] | None = None
+    if inventory is not None:
+        corpus_run.validate_inventory(inventory)
+        _require(inventory["inventory_id"] == artifact["inventory_id"],
+                 "the supplied inventory does not bind the breadth record")
+        expected_public = sorted({title["public_set_id"]
+                                  for title in inventory["titles"]
+                                  if title["public_set_id"] is not None})
 
     rungs = artifact["rungs"]
     _require(isinstance(rungs, list) and len(rungs) == len(RUNGS),
@@ -441,7 +457,11 @@ def validate_breadth(artifact: dict[str, Any]) -> None:
                  f"rung {name} public not_observed rows contradict its counts")
         _require(public_unknown <= rung["unknown"],
                  f"rung {name} public unknown rows contradict its counts")
-        if index > 0:
+        if index == 0:
+            if expected_public is not None:
+                _require(set_ids == expected_public,
+                         f"rung {name} public rows escape the declared inventory")
+        else:
             _require(set_ids == previous_public_observed,
                      f"rung {name} public rows escape the observed chain")
         _require(rung["anonymous_observed"] == rung["observed"] - public_observed,

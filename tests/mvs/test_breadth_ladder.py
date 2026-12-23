@@ -300,7 +300,7 @@ class TrackedBreadthTests(unittest.TestCase):
     def setUp(self) -> None:
         self.artifact = json.loads(self.BREADTH.read_text(encoding="utf-8"))
         self.inventory = corpus.load_inventory(self.INVENTORY)
-        breadth.validate_breadth(self.artifact)
+        breadth.validate_breadth(self.artifact, self.inventory)
 
     def test_the_tracked_record_binds_the_tracked_inventory(self) -> None:
         self.assertEqual(self.artifact["inventory_id"],
@@ -386,6 +386,18 @@ class TrackedBreadthTests(unittest.TestCase):
         rung["anonymous_observed"] += 1
         with self.assertRaises(breadth.BreadthError):
             breadth.validate_breadth(tampered)
+
+    def test_a_fake_public_row_at_the_first_rung_is_rejected(self) -> None:
+        # lastbld2 is allow-listed but absent from this corpus. A not_observed
+        # row at the first rung stays within the row bound and the rung's
+        # counts, so only the inventory binding rejects it.
+        tampered = copy.deepcopy(self.artifact)
+        rung = tampered["rungs"][0]
+        rung["public_titles"].append(
+            {"set_id": "lastbld2", "state": breadth.NOT_OBSERVED})
+        rung["public_titles"].sort(key=lambda row: row["set_id"])
+        with self.assertRaises(breadth.BreadthError):
+            breadth.validate_breadth(tampered, self.inventory)
 
     def test_a_denominator_smaller_than_the_public_rows_is_rejected(self) -> None:
         tampered = copy.deepcopy(self.artifact)
