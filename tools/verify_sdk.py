@@ -35,6 +35,12 @@ MAX_WORKERS = 2
 # cases delayed its first output and exceeded the limit on the measured host.
 SAVE_CTEST_WORKERS = 1
 CHILD_TIMEOUT_SECONDS = 600
+# mvs_import_fuzz_corpus declares a 900-second CTest allowance in CMakeLists.txt
+# for every build. A wrapper bound at or below that allowance kills ctest before
+# it can report which test failed, so every wrapper that covers the corpus
+# outlives the declared CTest bound by this margin.
+CORPUS_CTEST_TIMEOUT_SECONDS = 900
+CORPUS_WRAPPER_TIMEOUT_SECONDS = CORPUS_CTEST_TIMEOUT_SECONDS + 60
 # The ci-policy controls run the full public-content suite through the
 # producer handoff (37 cases; measured ~45-105s locally depending on git
 # object cache warmth). Keep a measured bound above the cold cost.
@@ -2129,10 +2135,10 @@ def validate_save_ctest_output(
 def run_existing_ctest(label: str, lane: str, *,
                        exclude: frozenset[str] = frozenset()) -> tuple[int, str]:
     # The hosted macOS mvs lane has a known slow mvs_import_fuzz_corpus run.
-    # Give that lane a bounded 900-second allowance while every individual
-    # CTest timeout (including the corpus's 180-second normal bound) stays
-    # unchanged. Other lanes keep the 600-second bound.
-    lane_timeout = 900 if lane == "mvs" else 600
+    # That lane wraps the corpus, so its bound outlives the corpus's declared
+    # CTest allowance; every individual CTest timeout stays unchanged. Other
+    # lanes do not select the corpus and keep the 600-second bound.
+    lane_timeout = CORPUS_WRAPPER_TIMEOUT_SECONDS if lane == "mvs" else 600
     arguments = ["ctest", "--preset", "sdk-debug", "--verbose", "--output-on-failure",
                  "--no-tests=error", "--parallel", str(MAX_WORKERS), "-L", label]
     if lane == "libfuturo":
@@ -3208,12 +3214,11 @@ def suite_matrix() -> dict[str, Any]:
 
 
 def collect_audio_call_lane(preset: str) -> dict[str, Any]:
-    # The sanitizer build of mvs_import_fuzz_corpus has a documented 900-second
-    # CTest allowance for the same corpus; the wrapper outlives that bound by 60
-    # seconds so a timeout still yields the bounded CTest diagnostic. The normal
-    # debug corpus keeps its unchanged 300-second CTest bound inside the
-    # 300-second wrapper.
-    timeout = 960 if preset == "sdk-asan-ubsan" else 300
+    # mvs_import_fuzz_corpus carries the same documented CTest allowance in the
+    # Debug and sanitizer builds. The wrapper outlives that allowance so a
+    # timeout still yields the bounded CTest diagnostic; a wrapper bound below
+    # the CTest bound kills ctest first and reports an unbound failure instead.
+    timeout = CORPUS_WRAPPER_TIMEOUT_SECONDS
     result = run(["ctest", "--preset", preset, "--verbose", "--output-on-failure", "--no-tests=error",
                   "-R", "^(mvs_audio_call_corpus|mvs_import_fuzz_corpus)$"], timeout=timeout)
     expected = {"mvs_audio_call_corpus", "mvs_import_fuzz_corpus"}
