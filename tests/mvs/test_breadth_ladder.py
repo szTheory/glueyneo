@@ -207,18 +207,17 @@ class ProjectionTests(unittest.TestCase):
         with self.assertRaises(breadth.BreadthError):
             breadth.build_breadth(inventory, records)
 
-    def test_a_non_public_set_id_contributes_only_anonymously(self) -> None:
+    def test_a_record_public_id_must_match_the_frozen_inventory(self) -> None:
+        # The inventory says t-0001 is anonymous; a record that claims a public
+        # id must be rejected rather than projected past the privacy boundary.
         plan = _active_plan()
         inventory = _inventory([("t-0001", None), ("t-0002", None)])
         records = {
-            "t-0001": _record("t-0001", "private_set", plan, frames_completed=600),
+            "t-0001": _record("t-0001", "mslugx", plan, frames_completed=600),
             "t-0002": _record("t-0002", None, plan, frames_completed=600),
         }
-        artifact = breadth.build_breadth(inventory, records)
-        data = runner.canonical_json_bytes(artifact)
-        self.assertNotIn(b"private_set", data)
-        self.assertEqual(artifact["rungs"][0]["public_titles"], [])
-        self.assertEqual(artifact["rungs"][0]["anonymous_observed"], 2)
+        with self.assertRaises(breadth.BreadthError):
+            breadth.build_breadth(inventory, records)
 
     def test_an_eligible_public_title_appears_when_not_observed(self) -> None:
         plan = _active_plan()

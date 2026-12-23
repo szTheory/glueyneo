@@ -255,6 +255,8 @@ def build_breadth(inventory: dict[str, Any],
              "a breadth record requires a full run")
     _require(set(records) == {title["opaque_id"] for title in inventory["titles"]},
              "a breadth record requires every indexed title")
+    titles_by_opaque = {title["opaque_id"]: title
+                        for title in inventory["titles"]}
 
     ordered: list[dict[str, Any]] = []
     identities: dict[str, Any] | None = None
@@ -288,8 +290,11 @@ def build_breadth(inventory: dict[str, Any],
         unknown = sum(1 for _, state in states if state == UNKNOWN)
         public_titles = []
         for record, state in states:
-            public = record["public_set_id"]
-            if isinstance(public, str) and public in corpus_run.PUBLIC_SET_IDS:
+            public = titles_by_opaque[record["opaque_id"]]["public_set_id"]
+            _require(record["public_set_id"] == public,
+                     f"the record for {record['opaque_id']!r} disagrees "
+                     "with the frozen inventory")
+            if public is not None:
                 public_titles.append({"set_id": public, "state": state})
         public_titles.sort(key=lambda row: row["set_id"])
         public_observed = sum(1 for row in public_titles
