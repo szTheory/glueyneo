@@ -51,7 +51,10 @@ jobs:
     needs: classify
     if: needs.classify.outputs.matrix == 'true'
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
+    # The fuzz lane owns mvs_import_fuzz_corpus, which carries a 2700-second
+    # CTest allowance. Leave room for the build, the hostile lane and the
+    # frontend suite that share the job.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: 4
