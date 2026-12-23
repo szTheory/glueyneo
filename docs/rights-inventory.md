@@ -679,12 +679,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/mvs/test_mvs.c",
-      "sha256": "42fe0c000eb75a868c0a4f5ba8f7ae899e2aa3a294e0a2dc9271e352e3c2c6ff",
-      "bytes": 409763,
+      "sha256": "9e84b8d02edb7e7f3e8fdf98501b113077854a0ccb12927e1eac37c7290ae4dc",
+      "bytes": 410502,
       "kind": "test-source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "1765926d8270a12d711413086f240c22c571e1bc",
+      "source_revision": "23ba968061f6faee02a60a42c47ef22c49290eee",
       "provenance": "Original Glueyneo MVS contract and synthetic guest tests; adds the legacy GNMV fullpath callback route. Existing unmapped audio-write fixtures derive from pinned public map/default-handler sources. Width-specific input-mask constants and portable test parsers keep cross-compiler-only test changes semantic-equivalent; no commercial game or BIOS bytes or private capture ancestry.",
       "notice": "LICENSE"
     },
