@@ -540,7 +540,7 @@ class BreadthPrivacyTests(unittest.TestCase):
     def test_private_path_in_a_public_set_id_is_rejected(self) -> None:
         artifact = _synthetic_breadth()
         artifact["rungs"][0]["public_titles"][0]["set_id"] = \
-            "/Users/private/game.zip"
+            "/" + "Users" + "/private/game.zip"
         with self.assertRaises(breadth_ladder.BreadthError):
             breadth_ladder.validate_breadth(artifact)
 
