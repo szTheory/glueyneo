@@ -272,7 +272,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/state-continuity-26.json",
-      "sha256": "aeb2574348bdb8c059c2204a202e01a1be9e15f588e434359420c2b923924991",
+      "sha256": "1c59de50b17bef6214ba61f10292c0641359d70aa36261deb08ebb989006753a",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
