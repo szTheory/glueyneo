@@ -32,7 +32,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "CMakeLists.txt",
-      "sha256": "667e5b54e3f5d5f078af57a303951648e9266b3091527b5222ae614296ef0be8",
+      "sha256": "8ea203d42a2828b9a1b87c50826a4d0245059b8835f3976f6cc4c9e7336b6c58",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -272,7 +272,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/state-continuity-26.json",
-      "sha256": "2043c33a357a4c07044784faab2bb0b44a25c64a0a2c93879f561824ce5577ce",
+      "sha256": "aeb2574348bdb8c059c2204a202e01a1be9e15f588e434359420c2b923924991",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
