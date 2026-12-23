@@ -1852,12 +1852,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/mvs/test_corpus_run.py",
-      "sha256": "94472e2f1f5fee2df7442d9ab440c6b781f71fe699f778fe34788bcd270f292c",
-      "bytes": 39924,
+      "sha256": "0d969b2e17b4992a48eee64905145b74b88651626061f147d63f836c9091175f",
+      "bytes": 39934,
       "kind": "source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "0d7d4e10fee26ab86c64468d281883f1315b98f8",
+      "source_revision": "906a14a8927f6a60e2ca8cf588f58c173869ca24",
       "provenance": "original Glueyneo corpus orchestrator, partial-run, dedup, cleanup and privacy tests",
       "notice": "LICENSE"
     },
@@ -1874,12 +1874,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/mvs/test_breadth_ladder.py",
-      "sha256": "ad9736cdb530d7b31c6009e522b48377b6c768d30e8d698d668efe49bd1bbb27",
-      "bytes": 23115,
+      "sha256": "d0b2cd996e78c16bfd240f5ce458c371e8b21dc8b8de68706d257c6528c025d9",
+      "bytes": 23152,
       "kind": "source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "ae77547a3d1d4d38664668f15aab202ce730a68c",
+      "source_revision": "906a14a8927f6a60e2ca8cf588f58c173869ca24",
       "provenance": "original Glueyneo claims-ladder predicate, projection, privacy, tracked-artifact and report tests",
       "notice": "LICENSE"
     },
