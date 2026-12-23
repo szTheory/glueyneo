@@ -1874,12 +1874,12 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/mvs/test_breadth_ladder.py",
-      "sha256": "d0b2cd996e78c16bfd240f5ce458c371e8b21dc8b8de68706d257c6528c025d9",
-      "bytes": 23152,
+      "sha256": "473fb4a0446d95884dce1cd34e363cebb844921f5fa0ca84a00c0ff2c5dfee3f",
+      "bytes": 27229,
       "kind": "source",
       "license": "MIT",
       "rights": "affirmative",
-      "source_revision": "906a14a8927f6a60e2ca8cf588f58c173869ca24",
+      "source_revision": "4997ddaf14c00b0a36962486e1012552eb9d504a",
       "provenance": "original Glueyneo claims-ladder predicate, projection, privacy, tracked-artifact and report tests",
       "notice": "LICENSE"
     },
