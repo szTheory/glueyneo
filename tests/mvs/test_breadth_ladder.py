@@ -350,6 +350,46 @@ class TrackedBreadthTests(unittest.TestCase):
         with self.assertRaises(breadth.BreadthError):
             breadth.validate_breadth(tampered)
 
+    def test_a_public_title_outside_the_observed_chain_is_rejected(self) -> None:
+        # lastbld2 is a public set id that never appears in this corpus; adding
+        # it at the playable rung must not widen the ladder past the start rung.
+        tampered = copy.deepcopy(self.artifact)
+        rung = tampered["rungs"][4]
+        rung["public_titles"].append(
+            {"set_id": "lastbld2", "state": breadth.OBSERVED})
+        rung["public_titles"].sort(key=lambda row: row["set_id"])
+        rung["anonymous_observed"] -= 1
+        with self.assertRaises(breadth.BreadthError):
+            breadth.validate_breadth(tampered)
+
+    def test_a_public_row_state_contradicting_the_counts_is_rejected(self) -> None:
+        # The boots rung reports not_observed: 0; a public not_observed row is
+        # inconsistent even though the row set still matches the observed chain.
+        tampered = copy.deepcopy(self.artifact)
+        rung = tampered["rungs"][1]
+        self.assertEqual(rung["not_observed"], 0)
+        rung["public_titles"][0]["state"] = breadth.NOT_OBSERVED
+        rung["anonymous_observed"] += 1
+        with self.assertRaises(breadth.BreadthError):
+            breadth.validate_breadth(tampered)
+
+    def test_a_denominator_smaller_than_the_public_rows_is_rejected(self) -> None:
+        tampered = copy.deepcopy(self.artifact)
+        tampered["denominator"] = 1
+        tampered["covered"] = 1
+        rung = tampered["rungs"][0]
+        rung["denominator"] = 1
+        rung["observed"] = 1
+        rung["not_observed"] = 0
+        rung["unknown"] = 0
+        rung["anonymous_observed"] = 0
+        rung["public_titles"].append(
+            {"set_id": "lastbld2", "state": breadth.OBSERVED})
+        rung["public_titles"].sort(key=lambda row: row["set_id"])
+        self.assertEqual(len(rung["public_titles"]), 5)
+        with self.assertRaises(breadth.BreadthError):
+            breadth.validate_breadth(tampered)
+
     def test_the_coverage_readme_states_the_ladder(self) -> None:
         text = (ROOT / "corpus/coverage/README.md").read_text(encoding="utf-8")
         normalized = " ".join(text.split())

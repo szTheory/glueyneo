@@ -384,6 +384,7 @@ def validate_breadth(artifact: dict[str, Any]) -> None:
     _require(isinstance(rungs, list) and len(rungs) == len(RUNGS),
              "rungs must be the five fixed rungs")
     previous_observed: int | None = None
+    previous_public_observed: list[str] = []
     for index, name in enumerate(RUNGS):
         rung = rungs[index]
         _require(isinstance(rung, dict) and set(rung) == RUNG_KEYS,
@@ -412,10 +413,24 @@ def validate_breadth(artifact: dict[str, Any]) -> None:
             set_ids.append(row["set_id"])
         _require(set_ids == sorted(set(set_ids)),
                  f"rung {name} public rows must be sorted and unique")
+        _require(len(rows) <= rung["denominator"],
+                 f"rung {name} has more public rows than titles")
         public_observed = sum(1 for row in rows if row["state"] == OBSERVED)
+        public_not_observed = sum(1 for row in rows
+                                  if row["state"] == NOT_OBSERVED)
+        public_unknown = sum(1 for row in rows if row["state"] == UNKNOWN)
+        _require(public_not_observed <= rung["not_observed"],
+                 f"rung {name} public not_observed rows contradict its counts")
+        _require(public_unknown <= rung["unknown"],
+                 f"rung {name} public unknown rows contradict its counts")
+        if index > 0:
+            _require(set_ids == previous_public_observed,
+                     f"rung {name} public rows escape the observed chain")
         _require(rung["anonymous_observed"] == rung["observed"] - public_observed,
                  f"rung {name} anonymous_observed does not reconcile")
         previous_observed = rung["observed"]
+        previous_public_observed = [row["set_id"] for row in rows
+                                    if row["state"] == OBSERVED]
 
     deferred = artifact["deferred_classes"]
     _require(isinstance(deferred, list) and len(deferred) == len(DEFERRED_CLASSES),
