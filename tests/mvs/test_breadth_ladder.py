@@ -240,6 +240,21 @@ class ProjectionTests(unittest.TestCase):
         with self.assertRaises(breadth.BreadthError):
             breadth.build_breadth(inventory, {"t-0001": first, "t-0002": second})
 
+    def test_a_record_key_must_match_its_opaque_id(self) -> None:
+        # A key/opaque_id swap would otherwise project the receipt under the
+        # other title's public id instead of failing closed.
+        inventory, records = _fixture()
+        records["t-0001"]["opaque_id"] = "t-0002"
+        records["t-0002"]["opaque_id"] = "t-0001"
+        with self.assertRaises(breadth.BreadthError):
+            breadth.build_breadth(inventory, records)
+
+    def test_an_opaque_id_outside_the_inventory_raises_breadth_error(self) -> None:
+        inventory, records = _fixture()
+        records["t-0001"]["opaque_id"] = "t-9999"
+        with self.assertRaises(breadth.BreadthError):
+            breadth.build_breadth(inventory, records)
+
     def test_a_path_shaped_public_set_id_is_rejected(self) -> None:
         artifact = breadth.build_breadth(*_fixture())
         artifact["rungs"][0]["public_titles"][0]["set_id"] = \

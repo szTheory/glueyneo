@@ -258,10 +258,12 @@ def build_breadth(inventory: dict[str, Any],
     titles_by_opaque = {title["opaque_id"]: title
                         for title in inventory["titles"]}
 
-    ordered: list[dict[str, Any]] = []
+    ordered: list[tuple[str, dict[str, Any]]] = []
     identities: dict[str, Any] | None = None
     for opaque in sorted(records):
         record = records[opaque]
+        _require(record["opaque_id"] == opaque,
+                 f"the record key {opaque!r} disagrees with its opaque_id")
         plan = record["plan"]
         receipt = record["receipt"]
         try:
@@ -276,23 +278,24 @@ def build_breadth(inventory: dict[str, Any],
         elif receipt["identities"] != identities:
             raise BreadthError(
                 "every title must share one source/core/catalog identity")
-        ordered.append(record)
+        ordered.append((opaque, record))
     assert identities is not None
 
     rungs: list[dict[str, Any]] = []
     eligible = ordered
     denominator = inventory["denominator"]
     for name in RUNGS:
-        states = [(record, evaluate_rungs(record["receipt"], record["plan"])[name])
-                  for record in eligible]
-        observed = sum(1 for _, state in states if state == OBSERVED)
-        not_observed = sum(1 for _, state in states if state == NOT_OBSERVED)
-        unknown = sum(1 for _, state in states if state == UNKNOWN)
+        states = [(opaque, record,
+                   evaluate_rungs(record["receipt"], record["plan"])[name])
+                  for opaque, record in eligible]
+        observed = sum(1 for _, _, state in states if state == OBSERVED)
+        not_observed = sum(1 for _, _, state in states if state == NOT_OBSERVED)
+        unknown = sum(1 for _, _, state in states if state == UNKNOWN)
         public_titles = []
-        for record, state in states:
-            public = titles_by_opaque[record["opaque_id"]]["public_set_id"]
+        for opaque, record, state in states:
+            public = titles_by_opaque[opaque]["public_set_id"]
             _require(record["public_set_id"] == public,
-                     f"the record for {record['opaque_id']!r} disagrees "
+                     f"the record for {opaque!r} disagrees "
                      "with the frozen inventory")
             if public is not None:
                 public_titles.append({"set_id": public, "state": state})
@@ -308,7 +311,8 @@ def build_breadth(inventory: dict[str, Any],
             "public_titles": public_titles,
             "anonymous_observed": observed - public_observed,
         })
-        eligible = [record for record, state in states if state == OBSERVED]
+        eligible = [(opaque, record) for opaque, record, state in states
+                    if state == OBSERVED]
         denominator = observed
 
     artifact = {
@@ -318,7 +322,7 @@ def build_breadth(inventory: dict[str, Any],
         "core_sha256": identities["core_sha256"],
         "catalog_sha256": identities["catalog_sha256"],
         "plan_sha256": corpus_run.plan_identity(
-            [record["plan_sha256"] for record in ordered]),
+            [record["plan_sha256"] for _, record in ordered]),
         "run_id": corpus_run.run_identity(inventory["inventory_id"],
                                           identities["catalog_sha256"]),
         "denominator": inventory["denominator"],
