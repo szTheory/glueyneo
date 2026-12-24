@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/szTheory/glueyneo/compare/v0.6.2...v0.7.0) (2026-12-24)
+
+
+### Features
+
+* add Star Catch and an original MVS firmware integration check ([#45](https://github.com/szTheory/glueyneo/issues/45)) ([216ceef](https://github.com/szTheory/glueyneo/commit/216ceef2a927bab0384f8b0a8eb3c507cf61a830))
+
 ## [0.6.2](https://github.com/szTheory/glueyneo/compare/v0.6.1...v0.6.2) (2026-12-24)
 
 
