@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.2](https://github.com/szTheory/glueyneo/compare/v0.6.1...v0.6.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **release:** give the published-release Windows verifier an MSVC environment ([efcc93d](https://github.com/szTheory/glueyneo/commit/efcc93d9102eedf5f9160c16758c4c9b31e3330d))
+
 ## [0.6.1](https://github.com/szTheory/glueyneo/compare/v0.6.0...v0.6.1) (2026-12-24)
 
 
