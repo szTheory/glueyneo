@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0](https://github.com/szTheory/glueyneo/compare/v0.5.0...v0.6.0) (2026-12-24)
+
+
+### Features
+
+* milestone v0.6 — breadth-first MVS coverage (phases 22-28) ([cd1441b](https://github.com/szTheory/glueyneo/commit/cd1441b1ab74a06a7eca2513ae55857694bfb770))
+
+
+### Bug Fixes
+
+* **22:** repair squash-merge outer rights-row provenance ([#35](https://github.com/szTheory/glueyneo/issues/35)) ([041d27c](https://github.com/szTheory/glueyneo/commit/041d27c336c00dac7e1baa5d86a358eb0e729bd6))
+* tolerate squash-absent rights rows at checked-head bytes ([#38](https://github.com/szTheory/glueyneo/issues/38)) ([c98d0e2](https://github.com/szTheory/glueyneo/commit/c98d0e264225db3bf2c9166734d8784d1f23a315))
+
 ## [0.5.0](https://github.com/szTheory/glueyneo/compare/v0.4.0...v0.5.0) (2026-12-19)
 
 
