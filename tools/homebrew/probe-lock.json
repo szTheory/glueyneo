@@ -1,0 +1,42 @@
+{
+  "tools": [
+    "cmake version 4.4.3",
+    "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "1.13.2"
+  ],
+  "sha256": "f7883378c899531dbff7a43bb1f05494009e55c1f78a7f8ae698c06745b39158",
+  "roles": {
+    "bios": {
+      "bytes": 524288,
+      "sha256": "da0fd973a722b0a90820da1c025d89a422c0e856409da75fe63eb2f266a2c170"
+    },
+    "program": {
+      "bytes": 4096,
+      "sha256": "559e689230a7b3fe08c416726c01255652bad9f31f2d85910175b59a529b14af"
+    },
+    "fixed": {
+      "bytes": 131072,
+      "sha256": "05e611104d791e1b3e8b7a609280be8707c0bbdaf617de9d55858e0a51e207c2"
+    },
+    "audio_program": {
+      "bytes": 131072,
+      "sha256": "fa43239bcee7b97ca62f007cc68487560a39e19f74f3dde7486db3f98df8e471"
+    },
+    "samples": {
+      "bytes": 256,
+      "sha256": "5341e6b2646979a70e57653007a1f310169421ec9bdd9f1a5648f75ade005af1"
+    },
+    "sprites": {
+      "bytes": 128,
+      "sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca"
+    },
+    "audio_bios": {
+      "bytes": 131072,
+      "sha256": "93289e9359d89f23230f8817d3c7b98ed3f1d343f6854ea8fc8260068a27307c"
+    },
+    "zoom": {
+      "bytes": 131072,
+      "sha256": "fa43239bcee7b97ca62f007cc68487560a39e19f74f3dde7486db3f98df8e471"
+    }
+  }
+}
