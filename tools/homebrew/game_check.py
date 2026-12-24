@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 
 sys.dont_write_bytecode = True
 from check import HERE, build, manifest, require, run
@@ -39,14 +40,14 @@ def observe(player, bundle, buttons):
     build_id = source.readline().decode().strip()
     frames = []
     for index, expected in enumerate(buttons):
-        number, mask, ticks, count, cost = source.readline().split()
+        number, mask, ticks, count, cost, elapsed = source.readline().split()
         require(int(number) == index and int(mask) == expected, "input mismatch")
         require(0 < int(count) <= 1624 and int(count) % 2 == 0, "invalid PCM count")
         image = source.read(FRAME_BYTES)
         pcm = source.read(int(count) * 2)
         require(len(image) == FRAME_BYTES and len(pcm) == int(count) * 2, "truncated output")
         samples = array("h", pcm)
-        frames.append((image, max(map(abs, samples)), int(ticks), float(cost)))
+        frames.append((image, max(map(abs, samples)), int(ticks), float(cost), pcm, float(elapsed)))
     require(not source.read(1), "unexpected output")
     return build_id, frames
 
@@ -64,9 +65,7 @@ def center(image, x, y):
 def check_game(player, bundle, record):
     # A release separates each action. Left and right are held across multiple
     # frames to distinguish edge-triggered movement from repeat.
-    win = script(190, {0: START, 1: LEFT, 2: LEFT, 3: LEFT,
-                       52: ACTION, 53: ACTION, 65: RIGHT, 112: ACTION,
-                       125: RIGHT, 172: ACTION, 186: START})
+    win = winning_inputs()
     loss = script(130, {0: START, 126: START})
     wrong = script(130, {0: START, 52: ACTION, 69: RIGHT, 112: ACTION})
     held = script(130, {0: START, 1: LEFT, 65: RIGHT})
@@ -96,8 +95,16 @@ def check_game(player, bundle, record):
         raise SystemExit("blank or muted control passed")
     record["scenarios"] = {name: {"frames": len(frames), "ticks": frames[-1][2],
                                  "video_sha256": stream_digest(frames, 0),
+                                 "pcm_sha256": stream_digest(frames, 4),
+                                 "inputs_sha256": hashlib.sha256(scenarios[name]).hexdigest(),
                                  "audible_frames": [i for i, frame in enumerate(frames) if frame[1] > 100]}
                            for name, frames in results.items()}
+
+
+def winning_inputs():
+    return script(190, {0: START, 1: LEFT, 2: LEFT, 3: LEFT,
+                        52: ACTION, 53: ACTION, 65: RIGHT, 112: ACTION,
+                        125: RIGHT, 172: ACTION, 186: START})
 
 
 def stream_digest(frames, field):
@@ -142,8 +149,17 @@ def check_results(results):
         require([glyph(tile(image, x + index, y)) for index in range(len(word))] ==
                 [LETTERS[key] for key in word], f"missing or illegible {word}")
     for name, frames in results.items():
-        require(all(frame[1] == 0 for i, frame in enumerate(frames) if i % 60 in range(7, 60)),
-                f"{name} tone leaked between events")
+        events = {"title": (), "win": (60, 120, 180), "boundary": (60, 120)}.get(name, (60, 120))
+        for index, frame in enumerate(frames):
+            offset = min((index - t for t in events if index >= t), default=99)
+            if name == "boundary" and index >= 122:
+                require(frame[1] == 0, "replay did not silence the result tone")
+            elif offset < 4 and not (name == "boundary" and index == 121):
+                samples = array("h", frame[4])
+                require(sum(abs(s) > 100 for s in samples) > len(samples) // 2,
+                        f"{name} missing effect at frame {index}")
+            elif offset > 4:
+                require(frame[1] == 0, f"{name} unexpected sound at frame {index}")
 
 
 def glyph(data):
@@ -164,11 +180,8 @@ LETTERS = {
 }
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--sdk", type=Path, required=True)
-    parser.add_argument("--output", type=Path)
-    args = parser.parse_args()
+@contextmanager
+def verified_game(args):
     lock = json.loads((HERE / "game-lock.json").read_text())
     tools = [shutil.which(name) for name in ("cmake", os.environ.get("CC", "cc"), "ninja")]
     require(all(tools), "CMake, C compiler and Ninja required")
@@ -176,8 +189,9 @@ def main():
             "tool versions differ from the lock")
     with tempfile.TemporaryDirectory(prefix="glueyneo-game-") as tmp:
         root = Path(tmp)
-        prefix = root / "installed"
-        run(tools[0], "--install", args.sdk.resolve(), "--prefix", prefix)
+        prefix = args.prefix.resolve() if args.prefix else root / "installed"
+        if args.sdk:
+            run(tools[0], "--install", args.sdk.resolve(), "--prefix", prefix)
         bundles = []
         for name in ("one", "two"):
             directory = root / name
@@ -192,6 +206,17 @@ def main():
                 record["roles"] == lock["roles"], "game identity mismatch")
         player = root / "one" / ("play" + suffix)
         check_game(player, bundle, record)
+        yield player, bundle, record
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--sdk", type=Path)
+    source.add_argument("--prefix", type=Path)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    with verified_game(args) as (_, bundle, record):
         if args.output:
             args.output.mkdir()
             (args.output / "star-catch.gnmv").write_bytes(bundle)

@@ -11,6 +11,19 @@
 #include <io.h>
 #endif
 
+/* The public macOS measurement uses the monotonic host clock. */
+#ifdef __APPLE__
+static double elapsed_seconds(void) {
+    return (double)clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1e9;
+}
+#else
+static double elapsed_seconds(void) {
+    struct timespec now;
+    if (timespec_get(&now, TIME_UTC) != TIME_UTC) return -1;
+    return (double)now.tv_sec + (double)now.tv_nsec / 1e9;
+}
+#endif
+
 enum { WIDTH = 320, HEIGHT = 224, STRIDE = 3 * WIDTH, SAMPLES = 1624, MAX_FRAMES = 1800 };
 
 /* The runner passes the verified bundle on stdin, followed by a bounded
@@ -35,9 +48,11 @@ static int run(lf_instance *instance, const uint8_t *bundle, size_t size) {
         memset(video, 0xa5, sizeof(video));
         memset(audio, 0xa5, sizeof(audio));
         if (gn_lf_set_input(instance, &input) != LF_OK) return 0;
+        const double begin = elapsed_seconds();
         const clock_t before = clock();
         lf_status status = gn_lf_advance(instance, &request, &result);
         const clock_t after = clock();
+        const double end = elapsed_seconds();
         if (status != LF_OK || result.stop_reason != LF_STOP_BUDGET_REACHED ||
             result.actual_units != 1 || result.sampled_buttons != input.buttons ||
             result.video_format != LF_VIDEO_RGB24 || !result.video_valid ||
@@ -49,15 +64,16 @@ static int run(lf_instance *instance, const uint8_t *bundle, size_t size) {
             !result.audio_produced_samples || result.audio_produced_samples > SAMPLES ||
             result.audio_produced_samples % 2 || !result.core_ticks_valid ||
             result.core_tick_time_unit != GN_LF_TIME_MVS_MASTER_TICK ||
-            result.cumulative_core_ticks <= ticks || before == (clock_t)-1 || after < before) {
+            result.cumulative_core_ticks <= ticks || before == (clock_t)-1 || after < before ||
+            begin < 0 || end < begin) {
             fprintf(stderr, "frame %u rejected, status %d, reason %d, ticks %" PRIu64 "\n",
                     frame, status, result.stop_reason, result.cumulative_core_ticks);
             return 0;
         }
         ticks = result.cumulative_core_ticks;
-        if (printf("%u %u %" PRIu64 " %zu %.9f\n", frame, result.sampled_buttons,
+        if (printf("%u %u %" PRIu64 " %zu %.9f %.9f\n", frame, result.sampled_buttons,
                    ticks, result.audio_produced_samples,
-                   (double)(after - before) / CLOCKS_PER_SEC) < 0 ||
+                   (double)(after - before) / CLOCKS_PER_SEC, end - begin) < 0 ||
             fwrite(video, 1, sizeof(video), stdout) != sizeof(video) ||
             fwrite(audio, sizeof(*audio), result.audio_produced_samples, stdout) !=
                 result.audio_produced_samples) return 0;
