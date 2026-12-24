@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 #include "glueyneo/glueyneo.h"
+#ifdef GN_HOMEBREW_GAME
+#include "game.h"
+#endif
 
 #include <stdint.h>
 #include <stdio.h>
@@ -11,7 +14,11 @@ enum {
     MARKER = 0x5a,
     SILENCE = 0x10,
     TONE = 0x11,
+#ifdef GN_HOMEBREW_GAME
+    PROGRAM_BYTES = 0x2000,
+#else
     PROGRAM_BYTES = 0x1000,
+#endif
     /* The renderer requires its full fixed layer even for generic media. */
     FIXED_BYTES = GN_MVS_FIXED_BYTES
 };
@@ -71,6 +78,7 @@ static void build_audio_firmware(uint8_t *bios) {
     memcpy(bios + 0x66, nmi, sizeof(nmi));
 }
 
+#ifndef GN_HOMEBREW_GAME
 static void build_cartridge(uint8_t *program, uint8_t *fixed) {
     /* One solid pen-1 tile. Map word $7002 covers the top-left 8x8 pixels. */
     memset(fixed + 32, 0x11, 32);
@@ -100,6 +108,7 @@ static void build_cartridge(uint8_t *program, uint8_t *fixed) {
     _Static_assert(ENTRY + sizeof(code) <= PROGRAM_BYTES, "program exceeds role");
     put_words(program + ENTRY, code, sizeof(code) / sizeof(code[0]));
 }
+#endif
 
 static int write_bundle(const char *path, int bad_marker) {
     size_t size = 16;
@@ -121,7 +130,15 @@ static int write_bundle(const char *path, int bad_marker) {
         cursor = role[i + 1] + role_sizes[i];
     }
     build_firmware(role[GN_MVS_REGION_BIOS], bad_marker);
+#ifdef GN_HOMEBREW_GAME
+    if (!build_game(role[GN_MVS_REGION_PROGRAM], PROGRAM_BYTES,
+                    role[GN_MVS_REGION_FIXED], ENTRY, MARKER, SILENCE, TONE)) {
+        free(bundle);
+        return 0;
+    }
+#else
     build_cartridge(role[GN_MVS_REGION_PROGRAM], role[GN_MVS_REGION_FIXED]);
+#endif
     build_audio_firmware(role[GN_MVS_REGION_AUDIO_BIOS]);
     /* Unused audio program, samples, sprites, zoom and padding stay zero. */
     FILE *file = fopen(path, "wb");
@@ -132,13 +149,21 @@ static int write_bundle(const char *path, int bad_marker) {
 }
 
 int main(int argc, char **argv) {
+#ifdef GN_HOMEBREW_GAME
+    const int bad_marker = 0;
+    if (argc != 2) {
+        fprintf(stderr, "usage: %s OUTPUT\n", argv[0]);
+        return EXIT_FAILURE;
+    }
+#else
     const int bad_marker = argc == 3 && strcmp(argv[2], "--bad-marker") == 0;
     if (argc != 2 && !bad_marker) {
         fprintf(stderr, "usage: %s OUTPUT [--bad-marker]\n", argv[0]);
         return EXIT_FAILURE;
     }
+#endif
     if (!write_bundle(argv[1], bad_marker)) {
-        fprintf(stderr, "failed to write probe bundle\n");
+        fprintf(stderr, "failed to write bundle\n");
         return EXIT_FAILURE;
     }
     return EXIT_SUCCESS;

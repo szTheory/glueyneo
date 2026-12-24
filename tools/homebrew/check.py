@@ -52,7 +52,7 @@ def manifest(data):
 def build(directory, prefix, compiler, cmake, ninja):
     source = directory / "source"
     source.mkdir(parents=True)
-    for name in ("CMakeLists.txt", "build.c", "probe.c"):
+    for name in ("CMakeLists.txt", "build.c", "probe.c", "game.h", "game.c", "play.c"):
         shutil.copyfile(HERE / name, source / name)
     run(cmake, "-S", source, "-B", directory, "-G", "Ninja",
         f"-DCMAKE_C_COMPILER={compiler}", f"-DCMAKE_MAKE_PROGRAM={ninja}",
