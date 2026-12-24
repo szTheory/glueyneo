@@ -493,7 +493,7 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
             placement_records + index * GNSET_PLACEMENT_RECORD_BYTES;
         const uint16_t member_index = load16(record);
         const uint32_t source_offset = load32(record + 2u);
-        const uint32_t size = load32(record + 6u);
+        const uint32_t record_size = load32(record + 6u);
         const uint32_t destination = load32(record + 10u);
         const uint32_t transform = record[14u];
         if (record[15u] != 0u || record[16u] != 0u || record[17u] != 0u)
@@ -513,23 +513,23 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
         if (owner == NULL) goto malformed;
         const uint32_t span_factor = gn_mvs_transform_span(transform);
         if (span_factor == 0u) goto malformed;
-        if (size == 0u) goto malformed;
-        if (transform == GN_MVS_TRANSFORM_WORD_SWAP && (size & 1u) != 0u)
+        if (record_size == 0u) goto malformed;
+        if (transform == GN_MVS_TRANSFORM_WORD_SWAP && (record_size & 1u) != 0u)
             goto malformed;
         if (transform == GN_MVS_TRANSFORM_WORD32_SWAP &&
-            ((size & 1u) != 0u || (destination & 1u) != 0u))
+            ((record_size & 1u) != 0u || (destination & 1u) != 0u))
             goto malformed;
         if (source_offset > member->size ||
-            size > member->size - source_offset)
+            record_size > member->size - source_offset)
             goto malformed;
         const uint32_t region = owner->region_size[member->role - 1u];
-        const size_t span = (size_t)size * (size_t)span_factor;
+        const size_t span = (size_t)record_size * (size_t)span_factor;
         if (destination > region ||
             span > (size_t)region - destination)
             goto malformed;
         file->placements[index].member_index = member_index;
         file->placements[index].source_offset = source_offset;
-        file->placements[index].size = size;
+        file->placements[index].size = record_size;
         file->placements[index].destination = destination;
         file->placements[index].transform = transform;
     }
@@ -538,7 +538,7 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
         const uint8_t *record = fill_records + index * GNSET_FILL_RECORD_BYTES;
         const uint16_t set_index = load16(record);
         const uint8_t role = record[2u];
-        const uint32_t size = load32(record + 4u);
+        const uint32_t record_size = load32(record + 4u);
         const uint32_t value = record[8u];
         if (record[3u] != 0u || record[9u] != 0u || record[10u] != 0u ||
             record[11u] != 0u)
@@ -546,11 +546,11 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
         if (set_index >= set_count) goto malformed;
         if (role < 1u || role > 8u) goto malformed;
         const uint32_t region = file->sets[set_index].region_size[role - 1u];
-        if (size == 0u || size > region) goto malformed;
+        if (record_size == 0u || record_size > region) goto malformed;
         if (value != 0u) goto malformed;
         file->fills[index].set_index = set_index;
         file->fills[index].role = role;
-        file->fills[index].size = size;
+        file->fills[index].size = record_size;
         file->fills[index].value = value;
     }
 
@@ -568,7 +568,7 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
         const uint8_t transform = record[4u];
         const uint8_t key = record[5u];
         const uint16_t flags = load16(record + 6u);
-        const uint32_t size = load32(record + 8u);
+        const uint32_t record_size = load32(record + 8u);
         if (flags != 0u) goto malformed;
         if (set_index >= set_count) goto malformed;
         if (role < 1u || role > 8u) goto malformed;
@@ -581,26 +581,26 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
         const int cmc = transform == GN_MVS_REGION_TRANSFORM_CMC42_GFX ||
                         transform == GN_MVS_REGION_TRANSFORM_CMC50_GFX;
         if (!cmc && key != 0u) goto malformed;
-        if (size == 0u || size > target_region) goto malformed;
+        if (record_size == 0u || record_size > target_region) goto malformed;
         if (transform == GN_MVS_REGION_TRANSFORM_SFIX_GENERATE ||
             transform == GN_MVS_REGION_TRANSFORM_SFIX_GENERATE_512K) {
-            if ((size & 31u) != 0u) goto malformed;
+            if ((record_size & 31u) != 0u) goto malformed;
         }
         if (transform == GN_MVS_REGION_TRANSFORM_SFIX_GENERATE) {
             /* The runtime generates the fixed layer from a distinct source
              * role. Mirroring the rule here keeps a loadable catalog from
              * being rejected later at import. */
             if (role == source_role) goto malformed;
-            if (size > source_region) goto malformed;
+            if (record_size > source_region) goto malformed;
         }
         if (cmc) {
-            if (size != target_region) goto malformed;
-            if (size == UINT32_C(0x3000000) || size == UINT32_C(0x6000000))
+            if (record_size != target_region) goto malformed;
+            if (record_size == UINT32_C(0x3000000) || record_size == UINT32_C(0x6000000))
                 goto malformed;
             /* The module works on 32-bit longwords. Sharing its predicate here
              * keeps a loadable catalog from being rejected later at import. */
-            if ((size & 3u) != 0u) goto malformed;
-            const uint32_t words = size / 4u;
+            if ((record_size & 3u) != 0u) goto malformed;
+            const uint32_t words = record_size / 4u;
             if (words == 0u || (words & (words - 1u)) != 0u) goto malformed;
         }
         file->region_transforms[index].set_index = set_index;
@@ -608,7 +608,7 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
         file->region_transforms[index].source_role = source_role;
         file->region_transforms[index].transform = transform;
         file->region_transforms[index].key = key;
-        file->region_transforms[index].size = size;
+        file->region_transforms[index].size = record_size;
     }
     {
         size_t cursor = 0u;
