@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/szTheory/glueyneo/compare/v0.6.0...v0.6.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **mvs:** stop the catalog loader shadowing its size parameter ([ddc1fe9](https://github.com/szTheory/glueyneo/commit/ddc1fe9dbc7343a59dc7a1c155593290371fa51a))
+
 ## [0.6.0](https://github.com/szTheory/glueyneo/compare/v0.5.0...v0.6.0) (2026-12-24)
 
 
