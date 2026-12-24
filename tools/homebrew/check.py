@@ -65,10 +65,12 @@ def build(directory, prefix, compiler, cmake, ninja):
     return builder, directory / ("probe" + suffix), bundle
 
 
-def verify(probe, trusted, candidate, root):
+def verify(probe, trusted, candidate, root, lock):
     data = trusted.read_bytes()
     record, positions = manifest(data)
     require(data == candidate.read_bytes(), "clean builds differ")
+    require(record["sha256"] == lock["sha256"] and record["roles"] == lock["roles"],
+            "generated bundle or role identity differs from the trusted lock")
     output = run(probe, trusted, candidate)
     header, *frames = output.splitlines()
     profile, configuration, size, build_id = header.split()
@@ -128,9 +130,7 @@ def main():
         _, _, candidate = build(root / "two", prefix, compiler, cmake, ninja)
         require(tools == {tool: run(tool, "--version").splitlines()[0] for tool in tools},
                 "tool version changed during rebuild")
-        record = verify(probe, trusted, candidate, root)
-        require(record["sha256"] == lock["sha256"] and record["roles"] == lock["roles"],
-                "generated bundle or role identity differs from the trusted lock")
+        record = verify(probe, trusted, candidate, root, lock)
         bad = root / "bad-marker.gnmv"
         run(builder, bad, "--bad-marker")
         run(probe, trusted, bad, expected=2)
