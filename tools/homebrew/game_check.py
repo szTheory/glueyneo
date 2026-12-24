@@ -84,10 +84,11 @@ def check_game(player, bundle, record):
         results[name] = frames
     check_results(results)
     # Negative controls exercise the verifier itself, without changing the guest.
-    for field, replacement in ((0, bytes(FRAME_BYTES)), (1, 0)):
+    for muted in (False, True):
         bad = dict(results)
-        bad["win"] = [tuple(replacement if i == field else value for i, value in enumerate(frame))
-                      for frame in results["win"]]
+        bad["win"] = [(image, 0, ticks, cpu, bytes(len(pcm)), elapsed) if muted
+                      else (bytes(FRAME_BYTES), peak, ticks, cpu, pcm, elapsed)
+                      for image, peak, ticks, cpu, pcm, elapsed in results["win"]]
         try:
             check_results(bad)
         except SystemExit:
@@ -144,6 +145,10 @@ def check_results(results):
             require(glyph(digit) == DIGITS[score], f"{name} progress at frame {tick}")
     for image, x, y, word in ((results["title"][0][0], 14, 13, "PRESS START"),
                               (win[0][0], 15, 1, "STAR CATCH"),
+                              (win[0][0], 5, 25, "LEFT RIGHT MOVE  A CATCH IN GATE"),
+                              (win[0][0], 9, 26, "3 CATCHES WIN  2 MISS LOSE"),
+                              (win[180][0], 14, 15, "START REPLAY"),
+                              (idle[120][0], 14, 15, "START REPLAY"),
                               (win[180][0], 18, 13, "WIN"),
                               (idle[120][0], 18, 13, "LOSS")):
         require([glyph(tile(image, x + index, y)) for index in range(len(word))] ==
@@ -170,6 +175,10 @@ def glyph(data):
 DIGITS = ((14,17,19,21,25,17,14), (4,12,4,4,4,4,14),
           (14,17,1,2,4,8,31), (30,1,1,14,1,1,30))
 LETTERS = {
+    "2": DIGITS[2], "3": DIGITS[3],
+    "F": (31,16,16,30,16,16,16), "G": (14,17,16,23,17,17,14),
+    "M": (17,27,21,21,17,17,17), "V": (17,17,17,17,17,10,4),
+    "Y": (17,17,10,4,4,4,4),
     " ": (0,)*7, "A": (14,17,17,31,17,17,17), "C": (14,17,16,16,16,17,14),
     "E": (31,16,16,30,16,16,31), "H": (17,17,17,31,17,17,17),
     "I": (31,4,4,4,4,4,31), "L": (16,16,16,16,16,16,31),
