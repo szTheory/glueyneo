@@ -666,7 +666,13 @@ jobs:
         env:
           RELEASE_COMMIT: ${{ needs.release-control.outputs.commit }}
           RELEASE_VERSION: ${{ needs.release-control.outputs.version }}
-        run: python tests/consumers/test_release_consumer.py --verify-downloaded --directory build/release-download --manifest build/expected/expected-release-manifest.json --commit $env:RELEASE_COMMIT --version $env:RELEASE_VERSION --platform windows-x86_64 --output build/delivery-evidence/consumer-result.json
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $install = & $vswhere -latest -products '*' -property installationPath
+          if (-not $install) { throw 'Visual Studio with MSVC was not found' }
+          $command = 'call "' + $install + '\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 && python tests/consumers/test_release_consumer.py --verify-downloaded --directory build/release-download --manifest build/expected/expected-release-manifest.json --commit ' + $env:RELEASE_COMMIT + ' --version ' + $env:RELEASE_VERSION + ' --platform windows-x86_64 --output build/delivery-evidence/consumer-result.json'
+          cmd.exe /d /s /c $command
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         if: runner.os == 'Windows'
       - name: Bind anonymous public bytes and example output to the platform job
         env:

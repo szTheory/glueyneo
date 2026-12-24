@@ -581,12 +581,12 @@
       },
       {
         "path": ".github/workflows/release.yml",
-        "bytes": 42989,
-        "sha256": "d35b83b7daa2170fea71bb01ad7ee0e2064d6361a6552349fde6efa77a343c3c",
+        "bytes": 43457,
+        "sha256": "179ca117265009076bb2cad6c31ce538a521023e40141a2396d1eb2e91276c84",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "675b45829deccf289a9d129e4ff7179dc9b882a3"
+        "source_revision": "ffe57d70b162a56645b4c51e74f0c1803eae52bb"
       },
       {
         "path": "CMakeLists.txt",
